@@ -534,9 +534,15 @@ export class MarkdownView extends BaseView {
      * edit modal there was nothing to undo with. Every write goes through here
      * instead, and keeps a document-level history on the FILE (the view is
      * rebuilt on each render; the file is not).
+     *
+     * A CRLF file is kept CRLF here. Blocks join their own lines with '\n', so
+     * a write-back left the buffer half CRLF, half LF: the save pass put the
+     * disk right again, but the buffer no longer matched the saved text, and
+     * opening a block and closing it unchanged left the tab marked modified.
      */
     _commitContent(file, content) {
         if (!file) return;
+        if (file.eol === '\r\n') content = content.replace(/\r?\n/g, '\r\n');
         const before = file.content;
         if (before !== content) {
             const h = file._mdHistory || (file._mdHistory = { undo: [], redo: [] });
