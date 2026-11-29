@@ -15,6 +15,7 @@ vi.mock('../src/modules/utils/FileSystem.js', () => ({
 const { State } = await import('../src/modules/core/Store.js');
 const {
     saveImageForDocument, resolveImageSrc, setEmbedMode, setAssetDirName,
+    getAssetVersion, refreshAssetVersion,
 } = await import('../src/modules/utils/MarkdownAssets.js');
 
 const pngBlob = () => ({
@@ -84,20 +85,22 @@ describe('MarkdownAssets — saving a pasted image', () => {
 });
 
 describe('MarkdownAssets — resolving image sources for display', () => {
+    // The cache key (see the next block) is not what these are about.
+    const bare = (u) => String(u).replace(/[?&]v=[^&]*$/, '');
     beforeEach(() => { State.currentDir = '/ws'; });
 
     it('maps a relative path through the asset protocol, based on the doc folder', () => {
-        expect(resolveImageSrc('assets/a.png', '/ws/notes/a.md'))
+        expect(bare(resolveImageSrc('assets/a.png', '/ws/notes/a.md')))
             .toBe('asset://localhost//ws/notes/assets/a.png');
     });
 
     it('falls back to the workspace root when the doc has no path', () => {
-        expect(resolveImageSrc('a.png', null)).toBe('asset://localhost//ws/a.png');
+        expect(bare(resolveImageSrc('a.png', null))).toBe('asset://localhost//ws/a.png');
     });
 
     it('maps an absolute path as-is', () => {
-        expect(resolveImageSrc('/tmp/a.png', '/ws/a.md')).toBe('asset://localhost//tmp/a.png');
-        expect(resolveImageSrc('C:/x/a.png', '/ws/a.md')).toBe('asset://localhost/C:/x/a.png');
+        expect(bare(resolveImageSrc('/tmp/a.png', '/ws/a.md'))).toBe('asset://localhost//tmp/a.png');
+        expect(bare(resolveImageSrc('C:/x/a.png', '/ws/a.md'))).toBe('asset://localhost/C:/x/a.png');
     });
 
     it('normalises Windows separators', () => {
@@ -113,4 +116,49 @@ describe('MarkdownAssets — resolving image sources for display', () => {
         expect(resolveImageSrc('', '/ws/a.md')).toBe('');
         expect(resolveImageSrc(null, '/ws/a.md')).toBe('');
     });
+});
+
+/*
+ * A replaced image was shown as it had been: the URL is made from the path, the
+ * asset protocol sends no cache headers, and WebView2 kept what it had fetched.
+ * Each URL now carries a version the asset protocol ignores (it reads only the
+ * path) but the cache keys on.
+ */
+describe('MarkdownAssets — a replaced image is fetched again', () => {
+    beforeEach(() => { State.currentDir = '/ws'; });
+
+    it('puts the current version on the URL', () => {
+        const url = resolveImageSrc('assets/a.png', '/ws/a.md');
+        expect(url).toBe(`asset://localhost//ws/assets/a.png?v=${getAssetVersion()}`);
+    });
+
+    it('keeps the same URL until the version moves, so a redraw does not refetch', () => {
+        const a = resolveImageSrc('assets/a.png', '/ws/a.md');
+        const b = resolveImageSrc('assets/a.png', '/ws/a.md');
+        expect(b).toBe(a);
+    });
+
+    it('gives a new URL after the version moves', () => {
+        const before = resolveImageSrc('assets/a.png', '/ws/a.md');
+        refreshAssetVersion();
+        const after = resolveImageSrc('assets/a.png', '/ws/a.md');
+        expect(after).not.toBe(before);
+    });
+
+    it('moves even when asked twice in the same millisecond', () => {
+        const a = refreshAssetVersion();
+        const b = refreshAssetVersion();
+        expect(b).not.toBe(a);
+    });
+
+    it('moves when the window comes back into focus', () => {
+        const before = getAssetVersion();
+        window.dispatchEvent(new Event('focus'));
+        expect(getAssetVersion()).not.toBe(before);
+    });
+
+    it.each(['https://x/a.png', 'data:image/png;base64,AA', 'blob:abc'])(
+        'adds nothing to %s', (src) => {
+            expect(resolveImageSrc(src, '/ws/a.md')).toBe(src);
+        });
 });

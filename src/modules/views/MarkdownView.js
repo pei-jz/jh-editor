@@ -319,6 +319,12 @@ export class MarkdownView extends BaseView {
         // of a closed tab alive for as long as the element lives.
         this.container.__mdViewOwner = new WeakRef(this);
 
+        // A document opened here asks for its images afresh, so one replaced on
+        // disk since it was last shown is not served from the webview's cache
+        // (MarkdownAssets refreshAssetVersion). A redraw of the same document
+        // after a block edit keeps the URLs, and the images stay put.
+        if (this.file !== file) MdAssets.refreshAssetVersion();
+
         this.file = file;
 
         // Markdown Mode global listeners (mirroring Editor.js)

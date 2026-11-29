@@ -110,6 +110,41 @@ export function extractImageBlob(e) {
 
 // ── Rendering support ────────────────────────────────────────────────────────
 
+/*
+ * A replaced image used to stay on screen as it was.
+ *
+ * The asset URL is made from the path alone, and the asset protocol sends no
+ * cache headers, so WebView2 keeps what it fetched for that URL — in memory and
+ * on disk. Overwrite `docs/images/hero.png` and reopen the README: the old
+ * picture, even after a restart.
+ *
+ * Every URL carries `?v=<version>`. The asset protocol opens the file from the
+ * URL's path and ignores the query (tauri `protocol/asset.rs` reads
+ * `uri().path()`), so the same file is served; only the cache key changes.
+ * The version moves when the window comes back into focus — the usual moment
+ * after an image was changed in another program — and when a document is
+ * opened in a view. Not on every redraw: a block edit would refetch every
+ * image in the document and make the page flicker.
+ */
+let assetVersion = Date.now().toString(36);
+
+/** The cache key now in use, for tests. */
+export function getAssetVersion() {
+    return assetVersion;
+}
+
+/** Make the next image URLs differ from the ones already fetched. */
+export function refreshAssetVersion() {
+    const next = Date.now().toString(36);
+    // Two calls in the same millisecond still have to move it.
+    assetVersion = next === assetVersion ? next + '1' : next;
+    return assetVersion;
+}
+
+if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('focus', refreshAssetVersion);
+}
+
 /**
  * Rewrite a relative image src so the webview can actually load it.
  * Tauri blocks plain `file://`; `convertFileSrc` maps it to the asset protocol.
@@ -123,7 +158,8 @@ export function resolveImageSrc(src, docPath) {
         abs = `${base}/${abs}`.replace(/\\/g, '/');
     }
     try {
-        return convertFileSrc(abs);
+        const url = convertFileSrc(abs);
+        return `${url}${url.includes('?') ? '&' : '?'}v=${assetVersion}`;
     } catch (_) {
         return s;
     }
