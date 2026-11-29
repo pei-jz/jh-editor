@@ -23,7 +23,7 @@
     リリースのタグ。省略すると tauri.conf.json の版から v{version} を使う。
 
 .PARAMETER NotesFile
-    リリースノートのファイル。省略すると scratch/release-notes-{version}.md
+    リリースノートのファイル。省略すると scratch/release/release-notes-{version}.md (無ければ scratch/ 直下)
     を探し、無ければタグの注釈を使う。
 
 .PARAMETER Draft
@@ -252,8 +252,10 @@ try {
 # ------------------------------------------------------ リリースノート
 
 if (-not $NotesFile) {
-    $cand = Join-Path $repo "scratch\release-notes-$Tag.md"
-    if (Test-Path $cand) { $NotesFile = $cand }
+    foreach ($dir in @("scratch\release", "scratch")) {
+        $cand = Join-Path $repo "$dir\release-notes-$Tag.md"
+        if (Test-Path $cand) { $NotesFile = $cand; break }
+    }
 }
 if ($NotesFile -and -not (Test-Path $NotesFile)) {
     Fail "リリースノートが見つからない: $NotesFile"
