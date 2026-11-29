@@ -43,6 +43,24 @@ function writeWorkspaces(list) {
     try { localStorage.setItem(WORKSPACES_KEY, JSON.stringify(list)); } catch (_) { /* ignore */ }
 }
 
+/**
+ * Pinned workspaces, kept apart from the history so that opening ten other
+ * projects never pushes them out. In the order they were pinned.
+ */
+const PINNED_KEY = 'jheditor_pinned_workspaces';
+
+function readPinned() {
+    try {
+        const raw = localStorage.getItem(PINNED_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed.filter((p) => typeof p === 'string') : [];
+    } catch (_) { return []; }
+}
+
+function writePinned(list) {
+    try { localStorage.setItem(PINNED_KEY, JSON.stringify(list)); } catch (_) { /* ignore */ }
+}
+
 /** Same folder whichever way its slashes or drive letter were written. */
 export function sameWorkspace(a, b) {
     const norm = (p) => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
@@ -77,8 +95,28 @@ export const RecentFiles = {
         writeWorkspaces(next);
     },
 
+    /** Drop it from the history, and unpin it: × means "out of this list". */
     forgetWorkspace(path) {
         writeWorkspaces(readWorkspaces().filter((p) => !sameWorkspace(p, path)));
+        writePinned(readPinned().filter((p) => !sameWorkspace(p, path)));
+    },
+
+    getPinnedWorkspaces: readPinned,
+
+    isPinnedWorkspace(path) {
+        return readPinned().some((p) => sameWorkspace(p, path));
+    },
+
+    /** Pin or unpin. Returns whether it is pinned afterwards. */
+    togglePinnedWorkspace(path) {
+        if (!path) return false;
+        const list = readPinned();
+        if (list.some((p) => sameWorkspace(p, path))) {
+            writePinned(list.filter((p) => !sameWorkspace(p, path)));
+            return false;
+        }
+        writePinned([...list, path]);
+        return true;
     },
 
     /** Record a file as recently opened (most recent first, de-duped). */

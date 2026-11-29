@@ -86,6 +86,7 @@ pub fn run() {
             commands::app::open_with_default_app,
             commands::window::create_app_window,
             commands::window::take_launch_path,
+            commands::window::list_open_workspaces,
             commands::folder_jump::folder_jump_get_status,
             commands::folder_jump::folder_jump_set_config,
             commands::folder_jump::folder_jump_set_tray_labels,

@@ -613,6 +613,11 @@ async function bootstrap() {
             onOpenFolder: pickFolder,
             onOpenInNewWindow: (path) => window.app.openWorkspaceInNewWindow(path),
             onFolderJump: openFolderJump,
+            // Folders open in the other windows head the list, and picking one
+            // brings that window forward instead of opening it here as well.
+            getOpenWorkspaces: () => invoke('list_open_workspaces'),
+            onFocusWindow: (path) => invoke('open_folder_as_workspace', { path })
+                .catch((e) => console.error('Failed to focus window', e)),
         });
         EL.openFolderBtn.onclick = () => openWorkspaceMenu();
     }

@@ -18,6 +18,7 @@ const MAY_STAY_SYNC = new Set([
     'expand_env_path',      // string work only
     'open_devtools',        // window API
     'take_launch_path',     // in-memory map
+    'list_open_workspaces', // in-memory map
     'paste_files',          // clipboard
     'clipboard_set_files',  // clipboard
     'clipboard_sequence',   // clipboard

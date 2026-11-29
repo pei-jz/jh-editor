@@ -60,7 +60,8 @@ is always shown in the status bar.
   compare them; drag between the list and the tree to move (`Ctrl` to copy). A setting
   makes the list follow the folder selected in the tree
 - **Workspaces** — several at once, and a recent-workspaces menu (`Ctrl+Alt+O`) to
-  switch in one click
+  switch in one click. The menu is split into open now, pinned and the rest; picking
+  a folder open in another window brings that window forward
 - **Folder Jump** (`Ctrl+Alt+J`) — type part of a folder's name and go: `Enter` or a click
   opens it as a workspace; `Ctrl+Enter` shows it in Explorer, bringing forward a window
   already on it instead of opening another; `Alt+Enter` opens a terminal there, `Ctrl+C` copies

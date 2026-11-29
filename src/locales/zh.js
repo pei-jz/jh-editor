@@ -410,6 +410,10 @@ export default {
     // Workspace menu (ui/WorkspaceMenu.js)
     'Current workspace': '当前工作区',
     'Remove from history': '从历史记录中删除',
+    'Open now': '已打开',
+    'Pinned': '已固定',
+    'Other workspaces': '其他',
+    'Open in another window': '已在其他窗口中打开',
     // Explorer click behaviour (utils/ExplorerPrefs.js)
     'Explorer: open folders and files for other apps with': '资源管理器中打开文件夹和由其他应用打开的文件的方式',
     'Show files the editor cannot open': '显示编辑器无法打开的文件',

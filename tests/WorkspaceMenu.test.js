@@ -96,6 +96,54 @@ describe('workspace menu', () => {
         expect(items()).toHaveLength(3);                   // two workspaces + Open Folder
     });
 
+    const groups = () => [...document.querySelectorAll('.ws-menu-title')].map((el) => el.textContent);
+    const names = () => items().filter((r) => r._path).map((r) => r.querySelector('.ws-menu-name').textContent);
+
+    it('groups the rows: open now, pinned, then the rest', async () => {
+        RecentFiles.recordWorkspace('E:/elsewhere');
+        RecentFiles.togglePinnedWorkspace('C:/work/old');
+        toggleWorkspaceMenu(anchor, {
+            ...handlers,
+            getOpenWorkspaces: () => Promise.resolve(['E:\\elsewhere']),
+            onFocusWindow: vi.fn(),
+        });
+        // Before the backend answers, only this window's workspace is open.
+        expect(groups()).toEqual(['Open now', 'Pinned', 'Other workspaces']);
+        expect(names()).toEqual(['current', 'old', 'elsewhere', 'other']);
+
+        await new Promise((r) => setTimeout(r, 0));
+        expect(names()).toEqual(['current', 'elsewhere', 'old', 'other']);
+        const elsewhere = items()[1];
+        expect(elsewhere.classList.contains('elsewhere')).toBe(true);
+        // An open folder cannot be dropped from the history from here.
+        expect([...elsewhere.querySelectorAll('.ws-menu-btn')].map((b) => b.textContent)).not.toContain('×');
+    });
+
+    it('brings forward the window already showing a folder', async () => {
+        const onFocusWindow = vi.fn();
+        toggleWorkspaceMenu(anchor, { ...handlers, getOpenWorkspaces: () => ['D:/repo/other'], onFocusWindow });
+        await new Promise((r) => setTimeout(r, 0));
+        items().find((r) => r._path === 'D:/repo/other').click();
+        expect(onFocusWindow).toHaveBeenCalledWith('D:/repo/other');
+        expect(handlers.onSwitch).not.toHaveBeenCalled();
+    });
+
+    it('pins from the row, and the pin survives a long history', () => {
+        toggleWorkspaceMenu(anchor, handlers);
+        items().find((r) => r._path === 'C:/work/old').querySelector('.ws-menu-pin').click();
+        expect(groups()).toEqual(['Open now', 'Pinned', 'Other workspaces']);
+        expect(names()).toEqual(['current', 'old', 'other']);
+        // The keyboard focus stays on the row it was on, wherever that moved.
+        expect(document.activeElement._path).toBe('D:/repo/other');
+
+        for (let i = 0; i < 12; i++) RecentFiles.recordWorkspace(`C:/w/p${i}`);
+        expect(RecentFiles.getPinnedWorkspaces()).toEqual(['C:/work/old']);
+
+        // × unpins as well: it means "out of this list".
+        RecentFiles.forgetWorkspace('C:/work/old');
+        expect(RecentFiles.getPinnedWorkspaces()).toEqual([]);
+    });
+
     it('closes on Escape and on a second click of the button', () => {
         toggleWorkspaceMenu(anchor, handlers);
         key('Escape');

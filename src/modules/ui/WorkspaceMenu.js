@@ -8,9 +8,11 @@
  * and "Open Folder…" at the bottom for anything else.
  *
  * Each row: the folder's name, its path underneath (two folders called `src`
- * are common), ⧉ to open it in a new window, × to drop it from the history.
- * The current workspace is marked rather than hidden, so the list reads the
- * same every time it opens.
+ * are common), a pin, ⧉ to open it in a new window, × to drop it from the
+ * history. The rows come in three groups so it is plain which folders are on
+ * screen: open now (this window ✓, other windows ●), pinned, and the rest of
+ * the history. The current workspace is marked rather than hidden, so the
+ * list reads the same every time it opens.
  *
  * Keys: ↑ ↓ move, Enter opens, Delete removes, Escape closes. The menu marks
  * itself `data-shortcut-keys="own"` so ShortcutManager leaves those keys to it.
@@ -18,6 +20,7 @@
 import { t } from '../utils/I18n.js';
 import { RecentFiles, sameWorkspace } from '../utils/RecentFiles.js';
 import { State } from '../core/Store.js';
+import { iconEl } from './Icons.js';
 
 let openMenu = null;
 
@@ -66,6 +69,11 @@ function injectStyles() {
     .ws-menu-btn:hover { opacity: 1 !important; background: var(--bg-active, var(--border-color)); }
     .ws-menu-empty { padding: 6px 12px; opacity: .6; font-style: italic; }
     .ws-menu-sep { border-top: 1px solid var(--border-color); margin: 4px 0; }
+    .ws-menu-mark .jh-icon { display: block; color: var(--success-color, var(--primary-color)); }
+    .ws-menu-item.elsewhere .ws-menu-mark { opacity: .85; }
+    .ws-menu-pin .jh-icon { display: block; margin: auto; }
+    /* A pinned row keeps its pin in view; the others show it on hover. */
+    .ws-menu-pin.on { opacity: .6; color: var(--primary-color); }
     `;
     document.head.appendChild(style);
 }
@@ -81,7 +89,11 @@ export function closeWorkspaceMenu() {
  * @param {{ onSwitch: (path: string) => any,
  *           onOpenFolder: () => any,
  *           onOpenInNewWindow?: (path: string) => any,
- *           onFolderJump?: () => any }} handlers
+ *           onFolderJump?: () => any,
+ *           getOpenWorkspaces?: () => Promise<string[]>|string[],
+ *           onFocusWindow?: (path: string) => any }} handlers
+ *   `getOpenWorkspaces` names the folders open in other windows, so they head
+ *   the list with this one; `onFocusWindow` brings such a window forward.
  */
 export function toggleWorkspaceMenu(anchor, handlers) {
     if (openMenu && openMenu.anchor === anchor) { closeWorkspaceMenu(); return; }
@@ -115,84 +127,141 @@ export function toggleWorkspaceMenu(anchor, handlers) {
         }
     };
 
+    // Workspaces open in this process's other windows. Filled in once the
+    // backend answers; until then only this window's own counts as open.
+    let openElsewhere = [];
+
+    /** One workspace row. `kind`: 'current' | 'elsewhere' | 'closed'. */
+    const makeRow = (path, kind) => {
+        const pinned = RecentFiles.isPinnedWorkspace(path);
+        const row = document.createElement('div');
+        row.className = 'ws-menu-item' + (kind === 'current' ? ' current' : '')
+            + (kind === 'elsewhere' ? ' elsewhere' : '');
+        row.setAttribute('role', 'menuitem');
+        row.tabIndex = -1;
+        row.title = kind === 'current' ? `${path}
+${t('Current workspace')}`
+            : kind === 'elsewhere' ? `${path}
+${t('Open in another window')}` : path;
+        row._path = path;
+        row._current = kind === 'current';
+        row._elsewhere = kind === 'elsewhere';
+
+        const mark = document.createElement('span');
+        mark.className = 'ws-menu-mark';
+        if (kind === 'current') mark.textContent = '✓';
+        else if (kind === 'elsewhere') mark.appendChild(iconEl('dot', { size: 12 }));
+
+        const text = document.createElement('span');
+        text.className = 'ws-menu-text';
+        const name = document.createElement('span');
+        name.className = 'ws-menu-name';
+        name.textContent = folderName(path);
+        const sub = document.createElement('span');
+        sub.className = 'ws-menu-path';
+        // rtl keeps the END of a long path (the part that differs) in view;
+        // the bidi isolate stops it reordering the slashes.
+        sub.textContent = `⁦${path}⁩`;
+        text.append(name, sub);
+
+        row.append(mark, text);
+
+        const pin = document.createElement('button');
+        pin.type = 'button';
+        pin.className = 'ws-menu-btn ws-menu-pin' + (pinned ? ' on' : '');
+        pin.title = pinned ? t('Unpin') : t('Pin');
+        pin.tabIndex = -1;
+        pin.appendChild(iconEl(pinned ? 'pin-filled' : 'pin', { size: 13 }));
+        pin.onclick = (e) => { e.stopPropagation(); togglePin(path); };
+        row.appendChild(pin);
+
+        if (handlers.onOpenInNewWindow && kind === 'closed') {
+            const win = document.createElement('button');
+            win.type = 'button';
+            win.className = 'ws-menu-btn';
+            win.textContent = '⧉';
+            win.title = t('Open in a new window');
+            win.tabIndex = -1;
+            win.onclick = (e) => {
+                e.stopPropagation();
+                close();
+                handlers.onOpenInNewWindow(path);
+            };
+            row.appendChild(win);
+        }
+        if (kind === 'closed') {
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'ws-menu-btn';
+            del.textContent = '×';
+            del.title = t('Remove from history');
+            del.tabIndex = -1;
+            del.onclick = (e) => { e.stopPropagation(); remove(path); };
+            row.appendChild(del);
+        }
+
+        row.onclick = () => activate(row);
+        row.onmousemove = () => {
+            const i = rows.indexOf(row);
+            if (i !== focusIndex) setFocus(i);
+        };
+        return row;
+    };
+
     const render = () => {
         menu.innerHTML = '';
         rows = [];
 
-        const title = document.createElement('div');
-        title.className = 'ws-menu-title';
-        title.textContent = t('Recent Workspaces');
-        menu.appendChild(title);
+        // Three groups, top to bottom: open now, pinned, the rest of the
+        // history. Each folder appears once, in the first group it belongs to.
+        const open = [];
+        const add = (list, path) => {
+            if (path && ![...open, ...list].some((p) => sameWorkspace(p, path))) list.push(path);
+        };
+        if (State.currentDir) open.push(State.currentDir);
+        for (const p of openElsewhere) add(open, p);
+        const pinned = [];
+        for (const p of RecentFiles.getPinnedWorkspaces()) add(pinned, p);
+        const others = [];
+        for (const p of RecentFiles.getWorkspaces()) {
+            if (!pinned.some((q) => sameWorkspace(q, p))) add(others, p);
+        }
 
-        const recents = RecentFiles.getWorkspaces();
-        if (!recents.length) {
+        const groups = [
+            { cls: 'open', label: t('Open now'), paths: open },
+            { cls: 'pinned', label: t('Pinned'), paths: pinned },
+            { cls: 'others', label: t('Other workspaces'), paths: others },
+        ].filter((g) => g.paths.length);
+
+        if (!groups.length) {
+            const title = document.createElement('div');
+            title.className = 'ws-menu-title';
+            title.textContent = t('Recent Workspaces');
+            menu.appendChild(title);
             const empty = document.createElement('div');
             empty.className = 'ws-menu-empty';
             empty.textContent = t('No recent workspaces');
             menu.appendChild(empty);
         }
 
-        for (const path of recents) {
-            const isCurrent = sameWorkspace(path, State.currentDir);
-            const row = document.createElement('div');
-            row.className = 'ws-menu-item' + (isCurrent ? ' current' : '');
-            row.setAttribute('role', 'menuitem');
-            row.tabIndex = -1;
-            row.title = isCurrent ? `${path}\n${t('Current workspace')}` : path;
-            row._path = path;
-            row._current = isCurrent;
-
-            const mark = document.createElement('span');
-            mark.className = 'ws-menu-mark';
-            mark.textContent = isCurrent ? '✓' : '';
-
-            const text = document.createElement('span');
-            text.className = 'ws-menu-text';
-            const name = document.createElement('span');
-            name.className = 'ws-menu-name';
-            name.textContent = folderName(path);
-            const sub = document.createElement('span');
-            sub.className = 'ws-menu-path';
-            // rtl keeps the END of a long path (the part that differs) in view;
-            // the bidi isolate stops it reordering the slashes.
-            sub.textContent = `⁦${path}⁩`;
-            text.append(name, sub);
-
-            row.append(mark, text);
-
-            if (handlers.onOpenInNewWindow) {
-                const win = document.createElement('button');
-                win.type = 'button';
-                win.className = 'ws-menu-btn';
-                win.textContent = '⧉';
-                win.title = t('Open in a new window');
-                win.tabIndex = -1;
-                win.onclick = (e) => {
-                    e.stopPropagation();
-                    close();
-                    handlers.onOpenInNewWindow(path);
-                };
-                row.appendChild(win);
+        groups.forEach((g, gi) => {
+            if (gi > 0) {
+                const sep = document.createElement('div');
+                sep.className = 'ws-menu-sep';
+                menu.appendChild(sep);
             }
-            if (!isCurrent) {
-                const del = document.createElement('button');
-                del.type = 'button';
-                del.className = 'ws-menu-btn';
-                del.textContent = '×';
-                del.title = t('Remove from history');
-                del.tabIndex = -1;
-                del.onclick = (e) => { e.stopPropagation(); remove(path); };
-                row.appendChild(del);
+            const title = document.createElement('div');
+            title.className = `ws-menu-title ws-menu-group-${g.cls}`;
+            title.textContent = g.label;
+            menu.appendChild(title);
+            for (const path of g.paths) {
+                const kind = sameWorkspace(path, State.currentDir) ? 'current'
+                    : openElsewhere.some((p) => sameWorkspace(p, path)) ? 'elsewhere' : 'closed';
+                const row = makeRow(path, kind);
+                menu.appendChild(row);
+                rows.push(row);
             }
-
-            row.onclick = () => activate(row);
-            row.onmousemove = () => {
-                const i = rows.indexOf(row);
-                if (i !== focusIndex) setFocus(i);
-            };
-            menu.appendChild(row);
-            rows.push(row);
-        }
+        });
 
         const sep = document.createElement('div');
         sep.className = 'ws-menu-sep';
@@ -244,7 +313,21 @@ export function toggleWorkspaceMenu(anchor, handlers) {
         if (row._open) { close(); handlers.onOpenFolder(); return; }
         if (row._current) return;           // already here
         close();
+        // Already open in another window: bring that window forward rather
+        // than open the same folder a second time in this one.
+        if (row._elsewhere && handlers.onFocusWindow) { handlers.onFocusWindow(row._path); return; }
         handlers.onSwitch(row._path);
+    };
+
+    /** Draw again, keeping the focus on the same row where it still exists. */
+    const rerender = () => {
+        const was = rows[focusIndex];
+        const keepPath = was && was._path;
+        const keepIndex = focusIndex;
+        render();
+        position();
+        const same = keepPath ? rows.findIndex((r) => r._path && sameWorkspace(r._path, keepPath)) : -1;
+        setFocus(same >= 0 ? same : Math.min(keepIndex, rows.length - 1));
     };
 
     const remove = (path) => {
@@ -253,6 +336,11 @@ export function toggleWorkspaceMenu(anchor, handlers) {
         render();
         position();
         setFocus(Math.min(keep, rows.length - 1));
+    };
+
+    const togglePin = (path) => {
+        RecentFiles.togglePinnedWorkspace(path);
+        rerender();
     };
 
     const position = () => {
@@ -323,4 +411,15 @@ export function toggleWorkspaceMenu(anchor, handlers) {
     setFocus(first >= 0 ? first : rows.length - 1);
 
     openMenu = { menu, anchor, close };
+
+    if (handlers.getOpenWorkspaces) {
+        Promise.resolve()
+            .then(() => handlers.getOpenWorkspaces())
+            .then((list) => {
+                if (!menu.isConnected || !Array.isArray(list) || !list.length) return;
+                openElsewhere = list.filter((p) => typeof p === 'string' && p);
+                rerender();
+            })
+            .catch(() => { /* the menu still works without it */ });
+    }
 }

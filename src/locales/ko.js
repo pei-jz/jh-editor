@@ -410,6 +410,10 @@ export default {
     // Workspace menu (ui/WorkspaceMenu.js)
     'Current workspace': '현재 작업 영역',
     'Remove from history': '기록에서 삭제',
+    'Open now': '열려 있음',
+    'Pinned': '고정됨',
+    'Other workspaces': '기타',
+    'Open in another window': '다른 창에서 열려 있음',
     // Explorer click behaviour (utils/ExplorerPrefs.js)
     'Explorer: open folders and files for other apps with': '탐색기에서 폴더와 다른 앱으로 여는 파일 열기',
     'Show files the editor cannot open': '편집기에서 열 수 없는 파일 표시',

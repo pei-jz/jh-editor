@@ -96,6 +96,28 @@ pub async fn create_app_window(app: AppHandle, path: Option<String>) -> Result<S
     create_window(&app, &path.unwrap_or_default())
 }
 
+/// The workspaces open in the OTHER windows of this process.
+///
+/// The workspace menu puts these at the top under "open", so it can tell a
+/// folder that is on screen somewhere from one that is only in the history.
+/// The caller's own workspace is left out: the frontend already knows it.
+#[tauri::command]
+pub fn list_open_workspaces(webview: tauri::WebviewWindow) -> Vec<String> {
+    let own = webview.label().to_string();
+    let Some(state) = webview.app_handle().try_state::<crate::commands::fs::WorkspaceState>() else {
+        return Vec::new();
+    };
+    let roots = lock(&state.roots);
+    let mut list: Vec<String> = roots
+        .iter()
+        .filter(|(label, root)| **label != own && !root.is_empty())
+        .map(|(_, root)| root.clone())
+        .collect();
+    list.sort();
+    list.dedup();
+    list
+}
+
 /// Frontend calls this at startup to learn which path (if any) it should open.
 ///
 /// `None` and `Some("")` are different answers and the caller depends on it:

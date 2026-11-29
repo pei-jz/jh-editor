@@ -410,6 +410,10 @@ export default {
     // Workspace menu (ui/WorkspaceMenu.js)
     'Current workspace': '現在のワークスペース',
     'Remove from history': '履歴から削除',
+    'Open now': '開いている',
+    'Pinned': 'ピン留め',
+    'Other workspaces': 'その他',
+    'Open in another window': '別のウィンドウで開いています',
     // Explorer click behaviour (utils/ExplorerPrefs.js)
     'Explorer: open folders and files for other apps with': 'エクスプローラーでフォルダーと他のアプリで開くファイルを開く操作',
     'Show files the editor cannot open': 'エディターで開けないファイルを表示',
