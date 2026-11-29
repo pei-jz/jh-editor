@@ -335,6 +335,22 @@ describe('tauri configuration', () => {
         expect(conf.version).toBe(pkg);
         expect(cargo).toBe(pkg);
     });
+
+    // A README that shows its screenshots from raw.githubusercontent.com, an
+    // article with a badge: web images used to render as broken boxes in a
+    // packaged build, while `tauri dev` (no CSP) showed them. img-src allows
+    // https, and only that — no plain http, and nothing wider than images:
+    // scripts, frames and objects stay local.
+    it('shows https images in a document', () => {
+        const csp = conf.app.security.csp;
+        const img = csp['img-src'].split(/\s+/);
+        expect(img).toContain('https:');
+        expect(img).not.toContain('http:');
+        expect(img).not.toContain('*');
+        expect(csp['script-src']).not.toMatch(/https?:/);
+        expect(csp['frame-src']).not.toMatch(/https?:/);
+        expect(sanitizeHtml('<img src="https://example.com/a.png">')).toContain('https://example.com/a.png');
+    });
 });
 
 describe('mermaid', () => {

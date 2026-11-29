@@ -154,5 +154,9 @@ page. AI task results go through the same sanitiser, and file names and error
 messages are always inserted as text, never as markup. HTML files preview inside a
 sandboxed iframe with scripts off by default.
 
+The CSP lets a document load `https://` images and nothing else from the web:
+scripts, frames and objects stay local. Opening a document that shows web images
+therefore fetches them from their server.
+
 Git runs through `git_exec`, which takes an argument array — there is no general
 shell command reachable from the webview.
