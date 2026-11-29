@@ -97,10 +97,7 @@ and both sides editable.
 ## Quiet when nothing is open
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/welcome-dark.png">
-    <img src="docs/images/welcome-light.png" alt="The empty editor: a short list of shortcuts beside a hanging scroll drawn by the theme" width="820">
-  </picture>
+  <img src="docs/images/welcome.png" alt="The empty editor: a short list of shortcuts beside a hanging scroll drawn by the theme" width="820">
 </p>
 
 Eight themes, each with a light and a dark half. The default, Hanging Scroll, hangs a

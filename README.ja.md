@@ -93,10 +93,7 @@ Windows 10 / 11 向けの、無料でローカルファーストのエディタ�
 ## 何も開いていないときは、静かに
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/welcome-dark.png">
-    <img src="docs/images/welcome-light.png" alt="何も開いていないエディター。ショートカットの短い一覧と、テーマが描く掛軸" width="820">
-  </picture>
+  <img src="docs/images/welcome.png" alt="何も開いていないエディター。ショートカットの短い一覧と、テーマが描く掛軸" width="820">
 </p>
 
 テーマは 8 種類で、それぞれにライトとダークがあります。既定の「掛軸」では、何も開いていない画面に
