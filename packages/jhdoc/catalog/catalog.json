@@ -1,0 +1,53 @@
+{
+  "catalog": 1,
+  "types": {
+    "slides": {
+      "top": [
+        "slide"
+      ],
+      "forbid": []
+    },
+    "document": {
+      "top": null,
+      "forbid": [
+        "slide"
+      ]
+    }
+  },
+  "runtimes": {
+    "figures": {
+      "css": [
+        "runtime/diagrams.css"
+      ],
+      "js": [
+        "runtime/diagrams.js"
+      ],
+      "note": "図の部品 (diagram / er-diagram / seq-diagram / chart / stack3d / compare / terminal) が共有する描画"
+    }
+  },
+  "parts": [
+    "slide",
+    "columns",
+    "group",
+    "text",
+    "heading",
+    "list",
+    "callout",
+    "quote",
+    "card",
+    "stat",
+    "stats",
+    "table",
+    "flow",
+    "timeline",
+    "code",
+    "image",
+    "diagram",
+    "er-diagram",
+    "seq-diagram",
+    "chart",
+    "terminal",
+    "stack3d",
+    "compare"
+  ]
+}

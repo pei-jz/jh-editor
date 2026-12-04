@@ -1,0 +1,8 @@
+/* jh-presentation の components.css から移した部分 */
+.quote {
+  padding-left: 48px;
+  border-left: 8px solid var(--accent);
+  font-size: 56px;
+  line-height: 1.5;
+}
+.quote cite { display: block; margin-top: 24px; font-size: 32px; font-style: normal; color: var(--muted); }

@@ -1,0 +1,49 @@
+{
+  "name": "compare",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "runtime": [
+    "figures"
+  ],
+  "slots": [
+    "before",
+    "after"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "beforeLabel": {
+        "type": "string",
+        "x-jh-edit": "inline"
+      },
+      "afterLabel": {
+        "type": "string",
+        "x-jh-edit": "inline"
+      },
+      "reveal": {
+        "type": "string",
+        "enum": [
+          "step",
+          "none"
+        ]
+      },
+      "position": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 100
+      }
+    },
+    "required": [
+      "before",
+      "after"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "改善前・改善後を重ねて、境界をドラッグして比べる。before / after に子ブロックを書く",
+    "avoid": "並べて読ませたい比較 (columns + card)",
+    "limits": "2 つの中身はできるだけ同じ大きさにする"
+  }
+}

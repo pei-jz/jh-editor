@@ -1,0 +1,6 @@
+- id: sample-text
+  part: text
+  size: big
+  text: |
+    **太字** と *斜体* と `code`、[役割の色]{.accent} と [Ctrl]{.kbd}。
+    改行もそのまま。<b>タグ</b> は文字のまま出る。

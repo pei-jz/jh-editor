@@ -1,0 +1,44 @@
+{
+  "name": "image",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": "figure",
+  "assetKeys": [
+    "asset"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "asset": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]+$"
+      },
+      "alt": {
+        "type": "string",
+        "x-jh-edit": "inline",
+        "minLength": 1
+      },
+      "fit": {
+        "type": "string",
+        "enum": [
+          "contain",
+          "cover"
+        ]
+      },
+      "frame": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "asset",
+      "alt"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "画面の写真・図の画像。assets に登録した名前で参照する",
+    "avoid": "URL を直接書くこと (assets を通す)。文字の画像",
+    "limits": ""
+  }
+}

@@ -1,0 +1,9 @@
+- id: sample-code
+  part: code
+  lang: js
+  title: app.js
+  numbered: true
+  emph: "2"
+  code: |
+    const a = 1;
+    if (a < 2 && a > 0) console.log("<script>");

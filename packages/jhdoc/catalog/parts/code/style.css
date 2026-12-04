@@ -1,0 +1,45 @@
+/* jh-presentation の components.css から移した部分 */
+/* ---------------------------------------------------------------------
+ * コード — <pre class="code"><code class="hl" data-lang="js"> (components.js がハイライト)
+ * ------------------------------------------------------------------- */
+.code {
+  margin: 0;
+  padding: 36px 44px;
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: 30px;
+  line-height: 1.6;
+  color: var(--code-fg);
+  background: var(--code-bg);
+  overflow: hidden;
+  white-space: pre;
+  tab-size: 2;
+  font-variant-ligatures: none;
+}
+.code.is-sm { font-size: 24px; }
+.code .line { display: block; padding: 0 12px; margin: 0 -12px; border-radius: 4px; }
+.code .line.step.emph { opacity: 1; }
+.code .line.step.emph.current { background: color-mix(in srgb, var(--code-fg) 12%, transparent); box-shadow: inset 6px 0 0 var(--accent-3); }
+.code .line.marked { background: color-mix(in srgb, var(--code-fg) 10%, transparent); }
+.code.numbered { counter-reset: ln; }
+.code.numbered .line::before {
+  counter-increment: ln;
+  content: counter(ln);
+  display: inline-block;
+  width: 2em;
+  margin-right: 1em;
+  text-align: right;
+  color: var(--code-muted);
+}
+.code-title {
+  display: inline-block;
+  margin-bottom: 12px;
+  font-family: var(--font-mono);
+  font-size: 26px;
+  color: var(--muted);
+}
+.tok-k { color: var(--tok-k); }
+.tok-s { color: var(--tok-s); }
+.tok-n { color: var(--tok-n); }
+.tok-c { color: var(--tok-c); font-style: italic; }
+.tok-f { color: var(--tok-f); }

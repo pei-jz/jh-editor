@@ -1,0 +1,36 @@
+/* JH Doc の出力に共通の見た目 (部品の入れ物)。色はテーマ変数だけを使う */
+
+/* 通常スライドの本文: 題の下の残りの高さを使い、ブロックを縦に並べて上下中央に置く */
+.jh-slide-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 40px;
+}
+.jh-slide-body > * { flex: none; }
+
+/* 図の入れ物: 本文の残りの高さいっぱいに広がる */
+.jh-slide-body > .jh-fig,
+.jh-col > .jh-fig { flex: 1 1 0; min-height: 0; }
+.jh-fig { display: flex; flex-direction: column; margin: 0; min-height: 0; }
+.jh-fig > .dg,
+.jh-fig > .dg-stack,
+.jh-fig > .compare { flex: 1 1 0; height: auto; min-height: 0; }
+.jh-fig > img { flex: 1 1 0; min-height: 0; margin: 0 auto; }
+.jh-caption {
+  flex: none;
+  margin-top: 16px;
+  font-size: 28px;
+  color: var(--muted);
+  text-align: center;
+}
+.jh-caption-no { margin-right: .6em; font-weight: 700; color: var(--fg); }
+
+/* 段組みの中の 1 列 (図を入れたときに高さを渡す) */
+.jh-col { display: flex; flex-direction: column; gap: 32px; min-height: 0; }
+.jh-slide-body > :is(.cols-2, .cols-3, .cols-4, .cols-2-1, .cols-1-2):has(.jh-fig) { flex: 1 1 0; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
+
+/* 文の中のリンク */
+a.jh-ref { color: var(--accent); text-decoration: underline; text-underline-offset: .15em; }
+.text-right { text-align: right; }
+.small { font-size: var(--fs-small); }

@@ -1,0 +1,41 @@
+{
+  "name": "card",
+  "since": 1,
+  "children": "optional",
+  "variants": [
+    "accent",
+    "dim"
+  ],
+  "caption": null,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "x-jh-edit": "inline",
+        "maxLength": 40
+      },
+      "body": {
+        "type": "string",
+        "x-jh-edit": "inline",
+        "x-jh-format": "inline-markup"
+      },
+      "icon": {
+        "type": "string",
+        "enum": [
+          "check",
+          "warn",
+          "idea",
+          "user",
+          "gear"
+        ]
+      }
+    },
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "1 つの論点を見出しと短い説明で示す。2〜4 枚を columns で並べて比較に使う",
+    "avoid": "長い文章 (text を使う)。数値が主役のとき (stat を使う)",
+    "limits": "本文は 3 行程度まで"
+  }
+}

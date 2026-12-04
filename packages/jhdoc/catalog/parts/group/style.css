@@ -1,0 +1,2 @@
+/* group 部品の見た目。色はテーマ変数だけを使う */
+.jh-group { display: flex; flex-direction: column; gap: 32px; }

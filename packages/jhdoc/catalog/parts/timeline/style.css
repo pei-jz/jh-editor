@@ -1,0 +1,40 @@
+/* jh-presentation の components.css から移した部分 */
+/* ---------------------------------------------------------------------
+ * タイムライン (横)
+ * ------------------------------------------------------------------- */
+.timeline {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  position: relative;
+}
+.timeline::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 22px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+}
+.timeline > li { position: relative; margin: 0; padding-top: 72px; }
+.timeline > li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  width: 34px;
+  height: 34px;
+  border: 6px solid var(--accent);
+  border-radius: 50%;
+  background: var(--bg);
+}
+.timeline > li.is-done::before { background: var(--accent); }
+.timeline .when { font-size: 30px; font-weight: 700; color: var(--accent); }
+.timeline .what { margin-top: 8px; font-size: 46px; font-weight: 700; }
+.timeline .desc { margin-top: 12px; font-size: 32px; color: var(--muted); line-height: 1.5; }

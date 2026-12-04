@@ -1,0 +1,52 @@
+{
+  "name": "stats",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "uses": [
+    "stat"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 4,
+        "items": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "number"
+            },
+            "unit": {
+              "type": "string",
+              "x-jh-edit": "inline"
+            },
+            "label": {
+              "type": "string",
+              "x-jh-edit": "inline"
+            },
+            "countUp": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "数値を 2〜4 個横に並べる (効果・実績)",
+    "avoid": "与えられていない数値を作ること。5 個以上",
+    "limits": "4 個まで"
+  }
+}

@@ -1,0 +1,7 @@
+- id: sample-seq
+  part: seq-diagram
+  data:
+    participants: [ブラウザ, API]
+    messages:
+      - { from: ブラウザ, to: API, label: ログイン }
+      - { from: API, to: ブラウザ, label: 結果, type: return }

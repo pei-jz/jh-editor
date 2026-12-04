@@ -1,0 +1,7 @@
+- id: sample-terminal
+  part: terminal
+  data:
+    title: bash
+    lines:
+      - { cmd: npm test }
+      - { out: "# pass 29", type: ok }

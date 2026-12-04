@@ -1,0 +1,67 @@
+{
+  "name": "code",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "code": {
+        "type": "string",
+        "minLength": 1
+      },
+      "lang": {
+        "type": "string",
+        "enum": [
+          "js",
+          "ts",
+          "cs",
+          "java",
+          "go",
+          "rust",
+          "py",
+          "bash",
+          "sql",
+          "json",
+          "text"
+        ]
+      },
+      "title": {
+        "type": "string",
+        "x-jh-edit": "inline"
+      },
+      "numbered": {
+        "type": "boolean"
+      },
+      "emph": {
+        "type": "string",
+        "pattern": "^\\d+(-\\d+)?(,\\d+(-\\d+)?)*(\\|\\d+(-\\d+)?(,\\d+(-\\d+)?)*)*$"
+      },
+      "emphLabels": {
+        "type": "string",
+        "pattern": "^[^|]+(\\|[^|]+)*$"
+      },
+      "mark": {
+        "type": "string",
+        "pattern": "^\\d+(-\\d+)?(,\\d+(-\\d+)?)*$"
+      },
+      "size": {
+        "type": "string",
+        "enum": [
+          "normal",
+          "small"
+        ]
+      }
+    },
+    "required": [
+      "code"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "コードを見せる。emph (\"2-3|5\") で → キーごとに行を強調する",
+    "avoid": "長いコード (要点だけを抜き出す)",
+    "limits": "15 行・1 行 60 文字程度まで"
+  }
+}

@@ -1,0 +1,4 @@
+/* list 部品の見た目。色はテーマ変数だけを使う */
+.jh-list { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 16px; }
+.jh-list .jh-list, .jh-list ul, .jh-list ol { margin-top: 12px; font-size: .85em; gap: 8px; }
+.jh-list li::marker { color: var(--accent); }

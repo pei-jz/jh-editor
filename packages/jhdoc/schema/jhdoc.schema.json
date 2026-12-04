@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "jhdoc-1.schema.json",
+  "title": "JH Doc v1 (文書の外枠)",
+  "description": "文書の最上位と、ブロックの共通キーだけを検証する。部品ごとのデータは各部品の part.json のスキーマで検証する。",
+  "type": "object",
+  "required": ["jhdoc", "type", "catalog", "meta", "body"],
+  "additionalProperties": false,
+  "properties": {
+    "jhdoc": { "const": 1 },
+    "type": { "enum": ["slides", "document"] },
+    "catalog": { "type": "integer", "minimum": 1 },
+    "meta": {
+      "type": "object",
+      "required": ["title"],
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "minLength": 1 },
+        "subtitle": { "type": "string" },
+        "author": { "type": "string" },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "lang": { "type": "string" },
+        "status": { "enum": ["draft", "review", "final"] },
+        "docNo": { "type": "string" },
+        "version": { "type": "string", "pattern": "^\\d+(\\.\\d+){0,2}$" },
+        "revisions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["version", "date", "summary"],
+            "additionalProperties": false,
+            "properties": {
+              "version": { "type": "string" },
+              "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+              "author": { "type": "string" },
+              "summary": { "type": "string" }
+            }
+          }
+        },
+        "approvals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["role", "name", "date", "version"],
+            "additionalProperties": false,
+            "properties": {
+              "role": { "type": "string" },
+              "name": { "type": "string" },
+              "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+              "version": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "theme": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "base": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "heading": { "enum": ["plain", "underline", "band", "bar", "numbered-box"] },
+            "card": { "enum": ["flat", "shadow", "outline", "tint"] },
+            "table": { "enum": ["lined", "striped", "grid", "minimal"] },
+            "density": { "enum": ["compact", "normal", "relaxed"] },
+            "radius": { "enum": ["none", "small", "large"] },
+            "cover": { "enum": ["classic", "band", "split", "image", "minimal"] },
+            "coverImage": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+            "numbering": { "enum": ["decimal", "chapter", "none"] }
+          }
+        },
+        "tokens": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z0-9-]+$" },
+          "additionalProperties": {
+            "type": "string",
+            "not": { "pattern": "(url\\(|[;{}<>])" }
+          }
+        }
+      }
+    },
+    "brand": { "enum": ["none", "header", "footer", "both"] },
+    "assets": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9-]+$" },
+      "additionalProperties": { "type": "string", "not": { "pattern": "^[a-z]+:" } }
+    },
+    "body": { "$ref": "#/$defs/blocks" }
+  },
+  "$defs": {
+    "blocks": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/block" }
+    },
+    "block": {
+      "type": "object",
+      "required": ["id", "part"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$" },
+        "part": { "type": "string", "pattern": "^(x-)?[a-z0-9-]+$" },
+        "variant": { "type": "string" },
+        "step": { "type": "integer", "minimum": 1 },
+        "hidden": { "type": "boolean" },
+        "note": { "type": "string" },
+        "children": { "$ref": "#/$defs/blocks" }
+      }
+    }
+  }
+}

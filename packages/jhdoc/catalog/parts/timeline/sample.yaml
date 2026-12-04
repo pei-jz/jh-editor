@@ -1,0 +1,5 @@
+- id: sample-timeline
+  part: timeline
+  items:
+    - { when: 4 月, what: 設計, done: true }
+    - { when: 5 月, what: 実装, desc: 部品から作る }

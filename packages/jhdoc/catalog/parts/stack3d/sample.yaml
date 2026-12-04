@@ -1,0 +1,7 @@
+- id: sample-stack
+  part: stack3d
+  explode: step
+  layers:
+    - { label: 画面, detail: 入力チェック }
+    - { label: アプリケーション }
+    - { label: インフラ }

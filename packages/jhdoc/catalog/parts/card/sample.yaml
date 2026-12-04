@@ -1,0 +1,6 @@
+- id: sample-card
+  part: card
+  variant: accent
+  icon: check
+  title: カードの題
+  body: 短い説明を **1〜2 行** で書く

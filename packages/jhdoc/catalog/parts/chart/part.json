@@ -1,0 +1,89 @@
+{
+  "name": "chart",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": "figure",
+  "runtime": [
+    "figures"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "data": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "bar",
+              "hbar",
+              "line",
+              "pie",
+              "donut"
+            ]
+          },
+          "labels": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "series": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              },
+              "required": [
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "unit": {
+            "type": "string"
+          },
+          "stacked": {
+            "type": "boolean"
+          },
+          "steps": {
+            "type": "string",
+            "enum": [
+              "series",
+              "points"
+            ]
+          },
+          "max": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "labels",
+          "series"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "data"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "数値の推移・比較のグラフ (棒・横棒・折れ線・円・ドーナツ)",
+    "avoid": "与えられていない数値を作ること。数値が 1〜4 個だけのとき (stats)",
+    "limits": "系列は 4 つまで"
+  }
+}

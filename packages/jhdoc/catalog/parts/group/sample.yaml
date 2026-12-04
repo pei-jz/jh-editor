@@ -1,0 +1,6 @@
+- id: sample-group
+  part: group
+  step: 1
+  children:
+    - { id: sample-group-a, part: text, text: 一緒に出る 1 }
+    - { id: sample-group-b, part: text, text: 一緒に出る 2 }

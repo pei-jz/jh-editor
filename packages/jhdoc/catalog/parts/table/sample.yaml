@@ -1,0 +1,8 @@
+- id: sample-table
+  part: table
+  caption: 案の比較
+  columns: [案, { label: 費用, align: right }, 期間]
+  rows:
+    - [A 案, 120, 3 か月]
+    - [B 案, 80, 5 か月]
+  accentRows: [2]

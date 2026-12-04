@@ -1,0 +1,8 @@
+- id: sample-er
+  part: er-diagram
+  data:
+    tables:
+      - { name: users, columns: [id PK bigint, name varchar] }
+      - { name: orders, columns: [id PK bigint, user_id FK bigint] }
+    relations:
+      - { from: orders.user_id, to: users.id, card: "N:1" }

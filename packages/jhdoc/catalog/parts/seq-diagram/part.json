@@ -1,0 +1,82 @@
+{
+  "name": "seq-diagram",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": "figure",
+  "runtime": [
+    "figures"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "data": {
+        "type": "object",
+        "properties": {
+          "participants": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "string"
+            }
+          },
+          "messages": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "sync",
+                    "async",
+                    "return"
+                  ]
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "initial": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "steps": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "participants",
+          "messages"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "data"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "処理の呼び出し順 (メッセージが 1 本ずつ → キーで出る)",
+    "avoid": "9 本以上のメッセージ (分ける)",
+    "limits": "8 本程度まで"
+  }
+}

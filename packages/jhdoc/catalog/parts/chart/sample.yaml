@@ -1,0 +1,7 @@
+- id: sample-chart
+  part: chart
+  data:
+    type: bar
+    labels: [4月, 5月, 6月]
+    series: [{ name: 件数, data: [42, 40, 38] }]
+    unit: 件

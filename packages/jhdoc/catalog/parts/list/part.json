@@ -1,0 +1,65 @@
+{
+  "name": "list",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "$ref": "#/$defs/item"
+        }
+      },
+      "ordered": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "item": {
+        "anyOf": [
+          {
+            "type": "string",
+            "x-jh-edit": "inline",
+            "x-jh-format": "inline-markup",
+            "minLength": 1
+          },
+          {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "x-jh-edit": "inline",
+                "x-jh-format": "inline-markup",
+                "minLength": 1
+              },
+              "items": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/item"
+                }
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  },
+  "guide": {
+    "use": "箇条書き。並列の項目、手順の短い一覧",
+    "avoid": "項目が長い文章になるとき (分ける)。数値が主役 (stats)",
+    "limits": "5 項目・各 1〜2 行まで。入れ子は 1 段まで"
+  }
+}

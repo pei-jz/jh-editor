@@ -1,0 +1,59 @@
+{
+  "name": "timeline",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 6,
+        "items": {
+          "type": "object",
+          "properties": {
+            "when": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "x-jh-edit": "inline"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "what": {
+              "type": "string",
+              "x-jh-edit": "inline",
+              "minLength": 1
+            },
+            "desc": {
+              "type": "string",
+              "x-jh-edit": "inline",
+              "x-jh-format": "inline-markup"
+            },
+            "done": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "what"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "予定・経緯を時系列で並べる。done で済んだ項目を示す",
+    "avoid": "順番だけで日時がない手順 (flow)",
+    "limits": "6 項目まで"
+  }
+}

@@ -1,0 +1,14 @@
+# slide の見本
+- id: sample-cover
+  part: slide
+  layout: title
+  eyebrow: SAMPLE
+  title: 見本の表紙
+  subtitle: 部品カタログの確認用
+  meta: 2026-12-04
+- id: sample-body
+  part: slide
+  title: 通常のスライド
+  notes: 発表者ノートはここに書く
+  children:
+    - { id: sample-body-text, part: text, text: 本文 }

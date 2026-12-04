@@ -1,0 +1,1 @@
+- { id: sample-flow, part: flow, items: [入力, 検証, 保存] }

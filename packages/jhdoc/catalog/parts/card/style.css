@@ -1,0 +1,11 @@
+/* jh-presentation の components.css から移した部分 */
+.card {
+  padding: 40px 44px;
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.card h3 { margin-bottom: 16px; }
+.card.is-accent { border-color: var(--accent); background: var(--accent-soft); }
+.card.is-dim { opacity: .6; }
+.card .icon { font-size: 64px; line-height: 1; margin-bottom: 20px; }

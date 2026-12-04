@@ -1,0 +1,276 @@
+/* jh-presentation の components.css から分けた共通部分 (スライドの構造・レイアウト・ユーティリティ・段組み・インラインの印・ブランド枠・アニメーション)。色はテーマ変数だけを使う */
+
+/* ---------------------------------------------------------------------
+ * スライドの基本構造: 縦方向 flex
+ *   <h2> タイトル → 残りの領域は .fill で伸ばす
+ * ------------------------------------------------------------------- */
+.slide { display: flex; flex-direction: column; }
+.slide > h2:first-child,
+.slide > .slide-title {
+  flex: none;
+  margin-bottom: 48px;
+  padding-bottom: 20px;
+  border-bottom: 4px solid var(--border);
+  position: relative;
+}
+.slide > h2:first-child::after,
+.slide > .slide-title::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -4px;
+  width: 160px;
+  height: 4px;
+  background: var(--accent);
+}
+.slide .eyebrow {
+  margin-bottom: 8px;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  color: var(--accent);
+}
+
+/* ---------------------------------------------------------------------
+ * レイアウト (section.slide に付ける)
+ * ------------------------------------------------------------------- */
+
+/* 表紙 */
+.layout-title {
+  justify-content: center;
+  padding-left: 160px;
+  background:
+    radial-gradient(circle at 88% 18%, var(--accent-soft) 0, transparent 38%),
+    radial-gradient(circle at 75% 92%, var(--accent-soft) 0, transparent 30%),
+    var(--bg);
+}
+.layout-title::before {
+  content: "";
+  position: absolute;
+  left: 96px;
+  top: 50%;
+  width: 12px;
+  height: 320px;
+  transform: translateY(-50%);
+  border-radius: 6px;
+  background: linear-gradient(var(--accent), var(--accent-2));
+}
+.layout-title h1 { margin-bottom: 24px; font-size: 104px; }
+.layout-title .subtitle { font-size: 44px; color: var(--muted); }
+.layout-title .meta { margin-top: 64px; font-size: 30px; color: var(--muted); }
+
+/* セクション扉 */
+.layout-section {
+  justify-content: center;
+  color: var(--on-accent);
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+}
+.layout-section .section-no {
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: .2em;
+  opacity: .8;
+}
+.layout-section h2 { margin: 0; font-size: 112px; border: 0; padding: 0; }
+.layout-section h2::after { display: none; }
+.layout-section p { margin-top: 24px; font-size: 40px; opacity: .9; }
+
+/* 中央寄せ */
+.layout-center {
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+
+/* 結び */
+.layout-end {
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  background: radial-gradient(circle at 50% 50%, var(--accent-soft), transparent 60%), var(--bg);
+}
+.layout-end h1 { font-size: 112px; }
+
+/* ---------------------------------------------------------------------
+ * 汎用ユーティリティ
+ * ------------------------------------------------------------------- */
+.fill { flex: 1 1 auto; min-height: 0; }
+.center { display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+.v-center { display: flex; flex-direction: column; justify-content: center; }
+.text-center { text-align: center; }
+.mt-auto { margin-top: auto; }
+.mt-1 { margin-top: 16px; } .mt-2 { margin-top: 32px; } .mt-3 { margin-top: 48px; } .mt-4 { margin-top: 72px; }
+.mb-1 { margin-bottom: 16px; } .mb-2 { margin-bottom: 32px; } .mb-3 { margin-bottom: 48px; }
+.accent { color: var(--accent); }
+.accent-2 { color: var(--accent-2); }
+.accent-3 { color: var(--accent-3); }
+.danger { color: var(--danger); }
+.success { color: var(--success); }
+.big { font-size: 1.4em; }
+.huge { font-size: 2.4em; line-height: 1.15; font-weight: 700; }
+.bold { font-weight: 700; }
+.nowrap { white-space: nowrap; }
+
+/* ---------------------------------------------------------------------
+ * グリッド
+ * ------------------------------------------------------------------- */
+.cols-2, .cols-3, .cols-4, .cols-2-1, .cols-1-2 {
+  display: grid;
+  gap: 56px;
+  align-items: start;
+}
+.cols-2 { grid-template-columns: 1fr 1fr; }
+.cols-3 { grid-template-columns: repeat(3, 1fr); }
+.cols-4 { grid-template-columns: repeat(4, 1fr); }
+.cols-2-1 { grid-template-columns: 2fr 1fr; }
+.cols-1-2 { grid-template-columns: 1fr 2fr; }
+.stretch { align-items: stretch; }
+.middle { align-content: center; align-items: center; } /* グリッドを .fill 領域の上下中央に */
+.gap-sm { gap: 24px; }
+
+.badge {
+  display: inline-block;
+  padding: 4px 18px;
+  border-radius: 999px;
+  font-size: .7em;
+  font-weight: 700;
+  vertical-align: middle;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.badge.is-2 { background: var(--accent-2); }
+.badge.is-3 { background: var(--accent-3); }
+.badge.is-outline { color: var(--accent); background: none; box-shadow: inset 0 0 0 3px var(--accent); }
+
+.kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 .4em;
+  border: 2px solid var(--border);
+  border-bottom-width: 5px;
+  border-radius: 8px;
+  font-family: var(--font-mono);
+  font-size: .8em;
+  text-align: center;
+  background: var(--surface);
+}
+
+/* タイプライター表示中のカーソル */
+[data-typewriter].is-typing::after {
+  content: "";
+  display: inline-block;
+  width: .08em;
+  height: 1em;
+  margin-left: .05em;
+  vertical-align: -.12em;
+  background: currentColor;
+  animation: deck-caret .8s steps(1) infinite;
+}
+@keyframes deck-caret { 50% { opacity: 0; } }
+
+/* ---------------------------------------------------------------------
+ * ブランド枠 (名前・ロゴ) — engine.js が data-brand に応じて生成する
+ *   通常スライド: 上 / 下の帯、表紙・結び (.no-chrome): 小さなロゴ、セクション扉: なし
+ *   テーマごとの調整は .deck-brand-* を上書きする
+ * ------------------------------------------------------------------- */
+.deck-brand-holder {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+}
+.deck-brand {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  height: 72px;
+  padding: 0 var(--pad-x, 120px);
+  font: 600 22px/1 var(--font-sans);
+  color: var(--muted);
+  transition: opacity .3s;
+}
+.deck-brand-header { top: 0; border-bottom: 1px solid var(--border); }
+.deck-brand-footer { bottom: 0; border-top: 1px solid var(--border); padding-right: 220px; }
+.deck-brand-id { display: flex; align-items: center; gap: 14px; }
+.deck-brand-logo { display: block; height: 36px; width: auto; }
+.deck-brand-label {
+  padding: 4px 14px;
+  border: 2px solid var(--danger);
+  border-radius: 4px;
+  font-size: 18px;
+  letter-spacing: .08em;
+  color: var(--danger);
+}
+.deck-brand-cover {
+  top: 48px;
+  left: auto;
+  right: 80px;
+  height: auto;
+  padding: 0;
+  font-size: 26px;
+  opacity: 0;
+}
+.deck-brand-cover .deck-brand-logo { height: 52px; }
+
+.deck-brand-holder.is-cover .deck-brand-header,
+.deck-brand-holder.is-cover .deck-brand-footer,
+.deck-brand-holder.is-plain .deck-brand-header,
+.deck-brand-holder.is-plain .deck-brand-footer { opacity: 0; }
+.deck-brand-holder.is-cover .deck-brand-cover { opacity: 1; }
+
+/* 帯がある場合は本文の上下に余白を足す */
+.deck:is([data-brand="header"], [data-brand="both"]) .slide:not(.no-chrome):not(.layout-section) { padding-top: calc(var(--pad-y) + 40px); }
+.deck:is([data-brand="footer"], [data-brand="both"]) .slide:not(.no-chrome):not(.layout-section) { padding-bottom: calc(var(--pad-y) + 24px); }
+
+/* ---------------------------------------------------------------------
+ * アニメーション
+ *   class="anim-fade-up" などを付けると「スライド表示時」に再生。
+ *   .step と組み合わせると「そのステップが表示された時」に再生。
+ *   遅延: style="--delay:.3s" / 長さ: style="--dur:1s"
+ *   HTML は常に「最終状態」で書く (印刷・一覧ではアニメなしで最終状態が見える)
+ * ------------------------------------------------------------------- */
+.anim-fade-up { --anim-name: deck-fade-up; }
+.anim-fade-down { --anim-name: deck-fade-down; }
+.anim-fade-left { --anim-name: deck-fade-left; }
+.anim-fade-right { --anim-name: deck-fade-right; }
+.anim-fade { --anim-name: deck-fade; }
+.anim-zoom { --anim-name: deck-zoom; }
+.anim-pop { --anim-name: deck-pop; --ease: cubic-bezier(.3, 1.6, .5, 1); }
+.anim-blur { --anim-name: deck-blur; }
+.anim-draw { --anim-name: deck-draw; --dur: 1.4s; --ease: ease-in-out; }
+.anim-stagger { --anim-name: none; }
+.anim-stagger > * { --anim-name: deck-fade-up; animation-delay: calc(var(--delay, 0s) + var(--i, 0) * var(--stagger, .12s)) !important; }
+
+.slide.active [class*="anim-"]:not(.step):not(.step [class*="anim-"]),
+.slide.active .step.visible[class*="anim-"],
+.slide.active .step.visible [class*="anim-"],
+.slide.active .anim-stagger:not(.step) > *,
+.slide.active .step.visible.anim-stagger > * {
+  animation-name: var(--anim-name, none);
+  animation-duration: var(--dur, .7s);
+  animation-timing-function: var(--ease, cubic-bezier(.2, .7, .2, 1));
+  animation-delay: var(--delay, 0s);
+  animation-fill-mode: both;
+}
+
+/* SVG の線を描く: <g class="anim-draw"> や <path class="anim-draw">。
+   components.js が中の図形に pathLength="1" を自動で付け、stroke-dashoffset (継承される) をアニメーションする */
+.anim-draw { stroke-dasharray: 1; }
+
+@keyframes deck-fade { from { opacity: 0; } }
+@keyframes deck-fade-up { from { opacity: 0; transform: translateY(40px); } }
+@keyframes deck-fade-down { from { opacity: 0; transform: translateY(-40px); } }
+@keyframes deck-fade-left { from { opacity: 0; transform: translateX(-60px); } }
+@keyframes deck-fade-right { from { opacity: 0; transform: translateX(60px); } }
+@keyframes deck-zoom { from { opacity: 0; transform: scale(.8); } }
+@keyframes deck-pop { from { opacity: 0; transform: scale(.4); } }
+@keyframes deck-blur { from { opacity: 0; filter: blur(16px); } }
+@keyframes deck-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .slide *, .slide *::before, .slide *::after { animation-duration: .01s !important; transition-duration: .01s !important; }
+}

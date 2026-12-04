@@ -1,0 +1,10 @@
+/* jh-presentation の components.css から移した部分 */
+.callout {
+  padding: 28px 36px;
+  border-left: 10px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent-soft);
+}
+.callout.is-warn { border-color: var(--accent-3); background: color-mix(in srgb, var(--accent-3) 14%, transparent); }
+.callout.is-danger { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.callout.is-success { border-color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); }

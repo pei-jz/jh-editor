@@ -1,0 +1,32 @@
+{
+  "name": "flow",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 6,
+        "items": {
+          "type": "string",
+          "x-jh-edit": "inline",
+          "x-jh-format": "inline-markup",
+          "minLength": 1
+        }
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "横に並んだ箱と矢印で、順番だけを示す",
+    "avoid": "矢印にラベルが要るとき・分岐があるとき (diagram)",
+    "limits": "6 個まで、各 2 行まで"
+  }
+}

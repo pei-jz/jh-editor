@@ -1,0 +1,36 @@
+{
+  "name": "columns",
+  "since": 1,
+  "children": "required",
+  "variants": [],
+  "caption": null,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "ratio": {
+        "type": "string",
+        "enum": [
+          "1-1",
+          "1-1-1",
+          "1-1-1-1",
+          "2-1",
+          "1-2"
+        ]
+      },
+      "align": {
+        "type": "string",
+        "enum": [
+          "top",
+          "middle",
+          "stretch"
+        ]
+      }
+    },
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "子ブロックを横に並べる (比較・並列)。カード 2〜4 枚の比較など",
+    "avoid": "縦に読ませたい内容 (そのまま並べる)。5 列以上",
+    "limits": "列は 4 つまで"
+  }
+}

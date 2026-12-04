@@ -1,0 +1,87 @@
+{
+  "name": "table",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": "table",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "columns": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "anyOf": [
+            {
+              "type": "string",
+              "x-jh-edit": "inline"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "x-jh-edit": "inline"
+                },
+                "align": {
+                  "type": "string",
+                  "enum": [
+                    "left",
+                    "center",
+                    "right"
+                  ]
+                },
+                "width": {
+                  "type": "string",
+                  "pattern": "^\\d{1,4}(px|%)?$"
+                }
+              },
+              "required": [
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "rows": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-jh-edit": "inline",
+                "x-jh-format": "inline-markup"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "accentRows": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "required": [
+      "columns",
+      "rows"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "比較表・一覧。accentRows (1 から数える行番号) で強調する行を示す",
+    "avoid": "2 列だけのキーと値 (list か card)。図で示せる関係",
+    "limits": "6 行・5 列程度まで"
+  }
+}

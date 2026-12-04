@@ -1,0 +1,35 @@
+{
+  "name": "stat",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "value": {
+        "type": "number"
+      },
+      "unit": {
+        "type": "string",
+        "x-jh-edit": "inline"
+      },
+      "label": {
+        "type": "string",
+        "x-jh-edit": "inline"
+      },
+      "countUp": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "value"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "1 つの数値を大きく見せる。複数なら stats",
+    "avoid": "与えられていない数値を作ること",
+    "limits": "label は 1 行"
+  }
+}

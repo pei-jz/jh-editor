@@ -1,0 +1,60 @@
+{
+  "name": "slide",
+  "since": 1,
+  "children": "optional",
+  "variants": [],
+  "caption": null,
+  "topOnly": true,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "layout": {
+        "type": "string",
+        "enum": [
+          "normal",
+          "title",
+          "section",
+          "center",
+          "end"
+        ]
+      },
+      "title": {
+        "type": "string",
+        "x-jh-edit": "inline",
+        "minLength": 1
+      },
+      "eyebrow": {
+        "type": "string",
+        "x-jh-edit": "inline"
+      },
+      "subtitle": {
+        "type": "string",
+        "x-jh-edit": "inline",
+        "x-jh-format": "inline-markup"
+      },
+      "meta": {
+        "type": "string",
+        "x-jh-edit": "inline"
+      },
+      "notes": {
+        "type": "string",
+        "x-jh-edit": "form"
+      },
+      "transition": {
+        "type": "string",
+        "enum": [
+          "fade",
+          "slide",
+          "zoom",
+          "none"
+        ]
+      }
+    },
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "slides 型の 1 枚。title には主張を書く (「売上推移」より「売上は 3 年で 2 倍」)。表紙は layout: title、セクション扉は section、結びは end",
+    "avoid": "1 枚に論点を 2 つ以上入れること (分ける)。本文を title に書くこと",
+    "limits": "1 枚 1 メッセージ。子は 1〜3 個程度"
+  }
+}

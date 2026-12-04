@@ -1,0 +1,32 @@
+{
+  "name": "callout",
+  "since": 1,
+  "children": "none",
+  "variants": [
+    "info",
+    "warn",
+    "danger",
+    "success"
+  ],
+  "caption": null,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string",
+        "x-jh-edit": "inline",
+        "x-jh-format": "inline-markup",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "text"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "結論の一言・注意・補足を目立たせる",
+    "avoid": "長い説明 (text や list)。1 枚に 2 つ以上",
+    "limits": "2 行まで"
+  }
+}

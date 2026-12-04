@@ -1,0 +1,9 @@
+- id: sample-compare
+  part: compare
+  beforeLabel: 改善前
+  afterLabel: 改善後
+  reveal: step
+  before:
+    - { id: sample-compare-a, part: card, title: 前, body: 手作業 }
+  after:
+    - { id: sample-compare-b, part: card, variant: accent, title: 後, body: 自動 }

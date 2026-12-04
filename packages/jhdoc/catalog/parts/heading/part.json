@@ -1,0 +1,31 @@
+{
+  "name": "heading",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string",
+        "x-jh-edit": "inline",
+        "minLength": 1
+      },
+      "level": {
+        "type": "integer",
+        "minimum": 2,
+        "maximum": 4
+      }
+    },
+    "required": [
+      "text"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "スライドの中の小見出し",
+    "avoid": "スライドの題 (slide の title に書く)",
+    "limits": "1 行"
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "name": "stack3d",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "runtime": [
+    "figures"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "layers": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 6,
+        "items": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string",
+              "x-jh-edit": "inline",
+              "minLength": 1
+            },
+            "detail": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "label"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "explode": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "step"
+        ]
+      },
+      "rotate": {
+        "type": "number",
+        "minimum": -80,
+        "maximum": 80
+      }
+    },
+    "required": [
+      "layers"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "レイヤー構造を立体的に分解して見せる (先頭が一番上)",
+    "avoid": "7 層以上。層どうしの矢印が要るとき (diagram)",
+    "limits": "6 層程度まで"
+  }
+}

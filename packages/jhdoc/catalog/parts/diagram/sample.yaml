@@ -1,0 +1,13 @@
+- id: sample-diagram
+  part: diagram
+  caption: 構成
+  data:
+    direction: LR
+    nodes:
+      - { id: web, label: Web 画面 }
+      - { id: api, label: 注文 API, accent: true, detail: "注文を受け付ける\n<b>は文字のまま</b>" }
+    edges:
+      - { from: web, to: api, label: POST /orders, flow: true }
+    steps:
+      - { note: 全体 }
+      - { focus: [web, api], flow: [web->api], note: 注文を送る }

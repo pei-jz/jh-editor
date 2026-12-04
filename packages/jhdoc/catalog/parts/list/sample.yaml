@@ -1,0 +1,6 @@
+- id: sample-list
+  part: list
+  items:
+    - 1 つ目
+    - text: 2 つ目
+      items: [下位 A, 下位 B]
