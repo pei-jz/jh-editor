@@ -1,0 +1,61 @@
+# ひな形: 手順書 (仕様 15 章)。create_doc でこのひな形から文書を作ると、body が骨組みとして入る
+id: procedure
+label: 手順書
+type: document
+style:
+  heading: bar
+  card: outline
+use: 作業を、誰がやっても同じ結果になるように順番どおりに示す
+rules:
+  - 1 つの手順 (procedure の項目) には 1 つの操作だけを書く
+  - 手順ごとに、成功したと分かる確認 (check) を書く。危ない操作には注意 (caution) を書く
+  - 前提条件は deflist で、作業の前に満たしておくことを全部書く
+  - 戻し方は、どの手順の後で失敗したら何をするかが分かるように書く
+body:
+  - id: toc
+    part: toc
+    depth: 2
+  - id: history
+    part: revision-history
+  - id: purpose
+    part: section
+    title: 目的
+    children:
+      - id: purpose-body
+        part: placeholder
+        intent: この手順で何ができるようになるか、いつ使うか
+  - id: prereq
+    part: section
+    title: 前提条件
+    children:
+      - id: prereq-body
+        part: placeholder
+        intent: 必要な権限・道具・状態 (deflist)
+  - id: steps
+    part: section
+    title: 手順
+    children:
+      - id: steps-body
+        part: placeholder
+        intent: 番号付きの手順 (procedure)。1 つの手順に 1 つの操作
+  - id: verify
+    part: section
+    title: 確認
+    children:
+      - id: verify-body
+        part: placeholder
+        intent: 作業が終わったことを確かめる項目 (checklist)
+  - id: rollback
+    part: section
+    title: 戻し方
+    children:
+      - id: rollback-body
+        part: placeholder
+        intent: 失敗したときに元に戻す手順 (procedure)
+  - id: troubleshoot
+    part: section
+    title: 困ったとき
+    children:
+      - id: troubleshoot-body
+        part: placeholder
+        intent: よくある失敗と対処 (table か deflist)

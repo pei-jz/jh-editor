@@ -1,0 +1,58 @@
+# ひな形: 提案 (仕様 15 章)。create_doc でこのひな形から文書を作ると、body が骨組みとして入る
+id: proposal
+label: 提案
+type: slides
+style:
+  heading: band
+  card: shadow
+use: 課題と提案を示し、比較・費用と効果・進め方で判断してもらう
+rules:
+  - 課題は聞き手の言葉で書き、提案はその課題への答えとして書く
+  - 比較は columns + card か table で、案ごとに同じ観点で並べる
+  - 費用と効果は与えられた数値だけを使う (chart / stats)。数値を作らない
+  - 進め方は timeline で、最初の一歩と判断してほしい日付を書く
+body:
+  - id: cover
+    part: slide
+    layout: title
+    title: (題)
+    subtitle: (副題)
+  - id: problem
+    part: slide
+    title: 課題
+    children:
+      - id: problem-body
+        part: placeholder
+        intent: 今困っていること (card を 2〜3 枚)
+  - id: proposal
+    part: slide
+    title: 提案
+    children:
+      - id: proposal-body
+        part: placeholder
+        intent: 提案の要点 (text と diagram か flow)
+  - id: compare
+    part: slide
+    title: 比較
+    children:
+      - id: compare-body
+        part: placeholder
+        intent: 案ごとの比較 (table か columns + card)
+  - id: cost
+    part: slide
+    title: 費用と効果
+    children:
+      - id: cost-body
+        part: placeholder
+        intent: 費用と効果の数値 (chart か stats)
+  - id: plan
+    part: slide
+    title: 進め方
+    children:
+      - id: plan-body
+        part: placeholder
+        intent: 予定と判断してほしいこと (timeline)
+  - id: end
+    part: slide
+    layout: end
+    title: ご判断をお願いします

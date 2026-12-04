@@ -1,0 +1,53 @@
+# ひな形: 設計書 (基本設計) (仕様 15 章)。create_doc でこのひな形から文書を作ると、body が骨組みとして入る
+id: design-doc
+label: 設計書 (基本設計)
+type: document
+style:
+  heading: numbered-box
+use: システムや機能の構成・方式・決めたことを、後から読む人のために残す
+rules:
+  - 決めたことと、決めた理由を対で書く。理由のない決定を書かない
+  - 構成は文章より先に図 (diagram) で示し、本文は図の説明にする
+  - データの構造は er-diagram、処理の順番は seq-diagram、設定値や前提は deflist で書く
+  - 未決の事項は「決める必要があること」に集め、本文に紛れさせない
+body:
+  - id: toc
+    part: toc
+    depth: 2
+  - id: history
+    part: revision-history
+  - id: purpose
+    part: section
+    title: 目的と範囲
+    children:
+      - id: purpose-body
+        part: placeholder
+        intent: この設計で実現すること、対象外にすること
+  - id: overview
+    part: section
+    title: 全体構成
+    children:
+      - id: overview-body
+        part: placeholder
+        intent: 構成要素とつながりの図 (diagram) と、その説明
+  - id: details
+    part: section
+    title: 方式と詳細
+    children:
+      - id: details-body
+        part: placeholder
+        intent: 構成要素ごとの節 (section)。決めたことと理由
+  - id: nonfunctional
+    part: section
+    title: 非機能
+    children:
+      - id: nonfunctional-body
+        part: placeholder
+        intent: 性能・可用性・セキュリティ・運用
+  - id: open-issues
+    part: section
+    title: 決める必要があること
+    children:
+      - id: open-issues-body
+        part: placeholder
+        intent: 未決の事項と、決める人・期限 (table)

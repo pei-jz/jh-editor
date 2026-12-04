@@ -16,12 +16,17 @@ export const THEME_STYLE_DEFAULTS = {
   mono: { ...BASE, heading: 'underline', card: 'outline', table: 'minimal', radius: 'none', cover: 'minimal' },
 };
 
-/** 文書に効くスタイルの選択肢 (テーマの既定 + 文書の指定) */
-export function resolveStyle(doc) {
-  const theme = doc?.theme?.base || 'default';
+/**
+ * 文書に効くスタイルの選択肢 (同梱テーマの既定 → 自作テーマの style → 文書の指定 の順に重ねる)
+ * @param {object} doc
+ * @param {object|null} [custom] 自作テーマ (theme.js の loadCustomTheme の結果)
+ */
+export function resolveStyle(doc, custom = null) {
+  const theme = custom ? custom.base : doc?.theme?.base || 'default';
   const base = THEME_STYLE_DEFAULTS[theme] || BASE;
   const own = doc?.theme?.style && typeof doc.theme.style === 'object' ? doc.theme.style : {};
   const out = { ...base };
+  for (const k of STYLE_KEYS) if (custom?.style && typeof custom.style[k] === 'string') out[k] = custom.style[k];
   for (const k of STYLE_KEYS) if (typeof own[k] === 'string') out[k] = own[k];
   if (typeof own.coverImage === 'string') out.coverImage = own.coverImage;
   return out;

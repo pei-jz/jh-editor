@@ -13,7 +13,8 @@ import { validate, numberBlocks, COMMON_KEYS, assetNames, partData } from './val
 import { walkBlocks } from './walk.js';
 import { computeNumbers } from './numbers.js';
 import { resolveStyle, STYLE_KEYS } from './style.js';
-import { checkTokens, themeCss } from './theme.js';
+import { checkTokens, themeCss, loadCustomTheme, customThemeLogo } from './theme.js';
+import { diffDocs, wordDiff, blockLabel } from './diff.js';
 import { readPkg, pkgVersion } from './paths.js';
 
 export class ValidationError extends Error {
@@ -108,8 +109,10 @@ function makeContext(state, block) {
         a.class = cls;
         const out = element(tag, a, children); // data-jh-id は下で先頭に 1 つだけ付ける
         // data-jh-id と data-step は element の後ろではなく先頭に入れる (属性の並びを一定にするため)
+        const change = state.changes?.get(block.id);
         const extra = ` data-jh-id="${escapeHtml(block.id)}" data-jh-part="${escapeHtml(block.part)}"`
-          + (block.step != null && slides ? ` data-step="${Number(block.step)}"` : '');
+          + (block.step != null && slides ? ` data-step="${Number(block.step)}"` : '')
+          + (change ? ` data-jh-change="${change}"` : '');
         return trusted(out.html.replace(/^<([a-z0-9]+)/, `<$1${extra}`));
       }
       return element(tag, a, children, { blockId: block.id });
@@ -127,9 +130,12 @@ function makeContext(state, block) {
     /** 目次の木 (section から作る) */
     sections() { return state.sections; },
     /** 子ブロック (children) を描く */
-    children(b = block) { return renderBlocks(state, b.children); },
+    children(b = block) { return renderBlocks(state, b.children, b, 'children'); },
     /** ブロックの配列を描く (compare の before / after など) */
-    blocks(list) { return renderBlocks(state, list); },
+    blocks(list) {
+      const slot = Object.keys(block).find((k) => block[k] === list) || 'children';
+      return renderBlocks(state, list, block, slot);
+    },
     /** 図の部品のデータ: <script type="application/json">。htmlKeys のキーは実行部品が HTML として扱うのでエスケープする */
     data(value, { htmlKeys = ['detail'] } = {}) {
       return trusted(`<script type="application/json">${scriptJson(escapeHtmlKeys(value, htmlKeys))}</script>`);
@@ -165,9 +171,26 @@ function renderBlock(state, block) {
   return out.html;
 }
 
-function renderBlocks(state, list) {
+/**
+ * ブロックの並びを描く。前の版と比べるときは、削除したブロックを元の位置に置く (表示を切り替えたときだけ見える)
+ */
+function renderBlocks(state, list, parent = null, slot = 'body') {
   if (!Array.isArray(list)) return trusted('');
-  return trusted(list.map((b) => renderBlock(state, b)).join('\n'));
+  const ghosts = state.removed?.get(`${parent ? parent.id : ''}|${slot}`) || [];
+  const ghostHtml = (g) => removedHtml(state, g);
+  const out = [];
+  for (const b of list) {
+    for (const g of ghosts) if (g.before && b && g.before === b.id) out.push(ghostHtml(g));
+    out.push(renderBlock(state, b));
+  }
+  for (const g of ghosts) if (!g.before || !list.some((b) => b && b.id === g.before)) out.push(ghostHtml(g));
+  return trusted(out.join('\n'));
+}
+
+/** 削除したブロック: 前の版の内容で描き、id の印を外して包む */
+function removedHtml(state, g) {
+  const inner = renderBlock(state.oldState, g.block).replace(/ data-jh-id="/g, ' data-jh-old-id="').replace(/ data-jh-change="[a-z]+"/g, '');
+  return element('div', { class: 'jh-removed', 'data-jh-change': 'removed', 'data-jh-removed-id': g.id }, trusted(inner)).html;
 }
 
 function fileToDataUri(file) {
@@ -200,7 +223,7 @@ const LICENSE = `<!--
 -->`;
 
 /** 文書の頭 (仕様 14.1): 上に固定する細い帯と、本文の先頭の表紙 */
-function documentHead(doc, style) {
+function documentHead(doc, style, logo = '') {
   const m = doc.meta || {};
   const status = m.status ? element('span', { class: ['jh-status', `is-${m.status}`] }, STATUS_LABELS[m.status]) : null;
   const bar = element('header', { class: 'jh-doc-bar' }, [
@@ -216,6 +239,7 @@ function documentHead(doc, style) {
   const approvals = (m.approvals || []).filter((a) => a.version === m.version);
   const cover = element('header', { class: 'jh-cover', 'data-asset': style.cover === 'image' && style.coverImage ? style.coverImage : null }, [
     element('div', { class: 'jh-cover-inner' }, [
+      logo ? element('img', { class: 'jh-cover-logo', src: logo, alt: '' }) : null,
       status,
       element('h1', { class: 'jh-cover-title' }, m.title),
       m.subtitle ? element('p', { class: 'jh-cover-subtitle' }, m.subtitle) : null,
@@ -227,9 +251,9 @@ function documentHead(doc, style) {
 }
 
 /** 目次 (本文の左に追従する)。section の木から作る */
-function documentNav(sections) {
+function documentNav(sections, marks = new Map()) {
   const list = (nodes) => (nodes.length ? element('ol', { class: 'jh-nav-list' }, nodes.map((n) => element('li', {}, [
-    element('a', { href: '#' + n.id, class: 'jh-nav-link', 'data-target': n.id }, [n.label ? element('span', { class: 'jh-nav-no' }, n.label) : null, n.title]),
+    element('a', { href: '#' + n.id, class: 'jh-nav-link', 'data-target': n.id, 'data-change': marks.get(n.id) || null }, [n.label ? element('span', { class: 'jh-nav-no' }, n.label) : null, n.title]),
     n.depth < 2 ? list(n.children) : null,
   ]))) : null);
   return element('nav', { class: 'jh-doc-nav', id: 'jh-doc-nav', 'aria-label': '目次' }, [
@@ -261,17 +285,36 @@ function printPageCss(doc) {
  * @param {string} [opts.baseDir]   assets の相対パスの基準 (文書のあるフォルダ)
  * @param {{name?: string, label?: string, logo?: string}|null} [opts.brand] 帯の中身 (ワークスペースの brand.json)
  * @param {boolean} [opts.source=true] 元データを埋め込むか
- * @returns {{ html: string, warnings: object[] }}
+ * @param {string[]} [opts.themeDirs] 自作テーマ (<id>.theme.yaml) を探すフォルダ
+ * @param {object} [opts.compare] 前の版の元データ。渡すと変更点の印と「変更点を表示」の切り替えを入れる (仕様 16.3)
+ * @returns {{ html: string, warnings: object[], diff?: object }}
  */
-export function render(doc, catalog, { baseDir, brand = null, source = true } = {}) {
-  const result = validate(doc, catalog, { baseDir });
+export function render(doc, catalog, { baseDir, brand = null, source = true, themeDirs = [], compare = null } = {}) {
+  const result = validate(doc, catalog, { baseDir, themeDirs });
   if (!result.ok) throw new ValidationError(result.errors, result.warnings);
   const warnings = [...result.warnings];
   const isDoc = doc.type === 'document';
-  const style = resolveStyle(doc);
+  const custom = loadCustomTheme(doc.theme?.base, themeDirs).theme;
+  const style = resolveStyle(doc, custom);
 
   const nums = computeNumbers(doc, catalog, { numbering: style.numbering });
   const state = { doc, catalog, style, numbers: nums.map, sections: nums.sections, usedParts: new Set() };
+
+  // 前の版との比較: 追加・変更のブロックに印、削除したブロックは元の位置に (表示を切り替えたときだけ見える)
+  let diff = null;
+  if (compare) {
+    diff = diffDocs(compare, doc, catalog);
+    state.changes = new Map([...diff.added.map((a) => [a.id, 'added']), ...diff.changed.map((c) => [c.id, 'changed'])]);
+    state.removed = new Map();
+    for (const r of diff.removed) {
+      const key = `${r.parent || ''}|${r.slot}`;
+      if (!state.removed.has(key)) state.removed.set(key, []);
+      state.removed.get(key).push(r);
+    }
+    const oldStyle = resolveStyle(compare, custom);
+    const oldNums = computeNumbers(compare, catalog, { numbering: oldStyle.numbering });
+    state.oldState = { doc: compare, catalog, style: oldStyle, numbers: oldNums.map, sections: oldNums.sections, usedParts: state.usedParts };
+  }
   const bodyHtml = renderBlocks(state, doc.body).html;
 
   // 使った部品の CSS と、共有の実行部品 (catalog.json の runtimes)。並びはカタログの順で一定にする
@@ -301,7 +344,10 @@ export function render(doc, catalog, { baseDir, brand = null, source = true } = 
   const assets = {};
   for (const name of [...used].sort()) assets[name] = fileToDataUri(path.resolve(baseDir || '.', doc.assets[name]));
 
-  const { vars } = checkTokens(doc.theme?.tokens);
+  // トークン: 自作テーマのトークンに、文書のトークンを重ねる
+  const { vars } = checkTokens({ ...(custom?.tokens || {}), ...(doc.theme?.tokens || {}) });
+  const logo = customThemeLogo(custom);
+  if (!brand && logo) brand = { name: '', label: '', logo };
   const tokenCss = vars.length ? `<style>\n:root {\n${vars.map(([k, v]) => `  --${k}: ${v};`).join('\n')}\n}\n</style>\n` : '';
   const brandPos = doc.brand || 'none';
   if (!isDoc && brandPos !== 'none' && !(brand && (brand.name || brand.logo || brand.label))) {
@@ -314,7 +360,7 @@ export function render(doc, catalog, { baseDir, brand = null, source = true } = 
   const statusAttr = meta.status ? ` data-status="${escapeHtml(meta.status)}"` : '';
 
   const head = `<!DOCTYPE html>
-<html lang="${escapeHtml(lang)}" data-jhdoc="${doc.jhdoc}" data-catalog="${doc.catalog}" data-type="${escapeHtml(doc.type)}"${styleAttrs}${statusAttr}>
+<html lang="${escapeHtml(lang)}" data-jhdoc="${doc.jhdoc}" data-catalog="${doc.catalog}" data-type="${escapeHtml(doc.type)}" data-theme="${escapeHtml(doc.theme?.base || 'default')}"${styleAttrs}${statusAttr}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -333,9 +379,10 @@ ${partCss.join('\n')}
 ${isDoc ? `@layer doc {\n${readPkg('runtime', 'document.css')}\n}\n` : ''}@layer style {
 ${readPkg('runtime', 'styles.css')}
 }
+${diff ? readPkg('runtime', 'changes.css') : ''}
 </style>
 <style>
-${themeCss(doc.theme?.base || 'default')}
+${themeCss(custom ? custom.base : doc.theme?.base || 'default')}
 </style>
 ${tokenCss}</head>`;
 
@@ -345,24 +392,25 @@ ${tokenCss}</head>`;
 
   let body;
   if (isDoc) {
-    const { bar, cover } = documentHead(doc, style);
+    const { bar, cover } = documentHead(doc, style, logo);
     const watermark = meta.status === 'draft' || meta.status === 'review'
       ? `<div class="jh-watermark" aria-hidden="true">${escapeHtml(STATUS_LABELS[meta.status])}</div>\n` : '';
     body = `<body class="jh-doc">
 ${watermark}${bar}
 <div class="jh-doc-layout">
-${documentNav(state.sections)}
+${documentNav(state.sections, diff ? sectionMarks(doc, catalog, diff) : undefined)}
 <main class="jh-doc-main">
 ${cover}
 ${bodyHtml}
 </main>
 </div>
 ${data}
-${LICENSE}
+${diff ? changesPanel(diff, doc, catalog) : ''}${LICENSE}
 <script>
 ${safeScript(readPkg('runtime', 'components.js'))}
 ${runtimeJs.map(safeScript).join('\n')}
 ${safeScript(readPkg('runtime', 'jhdoc-doc.js'))}
+${diff ? safeScript(readPkg('runtime', 'changes.js')) : ''}
 </script>
 </body>`;
   } else {
@@ -371,16 +419,17 @@ ${safeScript(readPkg('runtime', 'jhdoc-doc.js'))}
 ${bodyHtml}
 </div>
 ${data}
-${LICENSE}
+${diff ? changesPanel(diff, doc, catalog) : ''}${LICENSE}
 <script>
 ${safeScript(readPkg('runtime', 'engine.js'))}
 ${safeScript(readPkg('runtime', 'components.js'))}
 ${runtimeJs.map(safeScript).join('\n')}
 ${safeScript(readPkg('runtime', 'jhdoc.js'))}
+${diff ? safeScript(readPkg('runtime', 'changes.js')) : ''}
 </script>
 </body>`;
   }
-  return { html: `${head}\n${body}\n</html>\n`, warnings };
+  return { html: `${head}\n${body}\n</html>\n`, warnings, ...(diff ? { diff } : {}) };
 }
 
 export { SafeHtml, joinChildren, COMMON_KEYS, numberBlocks };

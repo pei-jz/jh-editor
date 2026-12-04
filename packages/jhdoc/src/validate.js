@@ -22,7 +22,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import { PKG_ROOT } from './paths.js';
 import { partDataSchema } from './catalog.js';
 import { parseInline, collectRefs } from './inline.js';
-import { checkTokens, builtinThemes } from './theme.js';
+import { checkTokens, builtinThemes, loadCustomTheme } from './theme.js';
 import { walkBlocks, eachMarked } from './walk.js';
 import { computeNumbers } from './numbers.js';
 import { resolveStyle } from './style.js';
@@ -119,7 +119,7 @@ function markupText(part, data) {
  * @param {{ baseDir?: string }} [opts] baseDir を渡すと assets のファイルがあるかも調べる
  * @returns {{ ok: boolean, errors: object[], warnings: object[] }}
  */
-export function validate(doc, catalog, { baseDir } = {}) {
+export function validate(doc, catalog, { baseDir, themeDirs = [] } = {}) {
   getAjv();
   const errors = [];
   const warnings = [];
@@ -149,8 +149,13 @@ export function validate(doc, catalog, { baseDir } = {}) {
 
   // 2. テーマとトークン、スタイルの選択肢
   const base = doc.theme?.base;
+  let custom = null;
   if (typeof base === 'string' && !builtinThemes().includes(base)) {
-    err('theme', `テーマがありません: ${base} (同梱: ${builtinThemes().join(' ')})`, { path: '/theme/base' });
+    // 同梱テーマでなければ、ワークスペースの themes/<id>.theme.yaml を探す (仕様 6.2)
+    const r = loadCustomTheme(base, themeDirs);
+    if (r.errors.length) for (const m of r.errors) err('theme', `テーマ ${base}: ${m}`, { path: '/theme/base' });
+    else if (!r.theme) err('theme', `テーマがありません: ${base} (同梱: ${builtinThemes().join(' ')}。自作テーマは themes/${base}.theme.yaml)`, { path: '/theme/base' });
+    custom = r.theme;
   }
   if (doc.theme?.tokens && typeof doc.theme.tokens === 'object') {
     for (const m of checkTokens(doc.theme.tokens).errors) err('token', m, { path: '/theme/tokens' });
@@ -252,7 +257,7 @@ export function validate(doc, catalog, { baseDir } = {}) {
   });
 
   // 5. 参照と番号
-  const style = resolveStyle(doc);
+  const style = resolveStyle(doc, custom);
   const numbers = computeNumbers(doc, catalog, { numbering: style.numbering }).map;
   for (const r of refs) {
     if (!ids.has(r.id)) err('broken-ref', `参照先のブロックがありません: #${r.id}`, { id: r.from, path: r.path });

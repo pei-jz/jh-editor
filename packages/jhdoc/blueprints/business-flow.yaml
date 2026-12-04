@@ -1,0 +1,53 @@
+# ひな形: 業務フロー (仕様 15 章)。create_doc でこのひな形から文書を作ると、body が骨組みとして入る
+id: business-flow
+label: 業務フロー
+type: document
+style:
+  heading: bar
+use: 業務の流れを、担当者と仕組みの受け渡しが分かるように示す
+rules:
+  - 流れは swimlane で示す。1 つの図のノードは 20 個程度まで。多ければ場面ごとに分ける
+  - 登場する人と仕組みを先に deflist で定義し、図のレーンの名前と揃える
+  - 分かれ道 (decision) には、それぞれの矢印に条件のラベルを付ける
+  - 例外の流れは本流と混ぜず、「例外」の章にまとめる
+body:
+  - id: toc
+    part: toc
+    depth: 2
+  - id: history
+    part: revision-history
+  - id: scope
+    part: section
+    title: 業務の範囲
+    children:
+      - id: scope-body
+        part: placeholder
+        intent: この業務の始まりと終わり、対象外の業務
+  - id: actors
+    part: section
+    title: 登場する人と仕組み
+    children:
+      - id: actors-body
+        part: placeholder
+        intent: 担当者・部署・システムと、その役割 (deflist)
+  - id: overall
+    part: section
+    title: 全体の流れ
+    children:
+      - id: overall-body
+        part: placeholder
+        intent: 業務全体の swimlane
+  - id: scenes
+    part: section
+    title: 場面ごとの流れ
+    children:
+      - id: scenes-body
+        part: placeholder
+        intent: 場面ごとの節 (section) と swimlane
+  - id: exceptions
+    part: section
+    title: 例外
+    children:
+      - id: exceptions-body
+        part: placeholder
+        intent: 例外の流れと対処

@@ -1,0 +1,40 @@
+# ひな形: チェックリスト (仕様 15 章)。create_doc でこのひな形から文書を作ると、body が骨組みとして入る
+id: checklist
+label: チェックリスト
+type: document
+style:
+  card: outline
+  density: compact
+use: 作業の前後に確かめる項目を、まとまりごとに漏れなく並べる
+rules:
+  - 1 つの項目には 1 つの確かめることだけを書く。「〜している」の形で書く
+  - 必ず確かめる項目には required を付ける
+  - 項目はまとまりごとに checklist を分ける (1 つのリストは 10 項目程度まで)
+  - チェックの記録は共有されない。記録を残すなら「結果をコピー」の使い方を書く
+body:
+  - id: toc
+    part: toc
+    depth: 2
+  - id: history
+    part: revision-history
+  - id: when
+    part: section
+    title: 使う場面
+    children:
+      - id: when-body
+        part: placeholder
+        intent: いつ・誰が・何のために使うか
+  - id: items
+    part: section
+    title: 項目
+    children:
+      - id: items-body
+        part: placeholder
+        intent: "まとまりごとの checklist (interactive: true)"
+  - id: record
+    part: section
+    title: 記録の残し方
+    children:
+      - id: record-body
+        part: placeholder
+        intent: 結果をどこに残すか (「結果をコピー」の貼り付け先など)

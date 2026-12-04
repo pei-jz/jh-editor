@@ -1,0 +1,51 @@
+# ひな形: 進捗報告 (仕様 15 章)。create_doc でこのひな形から文書を作ると、body が骨組みとして入る
+id: progress-report
+label: 進捗報告
+type: slides
+style:
+  heading: underline
+  density: compact
+use: 決まった間隔で、進み具合・課題・次の予定を短く報告する
+rules:
+  - 最初のスライドで要約 (予定どおりか、遅れているか) を言う
+  - 進み具合は数値 (stats) と予定 (timeline) で示す。数値は与えられたものだけ
+  - 課題は、困っていること・対処・助けてほしいことを分けて書く
+  - 次の予定は日付と担当を書く
+body:
+  - id: cover
+    part: slide
+    layout: title
+    title: (題)
+    subtitle: (副題)
+  - id: summary
+    part: slide
+    title: 要約
+    children:
+      - id: summary-body
+        part: placeholder
+        intent: 予定どおりか・遅れているかと、その理由 (callout)
+  - id: progress
+    part: slide
+    title: 進み具合
+    children:
+      - id: progress-body
+        part: placeholder
+        intent: 完了した項目と数値 (stats と timeline)
+  - id: issues
+    part: slide
+    title: 課題
+    children:
+      - id: issues-body
+        part: placeholder
+        intent: 困っていること・対処・助けてほしいこと (table か card)
+  - id: next
+    part: slide
+    title: 次の予定
+    children:
+      - id: next-body
+        part: placeholder
+        intent: 次の期間の予定と担当 (timeline か list)
+  - id: end
+    part: slide
+    layout: end
+    title: 以上です

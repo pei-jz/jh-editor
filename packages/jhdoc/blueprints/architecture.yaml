@@ -1,0 +1,50 @@
+# ひな形: アーキテクチャ説明 (仕様 15 章)。create_doc でこのひな形から文書を作ると、body が骨組みとして入る
+id: architecture
+label: アーキテクチャ説明
+type: slides
+style:
+  heading: bar
+use: 大きなシステムの構成を、全体から部分へたどって説明する
+rules:
+  - 全体像は diagram の階層マップ (children で入れ子) で示し、1 つの階層は 8 個程度まで
+  - 矢印は一番細かい部品同士で 1 回だけ書く (上の階層には自動でまとまる)
+  - データの流れは flows に名前を付けて登録し、steps の flow でたどる
+  - 部分ごとのスライドは、全体像のどこの話かが分かる題にする
+body:
+  - id: cover
+    part: slide
+    layout: title
+    title: (題)
+    subtitle: (副題)
+  - id: overview
+    part: slide
+    title: 全体像
+    children:
+      - id: overview-body
+        part: placeholder
+        intent: 利用者・このシステム・外部サービスの階層マップ (diagram)
+  - id: parts
+    part: slide
+    title: 部分ごと
+    children:
+      - id: parts-body
+        part: placeholder
+        intent: 主要な部分ごとのスライド (diagram の at で中へ入る)
+  - id: dataflow
+    part: slide
+    title: データの流れ
+    children:
+      - id: dataflow-body
+        part: placeholder
+        intent: 代表的な流れ (diagram の flows と steps)
+  - id: summary
+    part: slide
+    title: まとめ
+    children:
+      - id: summary-body
+        part: placeholder
+        intent: 構成の要点 (card か list)
+  - id: end
+    part: slide
+    layout: end
+    title: ご質問をどうぞ

@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PKG_ROOT, readText } from './paths.js';
+import { parseSource } from './load.js';
 
 export const THEMES_DIR = path.join(PKG_ROOT, 'themes');
 
@@ -64,6 +65,79 @@ export function checkTokens(tokens) {
     vars.push([name, value.trim()]);
   }
   return { vars, errors };
+}
+
+// ---------------------------------------------------------------------------
+// 自作テーマ (仕様 6.2): themes/<id>.theme.yaml。CSS は書けず、同梱テーマの上にスタイルの選択肢とトークンを重ねる
+//   { id, label, base, style?, tokens?, logo?, assets? }
+// ---------------------------------------------------------------------------
+const CUSTOM_KEYS = ['id', 'label', 'base', 'style', 'tokens', 'logo', 'assets'];
+const STYLE_VALUES = {
+  heading: ['plain', 'underline', 'band', 'bar', 'numbered-box'], card: ['flat', 'shadow', 'outline', 'tint'],
+  table: ['lined', 'striped', 'grid', 'minimal'], density: ['compact', 'normal', 'relaxed'], radius: ['none', 'small', 'large'],
+  cover: ['classic', 'band', 'split', 'image', 'minimal'], numbering: ['decimal', 'chapter', 'none'],
+};
+const NAME_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const LOGO_TYPES = { '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+
+/** 自作テーマの中身を調べる。@returns {string[]} 誤りの文 */
+export function checkCustomTheme(t, { dir } = {}) {
+  const out = [];
+  if (!t || typeof t !== 'object' || Array.isArray(t)) return ['テーマはキーと値の組にしてください'];
+  for (const k of Object.keys(t)) if (!CUSTOM_KEYS.includes(k)) out.push(`使えないキーがあります: ${k} (CSS は書けません。style と tokens で変えます)`);
+  if (typeof t.id !== 'string' || !NAME_RE.test(t.id)) out.push('id は英小文字・数字・- で書いてください');
+  else if (builtinThemes().includes(t.id)) out.push(`同梱テーマと同じ id は使えません: ${t.id}`);
+  if (t.label != null && typeof t.label !== 'string') out.push('label は文字にしてください');
+  if (!builtinThemes().includes(t.base)) out.push(`base は同梱テーマのどれかです: ${builtinThemes().join(' / ')}`);
+  if (t.style != null) {
+    if (typeof t.style !== 'object' || Array.isArray(t.style)) out.push('style はキーと値の組にしてください');
+    else for (const [k, v] of Object.entries(t.style)) {
+      if (!STYLE_VALUES[k]) out.push(`style に使えないキーがあります: ${k}`);
+      else if (!STYLE_VALUES[k].includes(v)) out.push(`style.${k} は ${STYLE_VALUES[k].join(' / ')} のどれかです`);
+    }
+  }
+  if (t.tokens != null) {
+    if (typeof t.tokens !== 'object' || Array.isArray(t.tokens)) out.push('tokens はキーと値の組にしてください');
+    else out.push(...checkTokens(t.tokens).errors);
+  }
+  if (t.assets != null) {
+    if (typeof t.assets !== 'object' || Array.isArray(t.assets)) out.push('assets はキーと値の組にしてください');
+    else for (const [k, v] of Object.entries(t.assets)) {
+      if (!NAME_RE.test(k)) out.push(`assets の名前は英小文字・数字・- で書いてください: ${k}`);
+      if (typeof v !== 'string' || path.isAbsolute(v) || /^[a-z]+:/i.test(v)) out.push(`assets はテーマのファイルからの相対パスで書いてください: ${k}`);
+      else if (!LOGO_TYPES[path.extname(v).toLowerCase()]) out.push(`assets に使えない画像の形式です: ${v}`);
+      else if (dir && !fs.existsSync(path.resolve(dir, v))) out.push(`assets のファイルがありません: ${v}`);
+    }
+  }
+  if (t.logo != null && !(t.assets && Object.prototype.hasOwnProperty.call(t.assets, t.logo))) out.push(`logo は assets の名前にしてください: ${t.logo}`);
+  return out;
+}
+
+/**
+ * 自作テーマを探して読む。themeDirs のフォルダの <id>.theme.yaml (先に見つかったもの)
+ * @returns {{ theme: object|null, file?: string, errors: string[] }}
+ */
+export function loadCustomTheme(id, themeDirs = []) {
+  if (typeof id !== 'string' || !NAME_RE.test(id)) return { theme: null, errors: [] };
+  for (const dir of themeDirs) {
+    const file = path.join(dir, `${id}.theme.yaml`);
+    if (!fs.existsSync(file)) continue;
+    let t;
+    try { t = parseSource(fs.readFileSync(file, 'utf8')); } catch (e) {
+      return { theme: null, file, errors: [`テーマのファイルを読めません: ${e.message.split('\n')[0]}`] };
+    }
+    const errors = checkCustomTheme(t, { dir: path.dirname(file) });
+    if (!errors.length && t.id !== id) errors.push(`ファイル名とテーマの id が違います: ${t.id}`);
+    return { theme: errors.length ? null : { ...t, dir: path.dirname(file), file }, file, errors };
+  }
+  return { theme: null, errors: [] };
+}
+
+/** 自作テーマのロゴを data URI にする (無ければ '') */
+export function customThemeLogo(theme) {
+  if (!theme || !theme.logo) return '';
+  const f = path.resolve(theme.dir, theme.assets[theme.logo]);
+  return `data:${LOGO_TYPES[path.extname(f).toLowerCase()]};base64,${fs.readFileSync(f).toString('base64')}`;
 }
 
 /** テーマ CSS (カスケードレイヤーに入れる)。default は全テーマの土台 */
