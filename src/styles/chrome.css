@@ -227,3 +227,9 @@ body.editor-fullscreen #terminal-panel,
 body.editor-fullscreen #status-bar {
     display: none !important;
 }
+/* #app normally leaves room for the title bar (explorer.css: 100vh - 63px).
+   With the title bar gone that room stayed, as an empty band under the
+   editor. */
+body.editor-fullscreen #app {
+    height: 100vh !important;
+}

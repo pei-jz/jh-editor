@@ -77,7 +77,7 @@ export default {
     'Search only in the selection': '선택 영역에서만 검색',
     'Previous (Shift+Enter)': '이전 (Shift+Enter)',
     'Next (Enter)': '다음 (Enter)',
-    'Full screen editor: F11 to go back': '편집기 전체 화면 (F11로 돌아가기)',
+    'Full screen editor: F11 or Esc to go back': '편집기 전체 화면 (F11 또는 Esc로 돌아가기)',
     'Search options': '검색 옵션',
     'In selection': '선택 영역',
     'This sheet only': '이 시트만',
