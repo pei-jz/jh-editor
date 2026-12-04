@@ -5,7 +5,7 @@
 // 値は種類 (色・フォント・長さ) ごとの形に限る。url( や ; } を含む値は CSS を差し込めるので拒否する。
 import fs from 'node:fs';
 import path from 'node:path';
-import { PKG_ROOT } from './paths.js';
+import { PKG_ROOT, readText } from './paths.js';
 
 export const THEMES_DIR = path.join(PKG_ROOT, 'themes');
 
@@ -18,7 +18,7 @@ let tokenCache = null;
 /** 上書きできるトークン名 → 種類 ('color' | 'font' | 'length') */
 export function tokenKinds() {
   if (tokenCache) return tokenCache;
-  const css = fs.readFileSync(path.join(THEMES_DIR, 'default.css'), 'utf8');
+  const css = readText(path.join(THEMES_DIR, 'default.css'));
   const root = (/:root\s*\{([\s\S]*?)\}/.exec(css) || [])[1] || '';
   const kinds = {};
   for (const m of root.matchAll(/--([a-z0-9-]+)\s*:\s*([^;]+);/g)) {
@@ -68,8 +68,8 @@ export function checkTokens(tokens) {
 
 /** テーマ CSS (カスケードレイヤーに入れる)。default は全テーマの土台 */
 export function themeCss(name) {
-  const base = `@layer theme-base {\n${fs.readFileSync(path.join(THEMES_DIR, 'default.css'), 'utf8')}\n}`;
+  const base = `@layer theme-base {\n${readText(path.join(THEMES_DIR, 'default.css'))}\n}`;
   if (!name || name === 'default') return base;
   if (!builtinThemes().includes(name)) throw new Error(`テーマがありません: ${name}`);
-  return `${base}\n@layer theme {\n${fs.readFileSync(path.join(THEMES_DIR, name + '.css'), 'utf8')}\n}`;
+  return `${base}\n@layer theme {\n${readText(path.join(THEMES_DIR, name + '.css'))}\n}`;
 }

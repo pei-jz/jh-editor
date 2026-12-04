@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { PKG_ROOT } from './paths.js';
+import { PKG_ROOT, readText } from './paths.js';
 
 export const CATALOG_DIR = path.join(PKG_ROOT, 'catalog');
 
@@ -32,7 +32,7 @@ export async function loadCatalog() {
     parts.set(name, {
       ...def,
       dir,
-      css: fs.existsSync(cssFile) ? fs.readFileSync(cssFile, 'utf8').trim() : '',
+      css: fs.existsSync(cssFile) ? readText(cssFile).trim() : '',
       render: mod.default,
     });
   }

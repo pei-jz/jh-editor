@@ -331,3 +331,10 @@ describe('部品カタログの規則', () => {
     }
   });
 });
+
+describe('改行', () => {
+  it('同梱ファイルが CRLF でも出力は LF だけ (チェックアウトの設定で出力が変わらない)', () => {
+    const out = html(deck([{ id: 't', part: 'text', text: 'x' }]));
+    expect(out.includes(String.fromCharCode(13))).toBe(false);
+  });
+});
