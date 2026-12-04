@@ -1,0 +1,27 @@
+{
+  "name": "toc",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "depth": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 3
+      },
+      "title": {
+        "type": "string",
+        "x-jh-edit": "inline"
+      }
+    },
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "目次。section の木から自動で作る (章の一覧はデータに書かない)",
+    "avoid": "slides 型で使うこと。手で章の一覧を書くこと",
+    "limits": "1 文書に 1 つ"
+  }
+}

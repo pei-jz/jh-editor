@@ -591,7 +591,8 @@
       if (pn && pn.nodeType === 1) pn = pn.getBoundingClientRect();
       var pnHits = [];
       s.querySelectorAll('*').forEach(function (e) {
-        if (e.closest('aside.notes')) return;
+        // .jh-sr-only: 図の文字の見えない一覧 (検索・読み上げ用)。見た目には出ないので検査しない (jhdoc で追加)
+        if (e.closest('aside.notes, .jh-sr-only')) return;
         var inSvg = !!e.closest('svg') && e.tagName.toLowerCase() !== 'svg';
         var isSvgText = inSvg && e.tagName.toLowerCase() === 'text';
         if (inSvg && !isSvgText) return;

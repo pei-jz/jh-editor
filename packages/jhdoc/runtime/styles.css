@@ -1,0 +1,105 @@
+/* =====================================================================
+ * スタイルの選択肢 (仕様 6.1)。<html data-style-heading="band"> などの属性ごとの見た目。
+ * カスケードレイヤーの style (テーマより後) に入るので、テーマの装飾より優先される。
+ * 色はトークンだけを使う。文書の tokens (レイヤーの外) はここよりさらに優先される。
+ * ===================================================================== */
+
+/* ---- 角の丸み ---------------------------------------------------------------- */
+html[data-style-radius="none"] { --radius: 0px; }
+html[data-style-radius="small"] { --radius: 6px; }
+html[data-style-radius="large"] { --radius: 16px; }
+html[data-type="document"][data-style-radius="large"] { --radius: 10px; }
+
+/* ---- 余白の量 ---------------------------------------------------------------- */
+html[data-type="document"][data-style-density="compact"] { --doc-fs: 15px; --doc-line: 1.6; --jh-gap: 12px; }
+html[data-type="document"][data-style-density="relaxed"] { --doc-fs: 17px; --doc-line: 1.9; --jh-gap: 30px; }
+html[data-type="slides"][data-style-density="compact"] { --pad-y: 72px; --pad-x: 96px; }
+html[data-type="slides"][data-style-density="compact"] .jh-slide-body { gap: 24px; }
+html[data-type="slides"][data-style-density="relaxed"] { --pad-y: 112px; --pad-x: 150px; }
+html[data-type="slides"][data-style-density="relaxed"] .jh-slide-body { gap: 64px; }
+
+/* ---- 見出しの飾り ------------------------------------------------------------
+ * 対象: スライドの題と、文書の章 (いちばん上の階層)。下の階層の章は番号の色だけ */
+:is(.slide > .slide-title, .jh-section[data-depth="0"] > .jh-section-title) {
+  border: 0; border-radius: 0; padding: 0; background: none; box-shadow: none; color: inherit;
+}
+:is(.slide > .slide-title, .jh-section[data-depth="0"] > .jh-section-title)::before,
+:is(.slide > .slide-title, .jh-section[data-depth="0"] > .jh-section-title)::after { content: none; }
+
+/* underline: 下線と、左に短いアクセントの線 */
+html[data-style-heading="underline"] :is(.slide > .slide-title, .jh-section[data-depth="0"] > .jh-section-title) { padding-bottom: .3em; border-bottom: 4px solid var(--border); }
+html[data-style-heading="underline"] :is(.slide > .slide-title, .jh-section[data-depth="0"] > .jh-section-title)::after {
+  content: ""; position: absolute; left: 0; bottom: -4px; width: 160px; height: 4px; background: var(--accent);
+}
+html[data-type="document"][data-style-heading="underline"] .jh-section[data-depth="0"] > .jh-section-title { border-bottom-width: 2px; }
+html[data-type="document"][data-style-heading="underline"] .jh-section[data-depth="0"] > .jh-section-title::after { bottom: -2px; width: 4em; height: 2px; }
+
+/* band: 色の帯 */
+html[data-style-heading="band"] :is(.slide > .slide-title, .jh-section[data-depth="0"] > .jh-section-title) {
+  padding: .25em .6em; border-radius: var(--radius); background: var(--accent); color: var(--on-accent);
+}
+html[data-style-heading="band"] .jh-section[data-depth="0"] > .jh-section-title .jh-section-no { color: inherit; opacity: .85; }
+
+/* bar: 左の縦棒 */
+html[data-style-heading="bar"] :is(.slide > .slide-title, .jh-section[data-depth="0"] > .jh-section-title) { padding-left: .55em; border-left: 10px solid var(--accent); }
+html[data-type="document"][data-style-heading="bar"] .jh-section[data-depth="0"] > .jh-section-title { border-left-width: 5px; }
+html[data-type="document"][data-style-heading="bar"] .jh-section[data-depth="1"] > .jh-section-title { padding-left: .55em; border-left: 3px solid var(--border); }
+
+/* numbered-box: 番号を箱で囲む (スライドは細い下線) */
+html[data-style-heading="numbered-box"] :is(.slide > .slide-title, .jh-section[data-depth="0"] > .jh-section-title) { padding-bottom: .25em; border-bottom: 2px solid var(--border); }
+html[data-style-heading="numbered-box"] .jh-section-title .jh-section-no {
+  display: inline-block; min-width: 1.8em; padding: 0 .4em; border-radius: var(--radius);
+  text-align: center; color: var(--on-accent); background: var(--accent);
+}
+html[data-style-heading="numbered-box"] .jh-section:not([data-depth="0"]) > .jh-section-title .jh-section-no { color: var(--accent); background: var(--accent-soft); }
+
+/* plain: 飾りなし (番号の色だけ) */
+
+/* ---- カード・コールアウト・手順の箱の表現 ---------------------------------- */
+html[data-style-card="flat"] :is(.card, .jh-proc-step, .jh-check-item) { border-color: transparent; background: var(--surface); box-shadow: none; }
+html[data-style-card="shadow"] :is(.card, .jh-proc-step, .jh-check-item) { border-color: transparent; background: var(--bg); box-shadow: 0 6px 22px color-mix(in srgb, var(--fg) 13%, transparent); }
+html[data-style-card="outline"] :is(.card, .jh-proc-step, .jh-check-item) { border-color: var(--border); border-style: solid; background: var(--bg); box-shadow: none; }
+html[data-style-card="tint"] :is(.card, .jh-proc-step, .jh-check-item) { border-color: color-mix(in srgb, var(--accent) 22%, transparent); background: var(--accent-soft); box-shadow: none; }
+html[data-style-card] .card.is-accent { border-color: var(--accent); }
+html[data-style-card="outline"] .card.is-accent { border-width: 2px; }
+html[data-style-card="flat"] .card.is-accent { background: var(--accent-soft); }
+html[data-style-card="shadow"] .callout { box-shadow: 0 4px 16px color-mix(in srgb, var(--fg) 10%, transparent); }
+html[data-style-card="outline"] .callout { background: var(--bg); box-shadow: inset 0 0 0 1px var(--border); }
+html[data-style-card="outline"] .jh-proc-step .jh-proc-step { background: var(--surface); }
+
+/* ---- 表の罫線 ---------------------------------------------------------------- */
+html[data-style-table="striped"] .table tbody tr:nth-child(even) td { background: var(--surface); }
+html[data-style-table="striped"] .table th { border-bottom: 2px solid var(--accent); }
+html[data-style-table="striped"] .table td { border-bottom-color: transparent; }
+html[data-style-table="grid"] .table :is(th, td) { border: 1px solid var(--border); }
+html[data-style-table="grid"] .table th { background: var(--surface); color: var(--fg); }
+html[data-style-table="minimal"] .table :is(th, td) { border-bottom: 0; }
+html[data-style-table="minimal"] .table thead th { border-bottom: 2px solid var(--fg); color: var(--fg); }
+html[data-style-table="minimal"] .table tbody tr:last-child td { border-bottom: 2px solid var(--fg); }
+html[data-style-table] .table tr.is-accent td { background: var(--accent-soft); }
+
+/* ---- 表紙 (文書の先頭) --------------------------------------------------------
+ * classic はテーマのまま */
+html[data-type="document"][data-style-cover="band"] .jh-cover { margin-top: 24px; padding: 40px 32px; border: 0; border-radius: var(--radius); background-color: var(--accent); color: var(--on-accent); }
+html[data-type="document"][data-style-cover="band"] .jh-cover :is(.jh-cover-subtitle, .jh-cover-facts dt) { color: inherit; opacity: .85; }
+html[data-type="document"][data-style-cover="band"] .jh-cover .jh-status { color: inherit; }
+html[data-type="document"][data-style-cover="split"] .jh-cover { margin-top: 24px; padding: 36px 28px; border: 0; border-left: 14px solid var(--accent); background: linear-gradient(90deg, var(--accent-soft), transparent 75%); }
+html[data-type="document"][data-style-cover="image"] .jh-cover { margin-top: 24px; min-height: 300px; display: flex; align-items: flex-end; padding: 32px; border: 0; border-radius: var(--radius); overflow: hidden; color: var(--on-accent); }
+html[data-type="document"][data-style-cover="image"] .jh-cover::before { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 20%, color-mix(in srgb, var(--fg) 78%, transparent)); }
+html[data-type="document"][data-style-cover="image"] .jh-cover :is(.jh-cover-subtitle, .jh-cover-facts dt, .jh-status) { color: inherit; }
+html[data-type="document"][data-style-cover="minimal"] .jh-cover { padding: 32px 0 16px; border-bottom: 1px solid var(--border); }
+html[data-type="document"][data-style-cover="minimal"] .jh-cover-title { font-size: 1.7em; font-weight: 600; }
+
+/* 表紙 (slides の layout: title) */
+html[data-type="slides"][data-style-cover="band"] .layout-title { background: var(--accent); color: var(--on-accent); }
+html[data-type="slides"][data-style-cover="band"] .layout-title::before { content: none; }
+html[data-type="slides"][data-style-cover="band"] .layout-title :is(.eyebrow, .subtitle, .meta) { color: inherit; opacity: .85; border-color: currentColor; }
+html[data-type="slides"][data-style-cover="split"] .layout-title { padding-left: calc(36% + 96px); background: linear-gradient(90deg, var(--accent) 0 36%, var(--bg) 36%); }
+html[data-type="slides"][data-style-cover="split"] .layout-title::before { content: none; }
+html[data-type="slides"][data-style-cover="image"] .layout-title { background-color: var(--fg); background-size: cover; background-position: center; color: var(--on-accent); }
+html[data-type="slides"][data-style-cover="image"] .layout-title::before { content: ""; position: absolute; inset: 0; left: 0; top: 0; width: auto; height: auto; transform: none; border-radius: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--fg) 80%, transparent), transparent 70%); }
+html[data-type="slides"][data-style-cover="image"] .layout-title > * { position: relative; }
+html[data-type="slides"][data-style-cover="image"] .layout-title :is(.eyebrow, .subtitle, .meta) { color: inherit; }
+html[data-type="slides"][data-style-cover="minimal"] .layout-title { background: var(--bg); padding-left: var(--pad-x); }
+html[data-type="slides"][data-style-cover="minimal"] .layout-title::before { content: none; }
+html[data-type="slides"][data-style-cover="minimal"] .layout-title h1 { font-weight: 600; }

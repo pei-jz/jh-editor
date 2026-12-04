@@ -1,0 +1,6 @@
+- id: sample-deflist
+  part: deflist
+  caption: 必要なもの
+  items:
+    - { term: 権限, desc: リポジトリへの書き込み権限 }
+    - { term: 作業場所, desc: "`master` ブランチ" }

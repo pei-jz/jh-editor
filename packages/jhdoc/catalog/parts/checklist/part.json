@@ -1,0 +1,64 @@
+{
+  "name": "checklist",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "runtime": [
+    "checklist"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "x-jh-edit": "inline"
+      },
+      "interactive": {
+        "type": "boolean"
+      },
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+              "x-jh-id": true
+            },
+            "text": {
+              "type": "string",
+              "x-jh-edit": "inline",
+              "x-jh-format": "inline-markup",
+              "minLength": 1
+            },
+            "detail": {
+              "type": "string",
+              "x-jh-edit": "inline",
+              "x-jh-format": "inline-markup"
+            },
+            "required": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "チェックリスト。interactive: true で閲覧者がブラウザでチェックでき、「結果をコピー」で日時付きの文字にできる (記録は共有されない)",
+    "avoid": "手順 (procedure)。誰がチェックしたかを記録する用途",
+    "limits": "1 つのリストは 10 項目程度まで。多ければまとまりごとに分ける"
+  }
+}

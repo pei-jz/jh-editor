@@ -6,7 +6,7 @@ import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { loadCatalog, parseSource, LoadError, validate, render, ValidationError, checkTokens, inlineToHtml } from '../src/index.js';
 import { partDataSchema } from '../src/catalog.js';
-import { catalogDeck, readSamples, FIXTURES } from './catalog-deck.js';
+import { catalogDeck, catalogDocument, readSamples, FIXTURES } from './catalog-deck.js';
 
 let catalog;
 beforeAll(async () => { catalog = await loadCatalog(); });
@@ -19,6 +19,10 @@ function deck(children, extra = {}) {
     body: [{ id: 's1', part: 'slide', title: '題', children }],
     ...extra,
   };
+}
+/** 最小の document 文書 */
+function doc(body, extra = {}) {
+  return { jhdoc: 1, type: 'document', catalog: 1, meta: { title: '文書' }, body, ...extra };
 }
 const codes = (doc, opts) => validate(doc, catalog, opts).errors.map((e) => e.code);
 const errorsOf = (doc, opts) => validate(doc, catalog, opts).errors;
@@ -156,8 +160,11 @@ describe('検証の誤り', () => {
     expect(codes(deck([{ id: 't', part: 'text', text: 'x', children: [] }]))).toContain('children');
   });
 
-  it('document 型はこの段階では描画できないと知らせる', () => {
-    expect(codes({ ...deck([]), type: 'document', body: [] })).toEqual(['unsupported']);
+  it('型の規則: slides では section / toc を使えず、document では slide を使えない。section は section の中にだけ入れ子にできる', () => {
+    expect(codes(deck([{ id: 'sec', part: 'section', title: 'x' }]))).toContain('placement');
+    expect(codes({ ...deck([]), type: 'document', body: [{ id: 's', part: 'slide', title: 'x' }] })).toEqual(['placement']);
+    const nested = doc([{ id: 'c', part: 'card', children: [{ id: 'sec', part: 'section', title: 'x' }] }]);
+    expect(errorsOf(nested).map((e) => [e.code, e.id])).toEqual([['placement', 'sec']]);
   });
 
   it('誤りがあれば render は ValidationError を投げる', () => {
@@ -293,10 +300,11 @@ describe('出力の中身', () => {
 });
 
 describe('部品カタログの規則', () => {
-  it('仕様 5.1〜5.4 の部品がそろっている', () => {
+  it('仕様 5.1〜5.4 と 5.6 の部品がそろっている', () => {
     expect([...catalog.parts.keys()].sort()).toEqual([
-      'callout', 'card', 'chart', 'code', 'columns', 'compare', 'diagram', 'er-diagram', 'flow', 'group', 'heading', 'image',
-      'list', 'quote', 'seq-diagram', 'slide', 'stack3d', 'stat', 'stats', 'table', 'terminal', 'text', 'timeline',
+      'callout', 'card', 'chart', 'checklist', 'code', 'columns', 'compare', 'deflist', 'diagram', 'er-diagram', 'flow', 'glossary',
+      'group', 'heading', 'image', 'list', 'placeholder', 'procedure', 'quote', 'revision-history', 'section', 'seq-diagram',
+      'slide', 'stack3d', 'stat', 'stats', 'swimlane', 'table', 'terminal', 'text', 'timeline', 'toc',
     ]);
   });
 
@@ -316,12 +324,18 @@ describe('部品カタログの規則', () => {
     }
   });
 
-  it('どの部品の sample.yaml も検証を通る', () => {
-    const samples = readSamples([...catalog.parts.keys()]);
-    for (const [name, blocks] of Object.entries(samples)) {
-      const doc = name === 'slide' ? { ...deck([]), body: blocks } : deck(blocks, { assets: { 'screen-1': 'sample-screen.png' } });
-      expect(errorsOf(doc, { baseDir: FIXTURES }), name).toEqual([]);
-    }
+  it('どの部品の sample.yaml も、使える型 (slides / document) で検証を通る', () => {
+    expect(errorsOf(catalogDeck(catalog), { baseDir: FIXTURES })).toEqual([]);
+    expect(errorsOf(catalogDocument(catalog), { baseDir: FIXTURES })).toEqual([]);
+    // どの部品もどちらかの見本に入っている
+    const inDeck = JSON.stringify(catalogDeck(catalog)) + JSON.stringify(catalogDocument(catalog));
+    for (const name of catalog.parts.keys()) expect(inDeck, name).toContain(`"part":"${name}"`);
+    expect(readSamples(['card']).card.length).toBe(1);
+  });
+
+  it('部品の見本は 2 回描いても同じ (文書型も決定的)', () => {
+    const d = catalogDocument(catalog);
+    expect(html(d)).toBe(html(structuredClone(d)));
   });
 
   it('render.js は時刻・乱数を使わない', () => {

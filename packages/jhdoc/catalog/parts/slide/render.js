@@ -4,7 +4,8 @@ export default function render(b, ctx) {
   const layout = b.layout || 'normal';
   const notes = b.notes ? ctx.el('aside', { class: 'notes', field: 'notes' }, ctx.lines(b.notes)) : null;
   const cls = ['slide', layout !== 'normal' && `layout-${layout}`, (layout === 'title' || layout === 'end') && 'no-chrome'];
-  const attrs = { root: true, class: cls, 'data-transition': b.transition };
+  const cover = layout === 'title' && ctx.style && ctx.style.cover === 'image' ? ctx.style.coverImage : null;
+  const attrs = { root: true, class: cls, 'data-transition': b.transition, 'data-asset': cover };
   if (layout === 'title') {
     return ctx.el('section', attrs, [
       b.eyebrow && ctx.el('div', { class: 'eyebrow', field: 'eyebrow' }, ctx.text(b.eyebrow)),
@@ -30,7 +31,7 @@ export default function render(b, ctx) {
     ]);
   }
   return ctx.el('section', attrs, [
-    b.title && ctx.el('h2', { field: 'title' }, ctx.text(b.title)),
+    b.title && ctx.el('h2', { class: 'slide-title', field: 'title' }, ctx.text(b.title)),
     ctx.el('div', { class: ['fill', 'jh-slide-body'] }, ctx.children(b)),
     notes,
   ]);

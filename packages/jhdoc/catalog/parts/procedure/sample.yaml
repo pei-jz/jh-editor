@@ -1,0 +1,13 @@
+- id: sample-procedure
+  part: procedure
+  items:
+    - id: sample-proc-1
+      title: 版の番号を上げる
+      body: 3 つのファイルの版を揃える
+      check: 同じ番号になっている
+    - id: sample-proc-2
+      title: ビルドする
+      caution: 鍵のパスフレーズはターミナルにだけ入力する
+      items:
+        - { id: sample-proc-2-1, title: 依存を入れる }
+        - { id: sample-proc-2-2, title: スクリプトを実行する }

@@ -4,15 +4,18 @@
 //   schema         文書の外枠 (jhdoc.schema.json) に合わない
 //   unknown-part   カタログにない部品
 //   part-data      部品のデータが部品のスキーマに合わない (余計なキー・型の誤りなど)
+//   data           図の部品のデータの中の参照 (矢印の両端・steps・flows) が壊れている
 //   variant        部品にないバリエーション
 //   children       子を持てない部品に children がある
 //   placement      型の規則で、その場所に置けない部品
-//   duplicate-id   ブロック id の重複
+//   duplicate-id   ブロック id (と、手順・チェック項目の id) の重複
 //   broken-ref     #id の参照先がない / 番号の付かないブロックを番号で参照している
 //   asset          assets にない名前を参照している / ファイルがない
 //   token          上書きできないトークン・使えない値
 //   theme          テーマがない
-//   unsupported    この段階ではまだ描画できない (document 型)
+//   formal         版と改訂履歴の食い違い、承認のない final (仕様 16.1, 16.2)
+//   placeholder    final の文書に未記入の場所が残っている
+// 注意 (warnings) は描画を止めない: 使われていない assets、未記入の場所、章の組み立て (structure)、長すぎる文 (long)
 import fs from 'node:fs';
 import path from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
@@ -20,8 +23,14 @@ import { PKG_ROOT } from './paths.js';
 import { partDataSchema } from './catalog.js';
 import { parseInline, collectRefs } from './inline.js';
 import { checkTokens, builtinThemes } from './theme.js';
+import { walkBlocks, eachMarked } from './walk.js';
+import { computeNumbers } from './numbers.js';
+import { resolveStyle } from './style.js';
 
+export { walkBlocks };
 export const COMMON_KEYS = ['id', 'part', 'variant', 'step', 'hidden', 'note'];
+// 長すぎる文の目安 (仕様 14.4 の long)。文字数で数える
+const LONG_LIMITS = { text: 300, card: 120, callout: 120, procedure: 120 };
 
 let ajv = null;
 let outerValidate = null;
@@ -30,10 +39,12 @@ const partValidators = new Map();
 
 function getAjv() {
   if (ajv) return ajv;
-  ajv = new Ajv2020({ allErrors: true, strict: true, allowUnionTypes: true });
-  // 部品のスキーマに書く編集用の印。検証には使わない
+  ajv = new Ajv2020({ allErrors: true, strict: true, strictTypes: false, allowUnionTypes: true });
+  // 部品のスキーマに書く印。検証には使わず、編集・参照・画像の手がかりにする
   ajv.addKeyword({ keyword: 'x-jh-edit', schemaType: 'string' });
   ajv.addKeyword({ keyword: 'x-jh-format', schemaType: 'string' });
+  ajv.addKeyword({ keyword: 'x-jh-asset', schemaType: 'boolean' });
+  ajv.addKeyword({ keyword: 'x-jh-id', schemaType: 'boolean' });
   const schema = JSON.parse(fs.readFileSync(path.join(PKG_ROOT, 'schema', 'jhdoc.schema.json'), 'utf8'));
   outerValidate = ajv.compile(schema);
   blockValidate = ajv.getSchema(`${schema.$id}#/$defs/block`);
@@ -78,56 +89,27 @@ function nearestBlock(doc, pointer) {
   return found;
 }
 
-/** 部品のスキーマに沿って、インライン記法の文字列を探す (参照の検査に使う) */
-function eachMarkup(schema, value, root, cb, depth = 0) {
-  if (!schema || depth > 50) return;
-  if (schema.$ref && schema.$ref.startsWith('#/')) {
-    const target = schema.$ref.slice(2).split('/').reduce((o, k) => (o ? o[k] : undefined), root);
-    eachMarkup(target, value, root, cb, depth + 1);
-    return;
-  }
-  if (schema['x-jh-format'] === 'inline-markup' && typeof value === 'string') cb(value);
-  for (const alt of [...(schema.anyOf || []), ...(schema.oneOf || [])]) eachMarkup(alt, value, root, cb, depth + 1);
-  if (Array.isArray(value) && schema.items) value.forEach((v) => eachMarkup(schema.items, v, root, cb, depth + 1));
-  else if (value && typeof value === 'object' && schema.properties) {
-    for (const [k, v] of Object.entries(value)) eachMarkup(schema.properties[k], v, root, cb, depth + 1);
-  }
+/** ブロックの部品データ (共通キーを除いたもの) */
+export function partData(b) {
+  const data = {};
+  for (const [k, v] of Object.entries(b)) if (!COMMON_KEYS.includes(k)) data[k] = v;
+  return data;
 }
 
-/**
- * 文書の中のブロックを順にたどる (children と、部品が宣言したスロット)。
- * @param {(block, info: { path, depth, parent, slot }) => void} fn
- */
-export function walkBlocks(doc, catalog, fn) {
-  const visit = (list, base, depth, parent) => {
-    if (!Array.isArray(list)) return;
-    list.forEach((b, i) => {
-      const p = `${base}/${i}`;
-      if (!b || typeof b !== 'object' || Array.isArray(b)) return;
-      fn(b, { path: p, depth, parent });
-      visit(b.children, `${p}/children`, depth + 1, b);
-      const part = catalog.parts.get(b.part);
-      for (const slot of part?.slots || []) visit(b[slot], `${p}/${slot}`, depth + 1, b);
-    });
-  };
-  visit(doc.body, '/body', 0, null);
+/** 部品のデータの中で、assets の名前を書く場所 (x-jh-asset) の値を集める */
+export function assetNames(part, data) {
+  const schema = partDataSchema(part);
+  const out = [];
+  eachMarked(schema, data, schema, (s) => s['x-jh-asset'] === true, (v) => out.push(v));
+  return out;
 }
 
-/**
- * 図表番号 (仕様 5.7)。caption を宣言した部品で、caption を書いたブロックに文書の順で番号を振る。
- * @returns {Map<string, string>} ブロック id → 「図 1」「表 2」
- */
-export function numberBlocks(doc, catalog) {
-  const counters = { figure: 0, table: 0 };
-  const names = { figure: '図', table: '表' };
-  const map = new Map();
-  const hiddenUnder = new Set();
-  walkBlocks(doc, catalog, (b, { parent }) => {
-    if (b.hidden || (parent && hiddenUnder.has(parent))) { hiddenUnder.add(b); return; }
-    const kind = catalog.parts.get(b.part)?.caption;
-    if (kind && b.caption && typeof b.id === 'string') map.set(b.id, `${names[kind]} ${++counters[kind]}`);
-  });
-  return map;
+/** 部品のデータの中の文字の長さ (長すぎる文の目安に使う) */
+function markupText(part, data) {
+  const schema = partDataSchema(part);
+  const out = [];
+  eachMarked(schema, data, schema, (s) => s['x-jh-format'] === 'inline-markup', (v, _s, ptr) => out.push({ v, ptr }));
+  return out;
 }
 
 /**
@@ -142,6 +124,7 @@ export function validate(doc, catalog, { baseDir } = {}) {
   const errors = [];
   const warnings = [];
   const err = (code, message, extra = {}) => errors.push({ code, message, ...extra });
+  const warn = (code, message, extra = {}) => warnings.push({ code, message, ...extra });
 
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) {
     err('schema', '文書の最上位はキーと値の組 (jhdoc: 1, type: ..., body: ...) にしてください');
@@ -161,23 +144,42 @@ export function validate(doc, catalog, { baseDir } = {}) {
     err('schema', `部品カタログの版 ${doc.catalog} は読めません (このエンジンのカタログは ${catalog.version})`, { path: '/catalog' });
   }
   const typeRules = catalog.types[doc.type];
-  if (doc.type === 'document') err('unsupported', 'document 型はまだ描画できません (この段階は slides 型だけ)', { path: '/type' });
+  const assets = doc.assets && typeof doc.assets === 'object' ? doc.assets : {};
+  const usedAssets = new Set();
 
-  // 2. テーマとトークン
+  // 2. テーマとトークン、スタイルの選択肢
   const base = doc.theme?.base;
   if (typeof base === 'string' && !builtinThemes().includes(base)) {
     err('theme', `テーマがありません: ${base} (同梱: ${builtinThemes().join(' ')})`, { path: '/theme/base' });
   }
-  if (doc.theme?.style) warnings.push({ code: 'unsupported', message: 'theme.style (スタイルの選択肢) はまだ描画に反映されません', path: '/theme/style' });
   if (doc.theme?.tokens && typeof doc.theme.tokens === 'object') {
     for (const m of checkTokens(doc.theme.tokens).errors) err('token', m, { path: '/theme/tokens' });
   }
+  const coverImage = doc.theme?.style?.coverImage;
+  if (typeof coverImage === 'string') {
+    usedAssets.add(coverImage);
+    if (!Object.prototype.hasOwnProperty.call(assets, coverImage)) err('asset', `assets にない名前です: ${coverImage}`, { path: '/theme/style/coverImage' });
+  }
+  if (doc.theme?.style?.cover === 'image' && !coverImage) err('theme', 'cover: image には coverImage (assets の名前) が必要です', { path: '/theme/style' });
 
-  // 3. ブロック
+  // 3. 版と承認 (仕様 16.1, 16.2)
+  const meta = doc.meta && typeof doc.meta === 'object' ? doc.meta : {};
+  const revs = Array.isArray(meta.revisions) ? meta.revisions : null;
+  if (revs && revs.length && !meta.version) err('formal', 'revisions があるときは meta.version (文書の版) を書いてください', { path: '/meta/version' });
+  if (revs && revs.length && meta.version && revs[0]?.version !== meta.version) {
+    err('formal', `meta.version (${meta.version}) と、改訂履歴の先頭 (${revs[0]?.version}) が一致しません。新しい版を revisions の先頭に書いてください`, { path: '/meta/revisions/0' });
+  }
+  if (meta.status === 'final') {
+    if (!meta.version) err('formal', 'final の文書には meta.version (文書の版) が必要です', { path: '/meta/status' });
+    else if (!(meta.approvals || []).some((a) => a && a.version === meta.version)) {
+      err('formal', `final の文書には、今の版 (${meta.version}) の承認が approvals に必要です`, { path: '/meta/approvals' });
+    }
+  }
+
+  // 4. ブロック
   const ids = new Map();       // id → path
   const refs = [];             // { id, empty, from, path }
-  const usedAssets = new Set();
-  const assets = doc.assets && typeof doc.assets === 'object' ? doc.assets : {};
+  const placeholders = [];
 
   walkBlocks(doc, catalog, (b, { path: p, depth, parent }) => {
     const where = { id: b.id, part: b.part, path: p };
@@ -205,6 +207,9 @@ export function validate(doc, catalog, { baseDir } = {}) {
       }
       if (depth > 0 && part.topOnly) err('placement', `${b.part} は body の最上位にだけ置けます (${parent?.id} の中)`, where);
       if ((typeRules.forbid || []).includes(b.part)) err('placement', `${doc.type} では ${b.part} を使えません`, where);
+      if (part.parents && depth > 0 && !part.parents.includes(parent?.part)) {
+        err('placement', `${b.part} は body の最上位か、${part.parents.join(' / ')} の中にだけ置けます (${parent?.part} の中)`, where);
+      }
     }
     // バリエーション
     if (b.variant != null && !(part.variants || []).includes(b.variant)) {
@@ -216,45 +221,85 @@ export function validate(doc, catalog, { baseDir } = {}) {
     if (b.children != null && (!part.children || part.children === 'none')) err('children', `${b.part} は子 (children) を持てません`, where);
     if (part.children === 'required' && !(Array.isArray(b.children) && b.children.length)) err('children', `${b.part} には children が必要です`, where);
     // 部品のデータ
-    const data = {};
-    for (const [k, v] of Object.entries(b)) if (!COMMON_KEYS.includes(k)) data[k] = v;
+    const data = partData(b);
     const v = partValidator(part);
-    if (!v(data)) {
+    const dataOk = v(data);
+    if (!dataOk) {
       for (const e of v.errors) err('part-data', `${b.part}: ${ajvMessage({ ...e, instancePath: p + e.instancePath })}`, where);
     }
-    // インライン記法の中の参照
     const schema = partDataSchema(part);
-    eachMarkup(schema, data, schema, (text) => {
+    // インライン記法の中の参照、長すぎる文
+    for (const { v: text, ptr } of markupText(part, data)) {
       for (const r of collectRefs(parseInline(text))) refs.push({ ...r, from: b.id, path: p });
+      const limit = LONG_LIMITS[b.part];
+      if (limit && text.length > limit) warn('long', `${b.part} の文が長すぎます (${text.length} 文字、目安 ${limit} 文字)${ptr ? ` ${ptr}` : ''}`, where);
+    }
+    // 手順・チェック項目の id (x-jh-id) も文書全体で一意
+    eachMarked(schema, data, schema, (s) => s['x-jh-id'] === true, (sub, _s, ptr) => {
+      if (ids.has(sub)) err('duplicate-id', `id が重複しています: ${sub} (${ids.get(sub)} と ${p}${ptr})`, where);
+      else ids.set(sub, `${p}${ptr}`);
     });
     // 画像
-    for (const key of part.assetKeys || []) {
-      const name = data[key];
-      if (typeof name !== 'string') continue;
+    for (const name of assetNames(part, data)) {
       usedAssets.add(name);
       if (!Object.prototype.hasOwnProperty.call(assets, name)) err('asset', `assets にない名前です: ${name}`, where);
     }
+    // 図の部品の中の参照 (部品ごとの check.js)
+    if (dataOk && part.check) {
+      for (const m of part.check(data.data)) err('data', `${b.part}: ${m}`, where);
+    }
+    if (b.part === 'placeholder' && !b.hidden) placeholders.push(where);
   });
 
-  // 4. 参照
-  const numbers = numberBlocks(doc, catalog);
+  // 5. 参照と番号
+  const style = resolveStyle(doc);
+  const numbers = computeNumbers(doc, catalog, { numbering: style.numbering }).map;
   for (const r of refs) {
     if (!ids.has(r.id)) err('broken-ref', `参照先のブロックがありません: #${r.id}`, { id: r.from, path: r.path });
     else if (r.empty && !numbers.has(r.id)) err('broken-ref', `番号の付かないブロックを番号で参照しています: [](#${r.id})。caption を付けるか、リンクの文字を書いてください`, { id: r.from, path: r.path });
   }
+  if (meta.status === 'final') {
+    for (const w of placeholders) err('placeholder', 'final の文書に未記入の場所 (placeholder) が残っています', w);
+  } else {
+    for (const w of placeholders) warn('placeholder', '未記入の場所 (placeholder) が残っています', w);
+  }
+  if (doc.type === 'document') structureWarnings(doc, catalog, warn);
+  walkBlocks(doc, catalog, (b, { path: p }) => {
+    if (b.part === 'revision-history' && !(revs && revs.length)) warn('formal', 'revision-history がありますが meta.revisions が空です', { id: b.id, part: b.part, path: p });
+  });
 
-  // 5. assets のファイル
+  // 6. assets のファイル
   for (const [name, rel] of Object.entries(assets)) {
     if (typeof rel !== 'string') continue;
     if (path.isAbsolute(rel) || /^[a-z]:/i.test(rel)) { err('asset', `assets は文書からの相対パスで書いてください: ${name}`, { path: `/assets/${name}` }); continue; }
     if (!baseDir) continue;
     const exists = fs.existsSync(path.resolve(baseDir, rel));
     if (!exists && usedAssets.has(name)) err('asset', `assets のファイルがありません: ${name} (${rel})`, { path: `/assets/${name}` });
-    else if (!exists) warnings.push({ code: 'asset', message: `assets のファイルがありません (使われていないので描画は続けます): ${name} (${rel})`, path: `/assets/${name}` });
+    else if (!exists) warn('asset', `assets のファイルがありません (使われていないので描画は続けます): ${name} (${rel})`, { path: `/assets/${name}` });
   }
   for (const name of Object.keys(assets)) {
-    if (!usedAssets.has(name)) warnings.push({ code: 'asset', message: `使われていない assets です: ${name}`, path: `/assets/${name}` });
+    if (!usedAssets.has(name)) warn('asset', `使われていない assets です: ${name}`, { path: `/assets/${name}` });
   }
 
   return { ok: errors.length === 0, errors, warnings };
+}
+
+/** 章の組み立ての注意 (仕様 14.4 の structure) */
+function structureWarnings(doc, catalog, warn) {
+  walkBlocks(doc, catalog, (b, { path: p, depth }) => {
+    if (b.part !== 'section' || b.hidden) return;
+    const kids = (Array.isArray(b.children) ? b.children : []).filter((c) => c && !c.hidden);
+    const subs = kids.filter((c) => c.part === 'section');
+    const where = { id: b.id, part: b.part, path: p };
+    if (!kids.length || kids.length === subs.length && !subs.length) warn('structure', `章に本文がありません: ${b.title ?? b.id}`, where);
+    if (subs.length === 1) warn('structure', `節が 1 つだけの階層です (${subs[0].id})。分けないか、2 つ以上にしてください`, where);
+    if (depth >= 3) warn('structure', `章の深さが 4 以上です: ${b.title ?? b.id}`, where);
+  });
+}
+
+/** 互換のため: 図表番号だけの Map (id → 「図 1」など) */
+export function numberBlocks(doc, catalog) {
+  const out = new Map();
+  for (const [id, n] of computeNumbers(doc, catalog, { numbering: resolveStyle(doc).numbering }).map) out.set(id, n.ref);
+  return out;
 }

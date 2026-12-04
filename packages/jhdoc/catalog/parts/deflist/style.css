@@ -1,0 +1,6 @@
+/* deflist 部品の見た目。色はテーマ変数だけを使う */
+.jh-deflist { margin: 0; border-top: 2px solid var(--border); }
+.jh-def { display: grid; grid-template-columns: minmax(7em, 28%) 1fr; border-bottom: 1px solid var(--border); break-inside: avoid; }
+.jh-def dt { padding: .5em .8em; font-weight: 700; background: var(--surface); }
+.jh-def dd { margin: 0; padding: .5em .8em; }
+.slide .jh-deflist { font-size: 36px; }

@@ -1,0 +1,6 @@
+/* glossary 部品の見た目。色はテーマ変数だけを使う */
+.jh-glossary { margin: 0; }
+.jh-gloss { display: grid; grid-template-columns: minmax(8em, 30%) 1fr; gap: 0 1em; padding: .6em 0; border-bottom: 1px solid var(--border); break-inside: avoid; }
+.jh-gloss dt { font-weight: 700; display: flex; flex-direction: column; }
+.jh-gloss-reading { font-weight: 400; font-size: .8em; color: var(--muted); }
+.jh-gloss dd { margin: 0; }

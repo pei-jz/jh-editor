@@ -1,0 +1,26 @@
+{
+  "name": "placeholder",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "intent": {
+        "type": "string",
+        "x-jh-edit": "inline",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "intent"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "未記入の場所。何を書く場所かを intent に書く。final の文書に残っていると検証エラー",
+    "avoid": "本文の代わりに使い続けること",
+    "limits": ""
+  }
+}

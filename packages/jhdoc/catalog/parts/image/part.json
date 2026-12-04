@@ -4,15 +4,13 @@
   "children": "none",
   "variants": [],
   "caption": "figure",
-  "assetKeys": [
-    "asset"
-  ],
   "schema": {
     "type": "object",
     "properties": {
       "asset": {
         "type": "string",
-        "pattern": "^[a-z0-9-]+$"
+        "pattern": "^[a-z0-9-]+$",
+        "x-jh-asset": true
       },
       "alt": {
         "type": "string",

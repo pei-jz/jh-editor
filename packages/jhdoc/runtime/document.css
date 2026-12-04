@@ -1,0 +1,238 @@
+/* =====================================================================
+ * 文書型 (document) の画面と印刷 (仕様 14 章)
+ * 部品の CSS は 1920x1080 のスライドに合わせた大きさなので、ここで読む文書の大きさに直す。
+ * 色はテーマ変数だけを使う。
+ * ===================================================================== */
+
+html[data-type="document"] {
+  --doc-fs: 16px;
+  --doc-line: 1.75;
+  --jh-gap: 20px;
+  --doc-width: 46em;
+  --nav-width: 270px;
+  --bar-h: 48px;
+  --fig-h: 480px;
+  scroll-padding-top: calc(var(--bar-h) + 12px);
+}
+.jh-doc, .jh-doc *, .jh-doc *::before, .jh-doc *::after { box-sizing: border-box; }
+.jh-doc {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--doc-fs);
+  line-height: var(--doc-line);
+  color: var(--fg);
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+}
+
+/* ---- 上の帯 (文書番号・題・版・状態) -------------------------------------- */
+.jh-doc-bar {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: 14px;
+  height: var(--bar-h); padding: 0 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  font-size: .85em;
+}
+.jh-doc-bar-no { color: var(--muted); font-family: var(--font-mono); white-space: nowrap; }
+.jh-doc-bar-title { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jh-doc-bar-version { margin-left: auto; color: var(--muted); white-space: nowrap; }
+.jh-doc-bar .jh-status { white-space: nowrap; }
+.jh-nav-toggle { display: none; font: inherit; padding: .25em .8em; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--fg); cursor: pointer; }
+
+.jh-status { display: inline-block; padding: .05em .7em; border: 1.5px solid currentColor; border-radius: 999px; font-size: .8em; font-weight: 700; line-height: 1.6; }
+.jh-status.is-draft { color: var(--accent-3); }
+.jh-status.is-review { color: var(--accent-2); }
+.jh-status.is-final { color: var(--success); }
+
+/* ---- 本文 1 段 + 左の目次 ------------------------------------------------- */
+.jh-doc-layout {
+  display: grid;
+  grid-template-columns: var(--nav-width) minmax(0, 1fr);
+  gap: 48px;
+  max-width: calc(var(--nav-width) + 48px + var(--doc-width) + 48px);
+  margin: 0 auto;
+  padding: 0 24px;
+}
+.jh-doc-nav {
+  position: sticky; top: calc(var(--bar-h) + 16px);
+  align-self: start;
+  max-height: calc(100vh - var(--bar-h) - 32px);
+  overflow: auto;
+  padding: 20px 4px 20px 0;
+  font-size: .86em;
+  line-height: 1.5;
+}
+.jh-nav-search { width: 100%; padding: .45em .7em; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--fg); font: inherit; }
+.jh-nav-count { min-height: 1.4em; margin: 4px 0 6px; font-size: .9em; color: var(--muted); }
+.jh-nav-list { list-style: none; margin: 0; padding: 0; }
+.jh-nav-list .jh-nav-list { padding-left: .9em; }
+.jh-nav-link { display: flex; gap: .5em; padding: .3em .6em; border-left: 3px solid transparent; color: var(--muted); text-decoration: none; }
+.jh-nav-link:hover { color: var(--fg); background: var(--surface); }
+.jh-nav-link.is-active { color: var(--accent); border-left-color: var(--accent); font-weight: 700; }
+.jh-nav-no { flex: none; font-variant-numeric: tabular-nums; }
+.is-filtered { display: none !important; }
+
+.jh-doc-main { display: flex; flex-direction: column; gap: var(--jh-gap); min-width: 0; max-width: var(--doc-width); padding: 0 0 96px; }
+.jh-doc-main > :not(.jh-cover) { scroll-margin-top: calc(var(--bar-h) + 12px); }
+
+/* ---- 表紙 (文書の先頭) ----------------------------------------------------- */
+.jh-cover { position: relative; padding: 48px 0 28px; border-bottom: 2px solid var(--border); background-size: cover; background-position: center; }
+.jh-cover-inner { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.jh-cover-title { margin: 0; font-family: var(--font-heading); font-size: 2.1em; line-height: 1.3; }
+.jh-cover-subtitle { margin: 0; font-size: 1.15em; color: var(--muted); }
+.jh-cover-facts { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 8px 0 0; font-size: .9em; }
+.jh-cover-facts > div { display: flex; gap: .5em; }
+.jh-cover-facts dt { color: var(--muted); }
+.jh-cover-facts dd { margin: 0; font-weight: 700; }
+.jh-cover-approvals { margin-top: 0; }
+
+/* ---- 章 -------------------------------------------------------------------- */
+.jh-section { display: flex; flex-direction: column; gap: var(--jh-gap); scroll-margin-top: calc(var(--bar-h) + 12px); }
+.jh-section-title { position: relative; margin: calc(var(--jh-gap) * .8) 0 0; font-family: var(--font-heading); line-height: 1.4; font-weight: 700; }
+h2.jh-section-title { font-size: 1.55em; }
+h3.jh-section-title { font-size: 1.25em; }
+h4.jh-section-title { font-size: 1.08em; }
+h5.jh-section-title, h6.jh-section-title { font-size: 1em; }
+.jh-section-no { margin-right: .6em; color: var(--accent); font-variant-numeric: tabular-nums; }
+.jh-flash { animation: jh-flash 1.4s ease-out; }
+@keyframes jh-flash { from { background: var(--emph-bg); } to { background: transparent; } }
+
+/* ---- 文章 ------------------------------------------------------------------ */
+.jh-doc-main :where(p) { margin: 0; }
+.jh-doc-main :where(ul, ol) { margin: 0; }
+.jh-doc-main :where(strong) { font-weight: 700; }
+.jh-doc-main :where(a) { color: var(--accent); }
+.jh-doc-main :where(code) { padding: .1em .35em; border-radius: 4px; font-family: var(--font-mono); font-size: .88em; background: var(--surface-2); }
+.jh-doc-main :where(pre code) { padding: 0; background: none; font-size: inherit; }
+.jh-doc-main :where(h3, h4) { margin: 0; }
+.jh-block-title { font-weight: 700; margin-bottom: .5em; }
+.jh-doc .big { font-size: 1.25em; }
+.jh-doc .huge { font-size: 1.8em; }
+.jh-doc .jh-heading { margin: .4em 0 0; font-family: var(--font-heading); line-height: 1.4; }
+.jh-doc h2.jh-heading { font-size: 1.4em; }
+.jh-doc h3.jh-heading { font-size: 1.15em; }
+.jh-doc h4.jh-heading { font-size: 1.02em; }
+.jh-doc .jh-list { gap: .25em; padding-left: 1.4em; }
+
+/* ---- 部品の大きさ (スライド用の大きさを文書用に直す) -------------------------- */
+.jh-doc .card { padding: 1em 1.2em; border-width: 1px; }
+.jh-doc .card h3 { margin: 0 0 .35em; font-size: 1.08em; }
+.jh-doc .card .icon { font-size: 1.6em; margin-bottom: .2em; }
+.jh-doc .callout { padding: .75em 1em; border-left-width: 5px; border-radius: 4px; }
+.jh-doc .quote { padding-left: 1em; border-left-width: 4px; font-size: 1.12em; line-height: 1.7; }
+.jh-doc .quote cite { margin-top: .4em; font-size: .8em; }
+.jh-doc .stat-value { font-size: 3em; }
+.jh-doc .stat-label { margin-top: .2em; font-size: .9em; }
+.jh-doc .jh-stats { gap: 24px; }
+.jh-doc :is(.cols-2, .cols-3, .cols-4, .cols-2-1, .cols-1-2) { gap: 20px; }
+.jh-doc .table { font-size: .95em; }
+.jh-doc .table th, .jh-doc .table td { padding: .5em .7em; border-bottom-width: 1px; }
+.jh-doc .table th { font-size: .9em; }
+.jh-doc .jh-table, .jh-doc .jh-table-scroll { overflow-x: auto; }
+.jh-doc .code { padding: 1em 1.2em; font-size: .85em; border-radius: var(--radius); }
+.jh-doc .code.is-sm { font-size: .78em; }
+.jh-doc .code-title { margin-bottom: .3em; font-size: .85em; }
+.jh-doc .flow { gap: 32px; }
+.jh-doc .flow > * { padding: .7em .8em; border-width: 2px; font-size: .95em; }
+.jh-doc .flow > * + *::before { left: -26px; border-width: 9px; border-left-width: 13px; }
+.jh-doc .timeline { gap: 16px; }
+.jh-doc .timeline > li { padding-top: 36px; }
+.jh-doc .timeline > li::before { top: 4px; width: 18px; height: 18px; border-width: 3px; }
+.jh-doc .timeline::before, .jh-doc .timeline > li::after { top: 11px; height: 3px; }
+.jh-doc .timeline .when { font-size: .85em; }
+.jh-doc .timeline .what { margin-top: 2px; font-size: 1.05em; }
+.jh-doc .timeline .desc { margin-top: 2px; font-size: .9em; }
+.jh-doc .kbd { border-width: 1px; border-bottom-width: 3px; border-radius: 4px; }
+.jh-doc .badge { padding: 0 .7em; }
+
+/* ---- 図・表の入れ物 ------------------------------------------------------- */
+.jh-doc .jh-fig { position: relative; }
+.jh-doc .jh-fig > :is(.dg, .dg-stack, .compare, .swimlane, .terminal) { flex: none; height: var(--fig-h); }
+.jh-doc .jh-fig > img { max-width: 100%; height: auto; flex: none; }
+.jh-doc .jh-caption { margin-top: .5em; font-size: .88em; }
+.jh-fig-full {
+  position: absolute; top: 8px; right: 8px; z-index: 3;
+  font: inherit; font-size: .78em; padding: .2em .8em;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--bg); color: var(--fg); cursor: pointer; opacity: .85;
+}
+.jh-fig-full:hover { opacity: 1; }
+.jh-fig:fullscreen, .jh-fig.is-full { position: fixed; inset: 0; z-index: 50; padding: 24px; background: var(--bg); overflow: auto; }
+.jh-fig:fullscreen > :is(.dg, .dg-stack, .compare, .swimlane, .terminal),
+.jh-fig.is-full > :is(.dg, .dg-stack, .compare, .swimlane, .terminal) { flex: 1 1 0; height: auto; min-height: 0; }
+/* 業務フローは図の縦横比のまま幅いっぱいに出す (高さを固定すると上下が空く) */
+.jh-doc .jh-fig > .swimlane { height: auto; }
+.jh-doc .jh-fig > .swimlane .sl-svg { flex: none; height: auto; max-height: 75vh; }
+.jh-fig:fullscreen > .swimlane .sl-svg, .jh-fig.is-full > .swimlane .sl-svg { flex: 1 1 0; height: auto; max-height: none; }
+/* 文書型にはスライドのステップがないので、図の中の dg-step の目印も使わない */
+.jh-doc .dg-step { display: none; }
+
+/* 目次の部品: 広い画面では左の目次があるので本文には出さない (印刷と狭い画面では出す) */
+.jh-toc { padding: 1em 1.2em; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.jh-toc-list { margin: 0; padding-left: 0; list-style: none; }
+.jh-toc-list .jh-toc-list { padding-left: 1.2em; }
+.jh-toc-link { display: flex; gap: .6em; padding: .15em 0; color: var(--fg); text-decoration: none; }
+.jh-toc-no { color: var(--accent); font-variant-numeric: tabular-nums; }
+@media screen and (min-width: 1000px) { .jh-doc-main > .jh-toc { display: none; } }
+
+.jh-watermark { display: none; }
+
+/* ---- 狭い画面 (スマホ) ------------------------------------------------------ */
+@media screen and (max-width: 999px) {
+  html[data-type="document"] { --fig-h: 360px; }
+  .jh-nav-toggle { display: inline-block; }
+  .jh-doc-bar { gap: 10px; padding: 0 12px; }
+  .jh-doc-bar-no { display: none; }
+  .jh-doc-layout { display: block; padding: 0 16px; }
+  .jh-doc-nav {
+    position: fixed; top: var(--bar-h); left: 0; bottom: 0; z-index: 30;
+    width: min(320px, 86vw); max-height: none;
+    align-self: auto; /* start のままだと、固定配置でも上下に伸びない */
+    padding: 16px;
+    background: var(--bg);
+    border-right: 1px solid var(--border);
+    box-shadow: 0 0 32px color-mix(in srgb, var(--fg) 18%, transparent);
+    transform: translateX(-105%);
+    transition: transform .2s ease;
+  }
+  .jh-doc-nav.is-open { transform: none; }
+  .jh-doc-main { max-width: none; }
+  .jh-cover { padding-top: 28px; }
+  .jh-cover-title { font-size: 1.6em; }
+  .jh-doc :is(.cols-3, .cols-4) { grid-template-columns: 1fr 1fr; }
+}
+@media screen and (max-width: 560px) {
+  .jh-doc :is(.cols-2, .cols-3, .cols-4, .cols-2-1, .cols-1-2) { grid-template-columns: 1fr; }
+  .jh-def, .jh-gloss { grid-template-columns: 1fr !important; }
+}
+
+/* ---- 印刷・PDF (仕様 14.3) -------------------------------------------------- */
+@media print {
+  html[data-type="document"] { --doc-fs: 10.5pt; --doc-line: 1.65; --jh-gap: 10pt; --fig-h: 105mm; }
+  .jh-doc { background: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .jh-doc-bar, .jh-doc-nav, .jh-fig-full, .sl-steps, .dg-flowbtn { display: none !important; }
+  .jh-doc-layout { display: block; max-width: none; padding: 0; }
+  .jh-doc-main { display: block; max-width: none; padding: 0; }
+  .jh-doc-main > *, .jh-section > * { margin-top: var(--jh-gap); }
+  .jh-section { display: block; }
+  .is-filtered { display: revert !important; }
+  .jh-cover { display: flex; align-items: center; min-height: 220mm; break-after: page; border: 0; }
+  .jh-cover-title { font-size: 26pt; }
+  .jh-doc-main > .jh-toc { display: block; break-after: page; border: 0; background: none; padding: 0; }
+  .jh-revisions { break-after: page; }
+  .jh-page-break { break-before: page; }
+  .jh-section-title { break-after: avoid; }
+  .jh-fig, .card, .callout, .quote, .jh-proc-step, .jh-check-item, .jh-def, .jh-gloss, .stat, .code, .flow, .timeline, tr { break-inside: avoid; }
+  .jh-doc .table thead { display: table-header-group; }
+  .jh-doc .jh-table, .jh-doc .jh-table-scroll { overflow: visible; }
+  .jh-doc a { color: inherit; text-decoration: none; }
+  .jh-watermark {
+    display: flex; position: fixed; inset: 0; z-index: 0;
+    align-items: center; justify-content: center;
+    font-size: 110pt; font-weight: 700; letter-spacing: .1em;
+    color: color-mix(in srgb, var(--fg) 7%, transparent);
+    transform: rotate(-30deg);
+    pointer-events: none;
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "revision-history",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "uses": [
+    "table"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "x-jh-edit": "inline"
+      }
+    },
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "改訂履歴の表。meta.revisions から自動で作る (データを二重に書かない)",
+    "avoid": "表を手で書くこと",
+    "limits": "1 文書に 1 つ"
+  }
+}

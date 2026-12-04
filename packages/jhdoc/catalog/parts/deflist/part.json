@@ -1,0 +1,44 @@
+{
+  "name": "deflist",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": "table",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "term": {
+              "type": "string",
+              "x-jh-edit": "inline",
+              "minLength": 1
+            },
+            "desc": {
+              "type": "string",
+              "x-jh-edit": "inline",
+              "x-jh-format": "inline-markup"
+            }
+          },
+          "required": [
+            "term"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "キーと値の表 (前提条件・環境・パラメーター)",
+    "avoid": "3 列以上の表 (table)。用語の説明 (glossary)",
+    "limits": "1 項目の説明は 2 行程度まで"
+  }
+}

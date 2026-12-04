@@ -29,11 +29,15 @@ export async function loadCatalog() {
     if (def.name !== name) throw new Error(`part.json の name が置き場所と違います: ${name}`);
     const cssFile = path.join(dir, 'style.css');
     const mod = await import(pathToFileURL(path.join(dir, 'render.js')).href);
+    // check.js (任意): 図の部品の data の中の参照を調べる。スキーマに合った data を受け取り、誤りの文の配列を返す
+    const checkFile = path.join(dir, 'check.js');
+    const check = fs.existsSync(checkFile) ? (await import(pathToFileURL(checkFile).href)).default : null;
     parts.set(name, {
       ...def,
       dir,
       css: fs.existsSync(cssFile) ? readText(cssFile).trim() : '',
       render: mod.default,
+      check,
     });
   }
   cached = { version: conf.catalog, types: conf.types, runtimes: conf.runtimes || {}, parts };
@@ -44,7 +48,7 @@ export async function loadCatalog() {
 export function partDataSchema(part) {
   const schema = structuredClone(part.schema || { type: 'object', properties: {}, additionalProperties: false });
   schema.properties = schema.properties || {};
-  if (part.caption) schema.properties.caption = { type: 'string', minLength: 1, 'x-jh-edit': 'inline' };
+  if (part.caption) schema.properties.caption = { type: 'string', minLength: 1, 'x-jh-edit': 'inline', 'x-jh-format': 'inline-markup' };
   if (part.children && part.children !== 'none') schema.properties.children = { type: 'array' };
   for (const slot of part.slots || []) schema.properties[slot] = { type: 'array', minItems: 1 };
   return schema;

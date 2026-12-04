@@ -3,7 +3,16 @@
 JH Doc の描画エンジン。YAML のデータ (`.jhdoc.yaml`) を、決まった部品とテーマで、
 そのままブラウザで開ける 1 ファイルの HTML にする。データには HTML / CSS / JS を書けない。
 
-この段階で描画できるのは `type: slides` だけ。`document` 型は検証で「まだ描画できない」と返す。
+型は 2 つ。
+
+| 型 | 出力 |
+|---|---|
+| `slides` | 1920x1080 のスライド。→ キーで送り、ステップ・発表者ノート (S) が動く |
+| `document` | 縦に読む文書。文書の頭、本文 1 段 + 追従する目次 (狭い画面ではボタンで開く)、目次の上の絞り込み、図の全画面、A4 縦の印刷 |
+
+章 (`section`)・図・表・手順には番号が付き、文の中の `[](#id)` は「1.2 節」「図 3」「手順 2」に置き換わる。
+`theme.style` のスタイルの選択肢 (見出し・カード・表・余白・角・表紙・章番号) は、どちらの型にも効く。
+ブラウザでは `JhDoc.audit()` (document) / `Deck.audit()` (slides) で監査できる。
 
 ## 使い方
 
@@ -34,10 +43,14 @@ const { html } = render(doc, catalog, { baseDir: '.' });
 |---|---|
 | `schema/jhdoc.schema.json` | 文書の外枠と、ブロックの共通キー |
 | `catalog/catalog.json` | カタログの版・型ごとの規則・部品の一覧・図の部品が共有する実行部品 |
-| `catalog/parts/<名前>/` | `part.json` (スキーマ・バリエーション・AI 向けの説明)、`render.js`、`style.css`、`sample.yaml` |
-| `runtime/` | 出力に埋め込むエンジン (`engine.*`)、共通の見た目 (`base.css` `jhdoc.css`)、図の部品 (`diagrams.*`) |
+| `catalog/parts/<名前>/` | `part.json` (スキーマ・バリエーション・AI 向けの説明)、`render.js`、`style.css`、`sample.yaml`。図の部品は `check.js` (データの中の id の検査) も持つ |
+| `runtime/` | 出力に埋め込む実行部品: スライドのエンジン (`engine.*`)、文書型 (`document.css` `jhdoc-doc.js`)、スタイルの選択肢 (`styles.css`)、共通の見た目 (`base.css` `jhdoc.css`)、図 (`diagrams.*` `swimlane.*`)、チェックリスト (`checklist.js`) |
 | `themes/` | 同梱テーマ |
-| `src/` | 読み込み・検証・インライン記法・描画 |
+| `src/` | 読み込み・検証・番号・スタイルの選択肢・インライン記法・描画 |
+
+part.json の独自のキー: `topOnly` (最上位だけ)、`parents` (入れ子にできる親)、`slots` (子ブロックの配列を持つキー)、
+`runtime` (使う実行部品)、`uses` (見た目を借りる部品)、`caption` (`figure` / `table` で番号付きの題)、`numberItems` (項目に番号を振る名前)。
+スキーマの印: `x-jh-format: inline-markup` (インライン記法)、`x-jh-asset` (assets の名前)、`x-jh-id` (文書全体で一意な項目の id)。
 
 ## 決まりごと
 
@@ -51,3 +64,4 @@ const { html } = render(doc, catalog, { baseDir: '.' });
 `runtime/` の `engine.*` `components.js` `diagrams.*`、`runtime/base.css` と各部品の `style.css` の元、`themes/` は
 [jh-presentation](https://github.com/pei-jz/jh-presentation) (MIT License, Copyright (c) 2026 pei-jz) から移したもの。
 出力の HTML には、その MIT ライセンスの文面を入れている。
+移したものに加えた変更: `diagrams.js` は矢印のラベルに合わせて段の間隔を広げる、`engine.js` の監査は `.jh-sr-only` (図の文字の見えない一覧) を見ない。

@@ -5,7 +5,11 @@
       "top": [
         "slide"
       ],
-      "forbid": []
+      "forbid": [
+        "section",
+        "toc",
+        "revision-history"
+      ]
     },
     "document": {
       "top": null,
@@ -23,6 +27,21 @@
         "runtime/diagrams.js"
       ],
       "note": "図の部品 (diagram / er-diagram / seq-diagram / chart / stack3d / compare / terminal) が共有する描画"
+    },
+    "swimlane": {
+      "css": [
+        "runtime/swimlane.css"
+      ],
+      "js": [
+        "runtime/swimlane.js"
+      ],
+      "note": "業務フロー (swimlane) の描画"
+    },
+    "checklist": {
+      "js": [
+        "runtime/checklist.js"
+      ],
+      "note": "チェックリストの操作 (localStorage・結果のコピー)"
     }
   },
   "parts": [
@@ -48,6 +67,15 @@
     "chart",
     "terminal",
     "stack3d",
-    "compare"
+    "compare",
+    "section",
+    "toc",
+    "revision-history",
+    "deflist",
+    "glossary",
+    "procedure",
+    "checklist",
+    "placeholder",
+    "swimlane"
   ]
 }

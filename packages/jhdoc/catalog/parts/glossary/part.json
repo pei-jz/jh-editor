@@ -1,0 +1,47 @@
+{
+  "name": "glossary",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "term": {
+              "type": "string",
+              "x-jh-edit": "inline",
+              "minLength": 1
+            },
+            "reading": {
+              "type": "string"
+            },
+            "desc": {
+              "type": "string",
+              "x-jh-edit": "inline",
+              "x-jh-format": "inline-markup"
+            }
+          },
+          "required": [
+            "term"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "用語集。reading (読み) の順に自動で並ぶ",
+    "avoid": "キーと値の一覧 (deflist)",
+    "limits": ""
+  }
+}

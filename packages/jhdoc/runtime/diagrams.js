@@ -487,7 +487,9 @@
 
     var nodes = data.nodes.map(function (n) { return normNode(n, false); });
     var edges = (data.edges || []).map(function (e, i) { return Object.assign({ key: e.from + '->' + e.to, idx: i }, e); });
-    if (nodes.some(function (n) { return !n._fixed; })) autoLayout(nodes, edges, dir, data.gap || 160, data.gapCross || 70);
+    // 矢印のラベルが段の間に収まるよう、左右に並べるときは段の間隔をいちばん長いラベルに合わせて広げる (jhdoc で追加)
+    var labelGap = dir === 'LR' ? edges.reduce(function (m, e) { return e.label ? Math.max(m, textWidth(String(e.label), 24) + 56) : m; }, 0) : 0;
+    if (nodes.some(function (n) { return !n._fixed; })) autoLayout(nodes, edges, dir, data.gap || Math.max(160, labelGap), data.gapCross || 70);
     var byId = {};
     nodes.forEach(function (n) { byId[n.id] = n; });
 

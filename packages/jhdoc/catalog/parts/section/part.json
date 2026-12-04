@@ -1,0 +1,35 @@
+{
+  "name": "section",
+  "since": 1,
+  "children": "optional",
+  "variants": [],
+  "caption": null,
+  "parents": [
+    "section"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "x-jh-edit": "inline",
+        "minLength": 1
+      },
+      "numbered": {
+        "type": "boolean"
+      },
+      "pageBreak": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "title"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "document 型の章・節。入れ子にすると 1 / 1.2 / 1.2.3 と番号が付く。numbered: false で番号を外す (はじめに・付録)",
+    "avoid": "節が 1 つだけの階層、見出しだけで本文のない章、4 段以上の入れ子",
+    "limits": "深さは 3 段まで"
+  }
+}

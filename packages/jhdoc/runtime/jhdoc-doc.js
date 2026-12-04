@@ -1,0 +1,186 @@
+/*!
+ * JH Doc の文書型 (document) の動き
+ *   - 埋め込み画像 (data-asset) を表示する
+ *   - 目次: 今読んでいる章を光らせる。狭い画面ではボタンで開く。見出しと本文の絞り込み
+ *   - 文の中の #ブロックid へのリンクと目次のリンクで、その場所へ移る
+ *   - 図に「全画面」ボタンを付ける
+ *   - JhDoc.audit(): 文書の監査 (未記入・壊れた参照・はみ出し・長すぎる文・章の組み立て)
+ */
+(function () {
+  'use strict';
+
+  var root = document.documentElement;
+  var main = document.querySelector('.jh-doc-main');
+  var nav = document.getElementById('jh-doc-nav');
+  var toggle = document.querySelector('.jh-nav-toggle');
+  var bar = document.querySelector('.jh-doc-bar');
+
+  // ---- 埋め込み画像 -------------------------------------------------------
+  var assets = {};
+  try { assets = JSON.parse((document.getElementById('jh-assets') || {}).textContent || '{}'); } catch (e) { assets = {}; }
+  document.querySelectorAll('[data-asset]').forEach(function (e) {
+    var uri = assets[e.getAttribute('data-asset')];
+    if (!uri) { console.warn('[jhdoc] asset が見つかりません: ' + e.getAttribute('data-asset')); return; }
+    if (e.tagName === 'IMG') e.setAttribute('src', uri);
+    else e.style.backgroundImage = 'url("' + uri + '")';
+  });
+
+  // ---- 移動 ---------------------------------------------------------------
+  function findTarget(id) {
+    if (!id) return null;
+    var safe = id.replace(/["\\]/g, '');
+    return document.querySelector('[data-jh-id="' + safe + '"]') || document.querySelector('[data-jh-item="' + safe + '"]');
+  }
+  function offset() { return (bar ? bar.getBoundingClientRect().height : 0) + 12; }
+  function jump(id, smooth) {
+    var t = findTarget(id);
+    if (!t) return false;
+    if (t.hidden || t.closest('.is-filtered')) clearFilter();
+    var y = t.getBoundingClientRect().top + window.scrollY - offset();
+    window.scrollTo({ top: y, behavior: smooth ? 'smooth' : 'auto' });
+    t.classList.add('jh-flash');
+    setTimeout(function () { t.classList.remove('jh-flash'); }, 1400);
+    return true;
+  }
+  document.addEventListener('click', function (ev) {
+    var a = ev.target.closest && ev.target.closest('a.jh-ref, a.jh-nav-link');
+    if (!a) return;
+    var id = (a.getAttribute('href') || '').slice(1);
+    ev.preventDefault();
+    if (jump(id, true)) {
+      try { history.replaceState(null, '', '#' + id); } catch (e) { /* file:// など */ }
+    }
+    if (nav && nav.classList.contains('is-open')) setNav(false);
+  });
+  if (location.hash.length > 1) setTimeout(function () { jump(decodeURIComponent(location.hash.slice(1)), false); }, 0);
+
+  // ---- 目次 (狭い画面ではボタンで開く) -------------------------------------
+  function setNav(open) {
+    if (!nav) return;
+    nav.classList.toggle('is-open', open);
+    root.classList.toggle('jh-nav-open', open);
+    if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  if (toggle) toggle.addEventListener('click', function () { setNav(!nav.classList.contains('is-open')); });
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && nav && nav.classList.contains('is-open')) setNav(false); });
+  document.addEventListener('click', function (ev) {
+    if (!nav || !nav.classList.contains('is-open')) return;
+    if (ev.target.closest('.jh-doc-nav, .jh-nav-toggle')) return;
+    setNav(false);
+  });
+
+  // ---- 今読んでいる章 -------------------------------------------------------
+  var links = nav ? Array.prototype.slice.call(nav.querySelectorAll('.jh-nav-link')) : [];
+  var sections = links.map(function (l) { return { link: l, el: findTarget(l.getAttribute('data-target')) }; }).filter(function (x) { return x.el; });
+  var ticking = false;
+  function markActive() {
+    ticking = false;
+    var limit = offset() + 40, current = null;
+    sections.forEach(function (sct) {
+      if (sct.el.offsetParent === null) return; // 絞り込みで隠れている
+      if (sct.el.getBoundingClientRect().top <= limit) current = sct;
+    });
+    // いちばん下まで読んだときは、最後の章を光らせる (最後の章は上端まで来ないことがある)
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) {
+      for (var i = sections.length - 1; i >= 0; i--) if (sections[i].el.offsetParent !== null) { current = sections[i]; break; }
+    }
+    if (!current && sections.length) current = sections[0];
+    links.forEach(function (l) { l.classList.toggle('is-active', !!current && l === current.link); });
+  }
+  window.addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(markActive); } }, { passive: true });
+  markActive();
+
+  // ---- 絞り込み -------------------------------------------------------------
+  var search = nav ? nav.querySelector('.jh-nav-search') : null;
+  var count = nav ? nav.querySelector('.jh-nav-count') : null;
+  function clearFilter() { if (search && search.value) { search.value = ''; applyFilter(); } }
+  function applyFilter() {
+    var q = (search.value || '').trim().toLowerCase();
+    var secs = Array.prototype.slice.call(main.querySelectorAll('.jh-section'));
+    var shown = 0;
+    secs.forEach(function (sec) {
+      var hit = !q || sec.textContent.toLowerCase().indexOf(q) >= 0;
+      sec.classList.toggle('is-filtered', !hit);
+      if (hit && q) shown++;
+    });
+    // 章の外のブロック (表紙・目次・改訂履歴) は、絞り込み中は隠す
+    Array.prototype.forEach.call(main.children, function (el) {
+      if (!el.classList.contains('jh-section')) el.classList.toggle('is-filtered', !!q && el.textContent.toLowerCase().indexOf(q) < 0);
+    });
+    links.forEach(function (l) {
+      var t = findTarget(l.getAttribute('data-target'));
+      l.parentElement.classList.toggle('is-filtered', !!q && (!t || t.classList.contains('is-filtered')));
+    });
+    if (count) count.textContent = q ? (shown ? shown + ' 件の章が見つかりました' : '見つかりません') : '';
+    markActive();
+  }
+  if (search) search.addEventListener('input', applyFilter);
+
+  // ---- 図の全画面 ------------------------------------------------------------
+  var FIGS = '.diagram, .er-diagram, .seq-diagram, .chart, .swimlane, .stack3d, .compare, .terminal';
+  document.querySelectorAll('.jh-fig').forEach(function (fig) {
+    if (!fig.querySelector(FIGS)) return;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'jh-fig-full';
+    btn.textContent = '全画面';
+    btn.addEventListener('click', function () {
+      var full = document.fullscreenElement === fig || fig.classList.contains('is-full');
+      if (full) {
+        if (document.fullscreenElement) document.exitFullscreen(); else fig.classList.remove('is-full');
+      } else if (fig.requestFullscreen) {
+        fig.requestFullscreen().catch(function () { fig.classList.add('is-full'); });
+      } else fig.classList.add('is-full');
+    });
+    fig.insertBefore(btn, fig.firstChild);
+  });
+  function syncFull() {
+    document.querySelectorAll('.jh-fig-full').forEach(function (b) {
+      var fig = b.parentElement;
+      b.textContent = document.fullscreenElement === fig || fig.classList.contains('is-full') ? '閉じる' : '全画面';
+    });
+  }
+  document.addEventListener('fullscreenchange', syncFull);
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Escape') return;
+    document.querySelectorAll('.jh-fig.is-full').forEach(function (f) { f.classList.remove('is-full'); });
+    syncFull();
+  });
+
+  // ---- 監査 (仕様 14.4) -------------------------------------------------------
+  var LONG = { text: 300, card: 120, callout: 120 };
+  function audit() {
+    var out = [];
+    function add(type, el, message) {
+      var holder = el.closest('[data-jh-id]');
+      out.push({ type: type, id: holder ? holder.getAttribute('data-jh-id') : null, element: el, message: message });
+    }
+    document.querySelectorAll('.jh-placeholder').forEach(function (el) {
+      add('placeholder', el, '未記入の場所が残っています: ' + el.textContent.trim());
+    });
+    document.querySelectorAll('a.jh-ref').forEach(function (a) {
+      if (!findTarget((a.getAttribute('href') || '').slice(1))) add('ref', a, '参照先がありません: ' + a.getAttribute('href'));
+    });
+    document.querySelectorAll('.jh-doc-main table, .jh-doc-main pre').forEach(function (el) {
+      var box = el.closest('.jh-table-scroll, .jh-fig, .jh-table, .jh-code') || el;
+      if (el.scrollWidth > (box === el ? el.clientWidth : box.clientWidth) + 1) add('wide', el, '本文の幅を超えて横スクロールになります (印刷で切れます)');
+    });
+    document.querySelectorAll('[data-jh-part]').forEach(function (el) {
+      var part = el.getAttribute('data-jh-part');
+      if (LONG[part] && el.textContent.trim().length > LONG[part]) add('long', el, part + ' の文が長すぎます (' + el.textContent.trim().length + ' 文字)');
+    });
+    document.querySelectorAll('.jh-proc-body').forEach(function (el) {
+      if (el.textContent.trim().length > 120) add('long', el, '手順の本文が長すぎます (1 つの手順には 1 つの操作)');
+    });
+    document.querySelectorAll('.jh-section').forEach(function (sec) {
+      var kids = Array.prototype.filter.call(sec.children, function (c) { return !c.classList.contains('jh-section-title'); });
+      var subs = kids.filter(function (c) { return c.classList.contains('jh-section'); });
+      if (!kids.length) add('structure', sec, '見出しだけで本文のない章です');
+      if (subs.length === 1) add('structure', sec, '節が 1 つだけの階層です');
+      if (Number(sec.getAttribute('data-depth')) >= 3) add('structure', sec, '章の深さが 4 以上です');
+    });
+    return out;
+  }
+  window.JhDoc = { audit: audit, jump: jump };
+  root.classList.add('jh-ready');
+})();

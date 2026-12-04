@@ -1,0 +1,15 @@
+- id: sample-section
+  part: section
+  title: 目的
+  children:
+    - { id: sample-section-text, part: text, text: 章の本文 }
+    - id: sample-section-sub
+      part: section
+      title: 範囲
+      children:
+        - { id: sample-section-sub-text, part: text, text: 節の本文 }
+    - id: sample-section-sub2
+      part: section
+      title: 対象外
+      children:
+        - { id: sample-section-sub2-text, part: text, text: 節の本文 }
