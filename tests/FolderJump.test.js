@@ -68,6 +68,22 @@ describe('what it remembers', () => {
         ]);
     });
 
+    it('puts the open workspaces first, as the workspace menu does', () => {
+        // Win+Shift+E: open now, pinned, the rest. A folder that is open and
+        // pinned shows once, under open.
+        RecentFiles.recordWorkspace('C:/old');
+        recordJump('C:/jumped');
+        pin('C:/pinned');
+        pin('C:/open-and-pinned');
+        expect(knownFolders(['C:/open', 'c:/OPEN-and-pinned']).map((k) => [k.path, k.source])).toEqual([
+            ['C:/open', 'open'],
+            ['c:/OPEN-and-pinned', 'open'],
+            ['C:/pinned', 'pinned'],
+            ['C:/jumped', 'recent'],
+            ['C:/old', 'recent'],
+        ]);
+    });
+
     it('forgetting removes it from both histories but leaves a pin alone', () => {
         RecentFiles.recordWorkspace('C:/x');
         recordJump('C:/x');

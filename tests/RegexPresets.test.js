@@ -196,7 +196,7 @@ describe('the wiring', () => {
     it('replaced the context menu with the panel', () => {
         const search = read('src/modules/ui/Search.js');
         expect(search).toContain("import { showRegexPicker } from './RegexPicker.js';");
-        expect(search).toContain('showRegexPicker(anchorEvent, _applyPreset)');
+        expect(search).toContain('showRegexPicker(anchor, _applyPreset)');
         // The library moved out of Search.js entirely.
         expect(search).not.toContain('_regexPresets');
         expect(search).not.toContain("group: 'Common'");

@@ -682,8 +682,7 @@ body.theme-paper #explorer {
 /* Warm paper shadow on floating surfaces. */
 body.theme-paper .modal-content,
 body.theme-paper .settings-modal-content,
-body.theme-paper .git-commit-detail-panel,
-body.theme-paper .search-modal {
+body.theme-paper .git-commit-detail-panel {
     box-shadow: 0 3px 12px rgba(90, 65, 25, 0.2);
 }
 
@@ -967,11 +966,9 @@ body.theme-bamboo-ancient .modal-content select {
 body.theme-bamboo-ancient .modal-content,
 body.theme-bamboo-ancient .settings-modal-content,
 body.theme-bamboo-ancient .git-commit-detail-panel,
-body.theme-bamboo-ancient .search-modal,
 body.theme-bamboo-light .modal-content,
 body.theme-bamboo-light .settings-modal-content,
-body.theme-bamboo-light .git-commit-detail-panel,
-body.theme-bamboo-light .search-modal {
+body.theme-bamboo-light .git-commit-detail-panel {
     box-shadow: var(--shadow-lg);
 }
 
@@ -2112,8 +2109,7 @@ body.theme-paper-dark #explorer {
 
 body.theme-paper-dark .modal-content,
 body.theme-paper-dark .settings-modal-content,
-body.theme-paper-dark .git-commit-detail-panel,
-body.theme-paper-dark .search-modal {
+body.theme-paper-dark .git-commit-detail-panel {
     box-shadow: 0 3px 12px rgba(0, 0, 0, 0.4);
 }
 

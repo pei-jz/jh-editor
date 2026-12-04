@@ -196,69 +196,72 @@
               <button id="new-tab-menu-btn" class="new-tab-menu-btn" title="New or Compare…" data-i18n-title="New or Compare…" data-icon="chevron-down" data-icon-size="12" aria-label="New or Compare…" aria-haspopup="menu"></button>
             </div>
 
-            <!-- Search Modal Overlay -->
-            <div id="search-panel" class="search-modal-overlay" style="display:none;">
-              <div class="search-modal" id="search-modal-inner">
+            <div id="editor-content" style="flex: 1; min-height: 0;"></div>
 
-                <!-- Find input row -->
-                <div class="search-modal-find-row">
-                  <div class="search-modal-input-wrap">
-                    <input type="text" id="find-input" placeholder="Search…" data-i18n-placeholder="Search…" autocomplete="off" spellcheck="false" />
-                    <span id="search-match-count" class="search-count-badge"></span>
-                  </div>
-                  <button id="close-search-btn" class="search-modal-close-btn" title="Close (Esc)" data-i18n-title="Close (Esc)" data-icon="close" data-icon-size="14" aria-label="Close"></button>
+            <!-- Search dock: docked under the editor of the active pane (Search.js
+                 moves it there). Not a modal: the editor stays usable while it is open. -->
+            <div id="search-panel" class="search-dock" style="display:none;" role="search">
+
+              <!-- Replace row: opens ABOVE the find row, so the find box never moves -->
+              <div id="search-replace-row" class="search-dock-row search-dock-replace" style="display:none;">
+                <span class="search-dock-lead" data-icon="replace" data-icon-size="14"></span>
+                <div class="search-modal-input-wrap">
+                  <input type="text" id="replace-input" placeholder="Replace with…" data-i18n-placeholder="Replace with…" autocomplete="off" spellcheck="false" />
                 </div>
+                <div class="search-replace-actions">
+                  <div class="search-opt-group">
+                    <button id="replace-btn" class="search-opt-btn search-replace-btn" title="Replace (Alt+Enter)" data-i18n-title="Replace (Alt+Enter)"><span data-i18n="Replace">Replace</span></button>
+                  </div>
+                  <div class="search-opt-group">
+                    <button id="replace-all-btn" class="search-opt-btn search-replace-btn" title="Replace All" data-i18n-title="Replace All" data-shortcut="Alt+A"><span data-i18n="All">All</span></button>
+                  </div>
+                </div>
+              </div>
 
-                <!-- Options row (below input) -->
-                <div class="search-modal-opts-row">
-                  <div class="search-opt-group">
-                    <button id="regex-toggle-btn" class="search-opt-btn" title="Regular Expression" data-i18n-title="Regular Expression">.*</button>
-                    <span class="search-opt-hint">Alt+E</span>
-                  </div>
-                  <div class="search-opt-group">
-                    <button id="case-toggle-btn" class="search-opt-btn" title="Match Case" data-i18n-title="Match Case">Aa</button>
-                    <span class="search-opt-hint">Alt+C</span>
-                  </div>
-                  <div class="search-opt-group">
-                    <button id="word-toggle-btn" class="search-opt-btn" title="Whole Word" data-i18n-title="Whole Word">W</button>
-                    <span class="search-opt-hint">Alt+W</span>
-                  </div>
-                  <div class="search-opt-group">
-                    <button id="regex-preset-btn" class="search-opt-btn" title="Regex Templates" data-i18n-title="Regex Templates" data-icon="clipboard" data-icon-size="14" aria-label="Regex Templates"></button>
-                    <span class="search-opt-hint">Alt+T</span>
+              <!-- Find row -->
+              <div class="search-dock-row search-dock-find">
+                <span class="search-dock-lead" data-icon="search" data-icon-size="14"></span>
+                <div class="search-modal-input-wrap">
+                  <input type="text" id="find-input" placeholder="Search…" data-i18n-placeholder="Search…" autocomplete="off" spellcheck="false" />
+                  <span id="search-match-count" class="search-count-badge"></span>
+                </div>
+                <button id="dock-find-prev-btn" class="search-dock-nav" title="Previous (Shift+Enter)" data-i18n-title="Previous (Shift+Enter)" data-icon="chevron-up" data-icon-size="14" aria-label="Previous"></button>
+                <button id="dock-find-next-btn" class="search-dock-nav" title="Next (Enter)" data-i18n-title="Next (Enter)" data-icon="chevron-down" data-icon-size="14" aria-label="Next"></button>
+                <div class="search-dock-opts">
+                  <!-- Options that are on, one chip each; a click turns it off.
+                       Filled in by ui/Search.js (_renderOptionChips). -->
+                  <div id="search-opt-chips" class="search-opt-chips"></div>
+                  <div class="search-opts-anchor">
+                    <button id="search-opts-btn" class="search-opt-btn search-opts-btn" title="Search options" data-i18n-title="Search options" data-shortcut="Alt / Alt+O" aria-haspopup="menu" aria-expanded="false" aria-controls="search-opts-menu">
+                      <span data-icon="filter" data-icon-size="13"></span><span data-i18n="Options">Options</span><kbd class="search-opts-key">Alt</kbd><span data-icon="chevron-down" data-icon-size="12"></span>
+                    </button>
+                    <!-- Every option, with its key. The rows keep the ids the
+                         buttons had: their .active class is still what the search reads. -->
+                    <div id="search-opts-menu" class="search-opts-menu" role="menu" hidden>
+                      <button id="regex-toggle-btn" class="search-opts-item" role="menuitemcheckbox"><span class="search-opts-mark">.*</span><span class="search-opts-label" data-i18n="Regular Expression">Regular Expression</span><kbd>Alt+E</kbd></button>
+                      <button id="case-toggle-btn" class="search-opts-item" role="menuitemcheckbox"><span class="search-opts-mark">Aa</span><span class="search-opts-label" data-i18n="Match Case">Match Case</span><kbd>Alt+C</kbd></button>
+                      <button id="word-toggle-btn" class="search-opts-item" role="menuitemcheckbox"><span class="search-opts-mark">W</span><span class="search-opts-label" data-i18n="Whole Word">Whole Word</span><kbd>Alt+W</kbd></button>
+                      <div id="in-selection-group" style="display:none;">
+                        <button id="in-selection-btn" class="search-opts-item" role="menuitemcheckbox"><span class="search-opts-mark" data-icon="text-select" data-icon-size="13"></span><span class="search-opts-label" data-i18n="Search only in the selection">Search only in the selection</span><kbd>Alt+L</kbd></button>
+                      </div>
+                      <div id="sheet-scope-group" style="display:none;">
+                        <button id="sheet-scope-btn" class="search-opts-item" role="menuitemcheckbox"><span class="search-opts-mark" data-icon="file" data-icon-size="13"></span><span class="search-opts-label" data-i18n="Search this sheet only">Search this sheet only</span><kbd>Alt+B</kbd></button>
+                      </div>
+                      <div class="search-opts-sep" role="separator"></div>
+                      <button id="regex-preset-btn" class="search-opts-item search-opts-action" role="menuitem"><span class="search-opts-mark" data-icon="clipboard" data-icon-size="13"></span><span class="search-opts-label" data-i18n="Regex Templates">Regex Templates</span><kbd>Alt+T</kbd></button>
+                    </div>
                   </div>
                   <div class="search-opt-divider"></div>
-                  <div class="search-opt-group">
-                    <button id="replace-mode-toggle-btn" class="search-opt-btn" title="Toggle Replace Mode" data-i18n-title="Toggle Replace Mode" data-icon="replace" data-icon-size="14" aria-label="Toggle Replace Mode"></button>
-                    <span class="search-opt-hint">Alt+P</span>
-                  </div>
+                  <button id="replace-mode-toggle-btn" class="search-opt-btn" title="Toggle Replace Mode" data-i18n-title="Toggle Replace Mode" data-icon="replace" data-icon-size="14" aria-label="Toggle Replace Mode" data-shortcut="Alt+P"></button>
                 </div>
-
-                <!-- Replace row (hidden by default) -->
-                <div id="search-replace-row" class="search-modal-replace-row" style="display:none;">
-                  <div class="search-modal-input-wrap">
-                    <input type="text" id="replace-input" placeholder="Replace with…" data-i18n-placeholder="Replace with…" autocomplete="off" spellcheck="false" />
-                  </div>
-                  <div class="search-replace-actions">
-                    <div class="search-opt-group">
-                      <button id="replace-btn" class="search-opt-btn search-replace-btn" title="Replace (Alt+Enter)" data-i18n-title="Replace (Alt+Enter)"><span data-i18n="Replace">Replace</span></button>
-                      <span class="search-opt-hint">Alt+Enter</span>
-                    </div>
-                    <div class="search-opt-group">
-                      <button id="replace-all-btn" class="search-opt-btn search-replace-btn" title="Replace All" data-i18n-title="Replace All"><span data-i18n="All">All</span></button>
-                      <span class="search-opt-hint">Alt+A</span>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Hidden state checkboxes -->
-                <input type="checkbox" id="regex-toggle" style="display:none;" />
-                <input type="checkbox" id="case-toggle" style="display:none;" />
-                <input type="checkbox" id="word-toggle" style="display:none;" />
+                <button id="close-search-btn" class="search-modal-close-btn" title="Close (Esc)" data-i18n-title="Close (Esc)" data-icon="close" data-icon-size="14" aria-label="Close"></button>
               </div>
-            </div>
 
-            <div id="editor-content" style="flex: 1; min-height: 0;"></div>
+              <!-- Hidden state checkboxes -->
+              <input type="checkbox" id="regex-toggle" style="display:none;" />
+              <input type="checkbox" id="case-toggle" style="display:none;" />
+              <input type="checkbox" id="word-toggle" style="display:none;" />
+            </div>
 
             <!-- Search Status Bar (shown while search is active) -->
             <div id="search-status-bar" class="search-status-bar" style="display:none;">
@@ -273,6 +276,8 @@
                 <button id="search-cancel-btn" class="search-status-btn search-cancel-btn" title="Cancel (Esc)"><span data-i18n="Cancel">Cancel</span></button>
               </span>
               <div class="search-status-spacer"></div>
+              <!-- The options that are on, so they stay visible with the dock closed -->
+              <span id="search-status-opts" class="search-status-opts"></span>
               <button id="search-status-reopen-btn" class="search-status-btn" title="Edit Search (Ctrl+F)" data-i18n-title="Edit Search (Ctrl+F)" data-icon="pencil" data-icon-size="13"><span data-i18n="Edit">Edit</span></button>
               <button id="search-status-clear-btn" class="search-status-btn search-status-clear" title="Close Search (Esc)" data-i18n-title="Close Search (Esc)" data-icon="close" data-icon-size="13" aria-label="Close Search"></button>
             </div>

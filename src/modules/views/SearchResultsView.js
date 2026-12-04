@@ -36,6 +36,10 @@ const MB = 1024 * 1024;
 // hits at nearly every character of a very long line, not a budget.
 const MAX_MARKS_PER_LINE = 500;
 
+/** Workbooks a grep can look inside, and the cell label it puts on their hits. */
+const WORKBOOK = /\.(xlsx|xlsm|xls|ods)$/i;
+const WORKBOOK_CELL = /^\s*\d+:\s\[(.+)!([A-Z]{1,3}\d+)\]/;
+
 const FOLDER_LINE = Decoration.line({ class: 'sr-folder-line' });
 const PATH_LINE = Decoration.line({ class: 'sr-path-line' });
 const LINK = Decoration.mark({ class: 'sr-link' });
@@ -454,6 +458,15 @@ export class SearchResultsView extends CodeMirrorView {
         }
         const hit = locateHit((n) => doc.line(n).text, number, this._isKnownPath);
         if (!hit) return;
+        // A hit inside a workbook (grep with "Excel files" on) says which cell
+        // it is: `  12: [Sheet1!C12] value`. It opens as the preview, at that
+        // cell — forced into the text editor it would be a zip.
+        const cell = hit.line !== null && WORKBOOK.test(hit.path) ? WORKBOOK_CELL.exec(text) : null;
+        if (cell && window.app.openWorkbookCell) {
+            openHitInOtherPane();
+            window.app.openWorkbookCell(hit.path, cell[1], cell[2]).catch((e) => console.warn(e));
+            return;
+        }
         try {
             openHitInOtherPane();
             // forcePlainText: grep reports line numbers, and only the plain-text

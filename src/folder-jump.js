@@ -37,6 +37,8 @@ const panel = createFolderJumpPanel({
             await win.setFocus();
         }
     },
+    // This window holds no workspace, so every editor window's counts as open.
+    getOpenWorkspaces: () => invoke('list_open_workspaces'),
     close: () => win.hide(),
 });
 

@@ -180,3 +180,50 @@ body.theme-kakejiku #status-bar,
 body.theme-kakejiku #status-bar * { color: var(--text-secondary) !important; }
 body.theme-kakejiku #status-bar #status-whitespace.active,
 body.theme-kakejiku #status-bar #status-vim-mode { color: var(--primary-color) !important; }
+
+/* ---- Dark: the tab bar is a strip of its own ----
+   Painted the same colour (and, on Hanging Scroll, the same brocade) as the
+   titlebar, the two read as one tall band: the window looked top-heavy and
+   the tabs had no edge to be found by. The tab bar now sits between the
+   titlebar and the page — plain, a step lighter than the chrome — with a
+   hairline under each tab and the current one marked by the page colour and
+   a line along its top.
+   --header-bg is re-pointed inside the bar so the sticky pinned tabs and the
+   "+N" button, which mix their tint into it to stay opaque, match the strip. */
+:is(body.theme-dark, body.theme-paper-dark, body.theme-sumi-e-dark, body.theme-kakejiku-dark,
+    body.theme-latte-dark, body.theme-nord, body.theme-solarized-dark, body.theme-bamboo-ancient) {
+    --tabbar-surface: color-mix(in srgb, var(--bg-color) 84%, #000);
+
+    & :is(#tab-bar, #tab-bar-right) {
+        --header-bg: var(--tabbar-surface);
+        background-color: var(--tabbar-surface) !important;
+        background-image: none !important;
+        box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-color) 9%, transparent);
+    }
+
+    & .tab:not(.tab-pinned) {
+        box-shadow: inset -1px 0 0 color-mix(in srgb, var(--text-color) 10%, transparent);
+    }
+
+    & .tab:not(.active):not(.tab-pinned):hover {
+        background-color: color-mix(in srgb, var(--text-color) 7%, transparent) !important;
+    }
+
+    & .tab.active:not(.tab-pinned) {
+        box-shadow: inset 0 2px 0 var(--active-tab-border, var(--primary-color)),
+                    inset -1px 0 0 color-mix(in srgb, var(--text-color) 10%, transparent);
+    }
+}
+
+/* F11: the editor alone, full screen (ui/EditorFullScreen.js). Everything
+   around the editor panes goes; what is inside a pane (the search bar, the
+   Markdown view's buttons) stays. */
+body.editor-fullscreen #custom-titlebar,
+body.editor-fullscreen #horizontal-main > :not(#editor-wrapper),
+body.editor-fullscreen #tab-bar,
+body.editor-fullscreen #tab-bar-right,
+body.editor-fullscreen #resizer-bottom,
+body.editor-fullscreen #terminal-panel,
+body.editor-fullscreen #status-bar {
+    display: none !important;
+}

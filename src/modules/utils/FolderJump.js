@@ -80,12 +80,15 @@ export function looksLikePath(query) {
 }
 
 /**
- * Everything known without touching the disk, best first: pinned, then the
- * folders jumped to, then the recent workspaces.
+ * Everything known without touching the disk, best first: the workspaces open
+ * in an editor window now, then pinned, then the folders jumped to, then the
+ * recent workspaces. The same three groups as the workspace menu (Ctrl+Alt+O):
+ * each folder appears once, in the first group it belongs to.
  *
- * @returns {Array<{path: string, name: string, source: 'pinned'|'recent'}>}
+ * @param {string[]} [open] workspaces open in the editor's windows
+ * @returns {Array<{path: string, name: string, source: 'open'|'pinned'|'recent'}>}
  */
-export function knownFolders() {
+export function knownFolders(open = []) {
     const seen = new Set();
     const out = [];
     const add = (path, source) => {
@@ -94,6 +97,7 @@ export function knownFolders() {
         seen.add(key);
         out.push({ path, name: folderName(path), source });
     };
+    (open || []).forEach((p) => add(p, 'open'));
     getPinned().forEach((p) => add(p, 'pinned'));
     getRecentJumps().forEach((p) => add(p, 'recent'));
     RecentFiles.getWorkspaces().forEach((p) => add(p, 'recent'));

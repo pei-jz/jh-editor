@@ -4,6 +4,7 @@ import { t } from '../utils/I18n.js';
 import { VirtualScroll } from '../utils/VirtualScroll.js';
 import { isDarkTheme } from '../utils/ThemeInfo.js';
 import { shapeSvg, shapeColors, textRect } from './OfficeShapes.js';
+import { getSheetSearchScope } from '../utils/SheetSearchScope.js';
 
 /**
  * OfficeView — a read-only look inside .xlsx / .docx / .pptx.
@@ -423,6 +424,9 @@ export class OfficeView {
 
     _renderSheet() {
         const sheet = this.preview.sheets[this.sheetIndex];
+        // A workbook-wide search keeps every sheet's hits; this sheet's are
+        // the ones its cells are marked with as they are painted.
+        this._syncSheetHits();
         this._teardownScroller();
         this.bodyEl.innerHTML = '';
 
@@ -2010,12 +2014,20 @@ export class OfficeView {
     // to work through, and for a sheet there is no text to work through at all
     // — the document is a grid of separate values.
     //
-    // Sheets are searched one sheet at a time, which is what Excel's own Find
-    // does unless you ask it for the workbook. Slides and documents are
-    // searched over what is on the page.
+    // Sheets are searched across the whole workbook by default, or only the
+    // sheet on screen — the search panel's Book / Sheet button (Alt+B), which
+    // remembers the last choice (utils/SheetSearchScope.js). A workbook search
+    // starts at the current sheet and wraps, so the first hit is the nearest
+    // one, and a hit on another sheet switches to it. Slides and documents
+    // are searched over what is on the page.
 
     isCellGrid() {
         return true;
+    }
+
+    /** True for a workbook: the search panel offers Book / Sheet only then. */
+    isSheetPreview() {
+        return !!(this.preview && this.preview.kind === 'sheets');
     }
 
     /**
@@ -2026,18 +2038,26 @@ export class OfficeView {
     collectCellMatches(pred) {
         const hits = [];
         if (this.preview.kind === 'sheets') {
-            const rows = this.sheetRows || [];
-            for (let r = 0; r < rows.length; r++) {
-                const row = rows[r];
-                if (!row) continue;
-                for (let c = 0; c < row.length; c++) {
-                    if (pred(row[c] || '')) hits.push({ r, c });
+            const sheets = this.preview.sheets || [];
+            const current = this.sheetIndex || 0;
+            const order = getSheetSearchScope() === 'sheet' || sheets.length < 2
+                ? [current]
+                : sheets.map((_, i) => (current + i) % sheets.length);
+            for (const s of order) {
+                const rows = s === current ? (this.sheetRows || []) : ((sheets[s] && sheets[s].rows) || []);
+                for (let r = 0; r < rows.length; r++) {
+                    const row = rows[r];
+                    if (!row) continue;
+                    for (let c = 0; c < row.length; c++) {
+                        if (pred(row[c] || '')) hits.push({ s, r, c });
+                    }
                 }
             }
             // Kept so the grid can mark them as it paints: the rows are
             // virtualised, so a highlight cannot simply be left on the DOM.
-            this.searchHits = new Set(hits.map(({ r, c }) => `${r}:${c}`));
+            this._allHits = hits;
             this.searchActive = null;
+            this._syncSheetHits();
             if (this.scroller) this.scroller.onScroll();
             return hits;
         }
@@ -2060,6 +2080,13 @@ export class OfficeView {
             el.classList.add('of-hit-active');
             el.scrollIntoView({ block: 'center' });
             return;
+        }
+
+        if (m.s != null && m.s !== this.sheetIndex && this.preview.sheets && this.preview.sheets[m.s]) {
+            this.sheetIndex = m.s;
+            this.file._officeSheet = m.s;
+            this._renderTabs();
+            this._renderSheet();
         }
 
         if (!this.gridEl || !this.rowTops) return;
@@ -2095,6 +2122,7 @@ export class OfficeView {
      */
     renderSearchHighlights(matches) {
         if (matches && matches.length) return;
+        this._allHits = null;
         this.searchHits = null;
         this.searchActive = null;
         if (this.bodyEl) {
@@ -2102,6 +2130,51 @@ export class OfficeView {
                 .forEach((n) => n.classList.remove('of-hit-active'));
         }
         if (this.scroller) this.scroller.onScroll();
+    }
+
+    /**
+     * Go to `ref` (`C12`) on the sheet called `sheetName`, select it and put it
+     * on screen — where a grep hit inside this workbook leads. The grid starts
+     * where the sheet does, not always at A1, so the sheet's first row and
+     * column are taken off.
+     */
+    gotoCell(sheetName, ref) {
+        if (!this.isSheetPreview()) return;
+        const sheets = this.preview.sheets || [];
+        const s = sheets.findIndex((sh) => sh.name === sheetName);
+        const m = /^([A-Z]{1,3})(\d+)$/.exec(String(ref || '').toUpperCase());
+        if (s < 0 || !m) return;
+        let col = 0;
+        for (const ch of m[1]) col = col * 26 + (ch.charCodeAt(0) - 64);
+        const row = Number(m[2]);
+        const sheet = sheets[s];
+        const r = row - (sheet.first_row || 1);
+        const c = col - (sheet.first_col || 1);
+        if (r < 0 || c < 0) return;
+
+        if (s !== this.sheetIndex) {
+            this.sheetIndex = s;
+            this.file._officeSheet = s;
+            this._renderTabs();
+            this._renderSheet();
+        }
+        if (!this.sheetRows || r >= this.sheetRows.length) return;
+        const point = { r, c };
+        this.selection = { anchor: point, focus: { ...point } };
+        this._rememberSelection();
+        // The same centring a search hit gets.
+        this.gotoCellMatch({ s, r, c });
+        if (this.gridEl) this.gridEl.focus({ preventScroll: true });
+    }
+
+    /** Point the painted marks at the hits that are on the sheet on screen. */
+    _syncSheetHits() {
+        if (!this._allHits) return;
+        const s = this.sheetIndex || 0;
+        this.searchHits = new Set(this._allHits
+            .filter((h) => (h.s == null ? s : h.s) === s)
+            .map(({ r, c }) => `${r}:${c}`));
+        if (this.searchActive && !this.searchHits.has(this.searchActive)) this.searchActive = null;
     }
 
     // -- housekeeping ------------------------------------------------------

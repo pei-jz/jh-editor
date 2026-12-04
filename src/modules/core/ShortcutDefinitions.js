@@ -38,6 +38,9 @@ export const SHORTCUTS = {
         { key: 'b', ctrl: true, alt: true, cmd: 'app:toggle-book-mode', description: 'Toggle Book Mode' },
         { key: 'n', ctrl: true, cmd: 'app:new-file', description: 'New File' },
         { key: 'w', ctrl: true, cmd: 'app:close-tab', description: 'Close Tab' },
+        // Documentation-only: ui/EditorFullScreen.js listens for it itself,
+        // after the Markdown and Mermaid editors have had their own F11.
+        { key: 'F11', description: 'Editor full screen (and back)' },
         { key: 'F3', cmd: 'app:find-next', description: 'Find Next' },
         { key: 'k', ctrl: true, cmd: 'app:find-next', description: 'Find Next' },
         { key: 'F3', shift: true, cmd: 'app:find-prev', description: 'Find Previous' },

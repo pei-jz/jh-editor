@@ -2233,6 +2233,29 @@ export class MarkdownView extends BaseView {
         this.activateBlock(index);
     }
 
+    /**
+     * The selection as a search term (Ctrl+K, and what Ctrl+F puts in the
+     * box): only text someone actually picked, in a block being edited or
+     * dragged across in the rendered page. Unlike getSelectedText() it never
+     * falls back to the selected blocks. Some block is nearly always selected
+     * in this view, so that fallback turned F3 into "search for this block's
+     * Markdown" and the search the user typed was replaced.
+     */
+    getSearchSelectionText() {
+        const cm = this._blockCM;
+        if (cm && cm.dom.offsetParent !== null) {
+            const sel = cm.state.selection.main;
+            return cm.state.sliceDoc(sel.from, sel.to);
+        }
+        // selectBlock() parks a DOM selection over the whole selected block
+        // (selectNodeContents, so it is anchored on the block element itself).
+        // That is the block cursor, not text someone picked.
+        const dom = window.getSelection();
+        const anchor = dom && dom.anchorNode;
+        if (anchor && anchor.nodeType === 1 && anchor.classList && anchor.classList.contains('md-block')) return '';
+        return this._domSelectionText() || '';
+    }
+
     getSelectedText() {
         // 1. If inside an active editing block (CodeMirror)
         const cm = this._blockCM;

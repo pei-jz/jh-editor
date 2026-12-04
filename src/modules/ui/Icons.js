@@ -50,6 +50,8 @@ const STROKE = {
     swap: '<path d="M7 4L3 8l4 4"/><line x1="3" y1="8" x2="16" y2="8"/><path d="M17 20l4-4-4-4"/><line x1="21" y1="16" x2="8" y2="16"/>',
     replace: '<path d="M4 7h11a4 4 0 0 1 0 8h-3"/><path d="M15 12l-3 3 3 3"/><path d="M8 4L4 7l4 3"/>',
     filter: '<path d="M3 4h18l-7 8v7l-4 2v-9z"/>',
+    // Brackets round two lines of text: "only inside the selection".
+    'text-select': '<path d="M6 4H3v16h3"/><path d="M18 4h3v16h-3"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="15" x2="13" y2="15"/>',
 
     // ── navigation ───────────────────────────────────────────────────
     'arrow-up': '<line x1="12" y1="19" x2="12" y2="5"/><path d="M5 12l7-7 7 7"/>',

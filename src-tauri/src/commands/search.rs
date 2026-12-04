@@ -366,6 +366,10 @@ struct GrepRequest {
     dir: String,
     patterns: GrepPatterns,
     include_subdirs: bool,
+    /// Look inside .xlsx / .xlsm / .xls / .ods too. Off unless asked: a
+    /// workbook is a zip to be unpacked, not a file to be read, and a folder
+    /// of them can cost more than all its text files together.
+    include_workbooks: bool,
     overrides: Override,
     max_matches: usize,
     search_id: f64,
@@ -388,6 +392,7 @@ pub fn start_grep(
     include_subdirs: bool,
     globs: Option<String>,
     max_matches: Option<usize>,
+    include_workbooks: Option<bool>,
     search_id: f64,
 ) -> Result<(), String> {
     let my_gen = begin_search(search_id);
@@ -418,6 +423,7 @@ pub fn start_grep(
         dir,
         patterns,
         include_subdirs,
+        include_workbooks: include_workbooks.unwrap_or(false),
         overrides,
         max_matches: max_matches.unwrap_or(GREP_MAX_MATCHES).max(1),
         search_id,
@@ -672,6 +678,40 @@ fn grep_file(
 /// A line as the results show it: all of it. Only one past `max_chars` (a minified
 /// bundle, a dump on one line) is cut, keeping the hit in view, and says so with
 /// a `…`: thousands of hits on lines like that would otherwise fill the memory.
+#[allow(clippy::too_many_arguments)]
+fn grep_workbook_hits(
+    path: &std::path::Path,
+    patterns: &GrepPatterns,
+    tx: &crossbeam_channel::Sender<GrepMatch>,
+    count: &AtomicUsize,
+    max_matches: usize,
+    path_str: &str,
+    still_wanted: &dyn Fn() -> bool,
+    max_line_len: usize,
+) {
+    super::office::grep_workbook(
+        path,
+        &mut |text| still_wanted() && patterns.line.is_match(text),
+        &mut |sheet, row, col, text| {
+            if count.fetch_add(1, Ordering::Relaxed) >= max_matches {
+                return false;
+            }
+            let label = format!("[{}!{}] ", sheet, super::office::cell_ref(row, col));
+            // One line: a cell can hold several, and a row is one line.
+            let flat = text.replace(['\r', '\n'], " ");
+            let start = patterns.line.find(&flat).map_or(0, |m| m.start());
+            let shown = shown_line(&flat, start, max_line_len);
+            let _ = tx.send(GrepMatch {
+                path: path_str.to_string(),
+                line: row,
+                col: label.chars().count() + flat[..start].chars().count() + 1,
+                text: format!("{label}{shown}"),
+            });
+            true
+        },
+    );
+}
+
 fn shown_line(line: &str, start: usize, max_chars: usize) -> String {
     const LEAD_CHARS: usize = 40;
     if line.len() <= max_chars {
@@ -728,6 +768,7 @@ fn grep_worker(emit: impl Fn(GrepEvent) + Send + 'static, request: GrepRequest) 
         dir,
         patterns,
         include_subdirs,
+        include_workbooks,
         overrides,
         max_matches,
         search_id,
@@ -828,6 +869,18 @@ fn grep_worker(emit: impl Fn(GrepEvent) + Send + 'static, request: GrepRequest) 
                 scan.set_current(Some((path_str.clone(), 0, size)));
             }
 
+            // A workbook: every cell is a hit row of its own, numbered by the
+            // sheet's row and labelled with where it is, `[Sheet1!C12] value`.
+            // The results tab reads that label back to open the cell.
+            if include_workbooks && super::office::is_workbook_path(&path_str) {
+                grep_workbook_hits(path, patterns, &tx, &count, max_matches, &path_str, &still_wanted, MAX_LINE_LEN);
+                scan.files.fetch_add(1, Ordering::Relaxed);
+                if named {
+                    scan.set_current(None);
+                }
+                return ignore::WalkState::Continue;
+            }
+
             let mut done = 0u64;
             grep_file(
                 path,
@@ -916,6 +969,7 @@ mod grep_glob_tests {
             dir: dir.to_string_lossy().to_string(),
             patterns: compile_patterns(term, false, false, false).unwrap(),
             include_subdirs: true,
+            include_workbooks: false,
             overrides: Override::empty(),
             max_matches,
             search_id,

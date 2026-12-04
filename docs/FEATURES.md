@@ -65,10 +65,13 @@ is always shown in the status bar.
 - **Folder Jump** (`Ctrl+Alt+J`) — type part of a folder's name and go: `Enter` or a click
   opens it as a workspace; `Ctrl+Enter` shows it in Explorer, bringing forward a window
   already on it instead of opening another; `Alt+Enter` opens a terminal there, `Ctrl+C` copies
-  the path. Pin a folder with `Ctrl+D` and the folders below it are searched too. Turned on
+  the path. Pin a folder with `Ctrl+D` and the folders below it are searched too. Before
+  anything is typed the list is split, like the workspace menu, into open now, pinned and
+  the rest. Turned on
   in Settings, the app stays in the notification area and `Win+Shift+E` (or a key of your
   choosing) brings the search up from any app
-- **Grep** (`Ctrl+G`) from the open file's folder or the workspace root, or in the open file alone, with **glob filters** (`*.java`), opening into its own results tab of editable text that shows each hit's whole line (clicking a folder or file path opens and closes it, `Ctrl+Click` on a path or line goes there, and hit counts show in total and per file). Results from a folder are drawn as a folder tree that opens and closes row by row; the text keeps its full paths, and **Tree view** in the header turns the drawing off to see and edit them.
+- **Grep** (`Ctrl+G`) from the open file's folder or the workspace root, or in the open file alone, with **glob filters** (`*.java`), opening into its own results tab of editable text that shows each hit's whole line (clicking a folder or file path opens and closes it, `Ctrl+Click` on a path or line goes there, and hit counts show in total and per file). Results from a folder are drawn as a folder tree that opens and closes row by row; the text keeps its full paths, and **Tree view** in the header turns the drawing off to see and edit them. **Excel files** looks inside .xlsx / .xlsm / .xls / .ods too (off by default): each matching cell is a row, `[Sheet1!C12] value`, and `Ctrl+Click` opens the workbook at that cell.
+- **Search in file** (`Ctrl+F`) — a bar docked under the editor of the pane you are in, not a dialog over it, so the text stays editable beside it. Hits update as you type; `Enter` / `Shift+Enter` close the bar and put the editor's cursor on the hit (next / previous); the search stays in the status strip, with the options that are on shown at its right, and `F3` / `Ctrl+K` carry on from the text. `Esc` also closes it, and `Esc` in the text afterwards clears the search; `Ctrl+F` moves between the box and the text. In Markdown book mode the book turns to the page holding the hit. The replace keys (`Alt+Enter`, `Alt+A`) only act while the replace row is showing. Regex, case, whole word, search-in-selection (`Alt+L`), this-sheet-only and the regex templates sit in one Options menu (tap `Alt` alone, or `Alt+O`); each option that is on shows as a chip beside the box, and clicking the chip turns it off. Every option keeps its `Alt` key without opening the menu. `↑` / `↓` bring back earlier queries, and the replace row opens above the find row (`Alt+P`).
 - **File search** (`Ctrl+Shift+R`) — the workspace's file list is indexed
   once, then every keystroke narrows it in milliseconds. The best match comes first —
   exact name, then a name that starts with the query, then one that contains it, then
@@ -117,7 +120,8 @@ application when it turns out you wanted that after all.
 - **Documents** — headings, paragraphs, both kinds of list, and tables
 - **Moving about** — the arrow keys walk the selected cell and the sheet scrolls to
   follow, `Shift`+arrow stretches the range, and a merged box is one step across.
-  `Ctrl+F` searches the preview; `Ctrl+PageUp` / `Ctrl+PageDown` move between sheets
+  `Ctrl+F` searches the preview — a workbook as a whole by default, or only the sheet on
+  screen (`Alt+B`, remembered); `Ctrl+PageUp` / `Ctrl+PageDown` move between sheets
 
 Not carried over: fonts, fills, charts, images and shapes. What you get is the text and
 the numbers, which is what a "let me just check something" open is after.
@@ -254,6 +258,7 @@ definitions the app dispatches, so it cannot drift out of date.
 | `Ctrl+Shift+E` | Toggle view mode (Text ⇄ Structure / Table / Markdown) |
 | `Ctrl+Alt+P` | Toggle preview (Markdown / HTML) |
 | `Ctrl+Alt+B` | Book mode (`Ctrl+←` / `Ctrl+→` turn the page) |
+| `F11` | The editor alone, full screen (`F11` again to go back) |
 | `F11` / `Ctrl+Alt+F` | Full screen — Markdown block editor and Mermaid helper (`Esc` steps back out) |
 | `Ctrl+Alt+O` | Recent workspaces |
 | `Ctrl+Alt+J` | Folder Jump |

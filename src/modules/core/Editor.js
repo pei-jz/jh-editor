@@ -1624,6 +1624,17 @@ if (typeof window.app === 'undefined') {
     window.app = {};
 }
 
+/**
+ * Open a workbook at one cell — a grep hit inside an Excel file. Opened as the
+ * preview, not as text (a workbook is a zip), then the view is asked to go to
+ * `Sheet!A1` itself, since only it knows where that cell is drawn.
+ */
+window.app.openWorkbookCell = async function (path, sheet, ref) {
+    await openFile(path);
+    const view = getCurrentView();
+    if (view && typeof view.gotoCell === 'function') view.gotoCell(sheet, ref);
+};
+
 // Create a new file tab (e.g. from AI Panel) that hasn't been saved to disk yet
 window.app.createNewTab = function (proposedPath, content) {
     const normalizedPath = proposedPath.replace(/\\/g, '/');

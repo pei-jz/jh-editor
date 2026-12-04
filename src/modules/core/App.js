@@ -14,6 +14,7 @@ import { ContextMenu } from '../ui/ContextMenu.js';
 import { shortcuts } from './ShortcutManager.js';
 import { SHORTCUTS } from './ShortcutDefinitions.js';
 import { initSearch, toggleSearch, findNext, findPrev, replaceNext } from '../ui/Search.js';
+import { initEditorFullScreen } from '../ui/EditorFullScreen.js';
 // import 'highlight.js/styles/github.css'; // REMOVED: Conflicts with Dark Mode (White Background) 
 import { initVimMode } from '../editors/Vim.js';
 import { initWelcomeScreen, showWelcomeScreen, hideWelcomeScreen } from '../ui/WelcomeScreen.js';
@@ -216,6 +217,7 @@ async function bootstrap() {
         initLayout();
         initExplorer(openFile, { closeFileByPath, closeFilesUnderDir, retargetOpenFile });   // Pass callback for 'OpenFile' and 'CloseFile'
         initSearch(renderEditor); // Pass callback for 'renderEditor'
+        initEditorFullScreen();
         initVimMode();
         initSettingsModal();
     } catch (e) {
@@ -588,6 +590,8 @@ async function bootstrap() {
         },
         openInNewWindow: (path) => invoke('create_app_window', { path }),
         pickFolder: () => open({ directory: true, multiple: false, title: t('Add Folder') }),
+        // このウィンドウのワークスペースに、ほかのウィンドウで開いているものを足す。
+        getOpenWorkspaces: async () => [State.currentDir, ...await invoke('list_open_workspaces')],
     });
     if (EL.openFolderBtn) {
         const pickFolder = async () => {

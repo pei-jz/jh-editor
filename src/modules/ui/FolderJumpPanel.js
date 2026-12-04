@@ -89,6 +89,13 @@ function injectStyles() {
         display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 12px; cursor: pointer;
     }
     .fj-row.selected { background: var(--hover-color); }
+    .fj-group {
+        padding: 8px 12px 3px; font-size: 11px; font-weight: 600;
+        color: var(--text-secondary, inherit); opacity: .8; cursor: default;
+    }
+    .fj-group + .fj-row { margin-top: 0; }
+    .fj-group:not(:first-child) { border-top: 1px solid var(--border-color); margin-top: 4px; }
+    .fj-open-mark { flex: 0 0 auto; display: inline-flex; color: var(--success-color, var(--primary-color)); }
     .fj-row-icon { flex: 0 0 auto; display: inline-flex; opacity: .8; }
     .fj-row-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
     .fj-row-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -140,9 +147,12 @@ function appendHighlighted(parent, text, ranges) {
  * @param {{ openWorkspace: (path: string) => any,
  *           openInNewWindow?: (path: string) => any,
  *           pickFolder?: () => Promise<string|null>,
+ *           getOpenWorkspaces?: () => Promise<string[]>|string[],
  *           close: () => any }} host
  *        `pickFolder`: the "…" button. The chosen folder is pinned, so it and the
  *        folders below it can be found from then on.
+ *        `getOpenWorkspaces`: the workspaces open in the editor's windows. They
+ *        head the list under "Open now", as in the workspace menu.
  * @returns {{ element: HTMLElement, reset: () => void }}
  */
 export function createFolderJumpPanel(host) {
@@ -225,6 +235,7 @@ export function createFolderJumpPanel(host) {
     let known = [];
     let directHit = null;   // a typed path that turned out to be a real folder
     let renderSeq = 0;
+    let openNow = [];       // workspaces open in the editor's windows
 
     const showStatus = (text, isError = false) => {
         status.classList.toggle('error', isError);
@@ -240,7 +251,7 @@ export function createFolderJumpPanel(host) {
     const select = (i) => {
         if (!results.length) return;
         selected = (i + results.length) % results.length;
-        [...list.children].forEach((row, k) => {
+        [...list.querySelectorAll('.fj-row')].forEach((row, k) => {
             row.classList.toggle('selected', k === selected);
             if (k === selected && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' });
         });
@@ -257,8 +268,22 @@ export function createFolderJumpPanel(host) {
             list.appendChild(empty);
             return;
         }
+        // Nothing typed: the list in three headed groups, as in the workspace
+        // menu. Typed: one ranked list, where a heading would split the best
+        // match from the next.
+        const grouped = !input.value.trim() && !directHit;
+        const GROUPS = { open: t('Open now'), pinned: t('Pinned'), recent: t('Other folders') };
+        let lastGroup = null;
         results.forEach((hit, i) => {
             const path = hit.item.path;
+            const source = hit.item.source;
+            if (grouped && GROUPS[source] && source !== lastGroup) {
+                lastGroup = source;
+                const head = document.createElement('li');
+                head.className = `fj-group fj-group-${source}`;
+                head.textContent = GROUPS[source];
+                list.appendChild(head);
+            }
             const row = document.createElement('li');
             row.className = 'fj-row' + (i === selected ? ' selected' : '');
             row.title = path;
@@ -279,6 +304,15 @@ export function createFolderJumpPanel(host) {
             const parent = hit.rel.length > hit.name.length ? hit.rel.slice(0, hit.rel.length - hit.name.length - 1) : hit.rel;
             appendHighlighted(sub, parent, split.dirRanges);
             text.append(name, sub);
+            row.append(rowIcon, text);
+
+            if (source === 'open') {
+                const mark = document.createElement('span');
+                mark.className = 'fj-open-mark';
+                mark.title = t('Open now');
+                mark.appendChild(iconEl('dot', { size: 12 }));
+                row.appendChild(mark);
+            }
 
             const pinned = isPinned(path);
             const pinBtn = document.createElement('button');
@@ -288,7 +322,7 @@ export function createFolderJumpPanel(host) {
             pinBtn.tabIndex = -1;
             pinBtn.innerHTML = svgIcon('pin', { size: 13 });
             pinBtn.onclick = (e) => { e.stopPropagation(); togglePin(path); };
-            row.append(rowIcon, text, pinBtn);
+            row.appendChild(pinBtn);
 
             if (hit.item.source === 'recent') {
                 const del = document.createElement('button');
@@ -343,7 +377,7 @@ export function createFolderJumpPanel(host) {
     };
 
     const refreshAndRender = () => {
-        known = knownFolders();
+        known = knownFolders(openNow);
         rerank();
         const walk = refreshIndex(getPinned());
         showIndexStatus();
@@ -429,12 +463,33 @@ export function createFolderJumpPanel(host) {
         }
     });
 
+    /** Ask the host which workspaces are open, then draw the list again. */
+    const loadOpenWorkspaces = async () => {
+        if (!host.getOpenWorkspaces) return;
+        let list = [];
+        try {
+            list = (await host.getOpenWorkspaces()) || [];
+        } catch (err) {
+            console.error('Folder Jump: open workspaces', err);
+            return;
+        }
+        if (!panel.isConnected) return;
+        const was = results[selected]?.item.path;
+        openNow = list.filter(Boolean);
+        known = knownFolders(openNow);
+        rerank();
+        // Keep the highlight on the folder it was on, now that rows moved.
+        const at = was ? results.findIndex((hit) => hit.item.path === was) : -1;
+        if (at >= 0 && input.value.trim()) select(at);
+    };
+
     const reset = () => {
         input.value = '';
         directHit = null;
         selected = 0;
         refreshAndRender();
         input.focus();
+        loadOpenWorkspaces();
     };
 
     return { element: panel, reset };

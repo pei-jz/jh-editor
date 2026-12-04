@@ -86,6 +86,12 @@ pub struct SheetPreview {
     /// The sheet's own geometry, when the format records it. None for the
     /// formats whose widths this cannot read (see read_sheet_layouts).
     pub layout: Option<SheetLayout>,
+    /// The sheet's row and column that `rows[0][0]` is, 1-based. The grid
+    /// starts where the sheet does (sheet_extent), which is not always A1, so
+    /// a cell named from outside the preview (a grep hit: `Sheet1!C12`) needs
+    /// this to find its place in `rows`.
+    pub first_row: usize,
+    pub first_col: usize,
 }
 
 /// How the sheet is laid out, in CSS pixels.
@@ -396,6 +402,85 @@ pub fn open_office_file(path: String) -> Result<(), String> {
 // ---------------------------------------------------------------------------
 // Workbooks
 // ---------------------------------------------------------------------------
+
+/// The spreadsheet formats a grep can be asked to look inside.
+pub fn is_workbook_path(path: &str) -> bool {
+    matches!(extension_of(path).as_str(), "xlsx" | "xlsm" | "xls" | "ods")
+}
+
+/// Search every cell of a workbook, for grep.
+///
+/// Values only, read straight from calamine: none of the preview's geometry,
+/// styles or pictures, which are most of what reading a workbook costs.
+/// `on_hit(sheet, row, col, text)` gets the sheet's own 1-based coordinates,
+/// and returns false to stop. Returns quietly on a file that will not open:
+/// one broken workbook must not end the search through a folder.
+pub fn grep_workbook(
+    path: &std::path::Path,
+    is_match: &mut dyn FnMut(&str) -> bool,
+    on_hit: &mut dyn FnMut(&str, usize, usize, &str) -> bool,
+) {
+    use calamine::{open_workbook_from_rs, Ods, Reader, Xls, Xlsx};
+
+    fn each<R, RS>(
+        wb: &mut R,
+        is_match: &mut dyn FnMut(&str) -> bool,
+        on_hit: &mut dyn FnMut(&str, usize, usize, &str) -> bool,
+    ) where
+        R: Reader<RS>,
+        RS: Read + std::io::Seek,
+    {
+        for name in wb.sheet_names().to_vec() {
+            let Ok(range) = wb.worksheet_range(&name) else { continue };
+            let Some((top, left)) = range.start() else { continue };
+            for (r, c, cell) in range.used_cells() {
+                let text = cell_text(cell);
+                if text.is_empty() || !is_match(&text) {
+                    continue;
+                }
+                let row = top as usize + r + 1;
+                let col = left as usize + c + 1;
+                if !on_hit(&name, row, col, &text) {
+                    return;
+                }
+            }
+        }
+    }
+
+    let Ok(bytes) = std::fs::read(path) else { return };
+    let ext = extension_of(&path.to_string_lossy());
+    let cursor = Cursor::new(bytes);
+    match ext.as_str() {
+        "xlsx" | "xlsm" => {
+            if let Ok(mut wb) = open_workbook_from_rs::<Xlsx<_>, _>(cursor) {
+                each(&mut wb, is_match, on_hit);
+            }
+        }
+        "xls" => {
+            if let Ok(mut wb) = open_workbook_from_rs::<Xls<_>, _>(cursor) {
+                each(&mut wb, is_match, on_hit);
+            }
+        }
+        "ods" => {
+            if let Ok(mut wb) = open_workbook_from_rs::<Ods<_>, _>(cursor) {
+                each(&mut wb, is_match, on_hit);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// `3, 28` -> `AB3`: a cell the way Excel names it.
+pub fn cell_ref(row: usize, col: usize) -> String {
+    let mut letters = Vec::new();
+    let mut n = col;
+    while n > 0 {
+        let rem = (n - 1) % 26;
+        letters.push((b'A' + rem as u8) as char);
+        n = (n - 1) / 26;
+    }
+    letters.iter().rev().collect::<String>() + &row.to_string()
+}
 
 fn read_workbook(bytes: Vec<u8>, ext: &str) -> Result<OfficePreview, String> {
     use calamine::{open_workbook_from_rs, Ods, Reader as _, Xls, Xlsx};
@@ -1380,6 +1465,8 @@ where
                     truncated: false,
                     error: Some(e.to_string()),
                     layout: None,
+                    first_row: 1,
+                    first_col: 1,
                 });
                 continue;
             }
@@ -1468,6 +1555,8 @@ where
             total_cols,
             error: None,
             layout,
+            first_row: origin.0,
+            first_col: origin.1,
         });
     }
 
@@ -2428,6 +2517,16 @@ fn read_drawing_text(xml: &str) -> Result<Drawing, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cell_ref_names_cells_as_excel_does() {
+        assert_eq!(cell_ref(1, 1), "A1");
+        assert_eq!(cell_ref(12, 26), "Z12");
+        assert_eq!(cell_ref(3, 27), "AA3");
+        assert_eq!(cell_ref(5, 28), "AB5");
+        assert_eq!(cell_ref(9, 702), "ZZ9");
+        assert_eq!(cell_ref(9, 703), "AAA9");
+    }
 
     /// Build an OOXML package in memory. Stored, not deflated — a test should
     /// not depend on the compressor to prove the reader works.

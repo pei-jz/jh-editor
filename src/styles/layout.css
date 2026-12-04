@@ -346,37 +346,68 @@
 }
 
 /* ═══════════════════════════════════════════════════════
-   Search Modal Overlay  (Google-bar style)
-   ═══════════════════════════════════════════════════════ */
-.search-modal-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.45);
-    z-index: 2000;
-    display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    padding-top: 14vh;
-    box-sizing: border-box;
-}
+   Search dock — under the editor of the active pane
 
-.search-modal {
-    background: var(--header-bg);
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
-    width: 620px;
-    max-width: 92vw;
-    padding: 16px 20px 14px;
+   It was a modal over the page: the editor stopped while it was open, and it
+   hid the top of the text, where the cursor usually is. Docked here it takes
+   its height FROM the editor (the pane is a flex column, so #editor-content
+   shrinks) rather than covering any of it, and the editor stays live beside it.
+   Full width of the pane, so the box has room for a long query.
+   ═══════════════════════════════════════════════════════ */
+.search-dock {
+    flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    animation: searchModalIn 0.15s ease;
+    gap: 6px;
+    padding: 8px 12px;
+    background: var(--header-bg);
+    border-top: 1.5px solid var(--primary-color);
+    color: var(--text-color);
+    container-type: inline-size;
+    animation: searchBarIn 0.12s ease;
 }
 
-@keyframes searchModalIn {
-    from { opacity: 0; transform: translateY(-12px) scale(0.97); }
-    to   { opacity: 1; transform: translateY(0)     scale(1);    }
+.search-dock-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.search-dock-lead {
+    display: inline-flex;
+    flex-shrink: 0;
+    opacity: 0.6;
+}
+
+.search-dock-opts {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.search-dock-nav {
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    color: var(--text-color);
+    cursor: pointer;
+    padding: 4px 6px;
+    line-height: 0;
+    opacity: 0.75;
+    flex-shrink: 0;
+}
+.search-dock-nav:hover {
+    opacity: 1;
+    background: var(--hover-color);
+}
+
+/* Shortcut keys live in the tooltips (data-shortcut), not beside each button:
+   nine "Alt+X" labels in a row read as noise. Narrow panes tighten further. */
+@container (max-width: 640px) {
+    .search-dock .search-opt-btn { padding: 4px 6px; min-width: 26px; }
+    .search-dock .search-opt-divider { display: none; }
 }
 
 /* Find input + close button row */
@@ -477,8 +508,8 @@
     border: none;
     outline: none;
     color: var(--text-color);
-    font-size: 15px;
-    padding: 10px 0;
+    font-size: 14px;
+    padding: 7px 0;
     min-width: 0;
     font-family: var(--editor-font-family, monospace);
 }
@@ -1178,4 +1209,155 @@ body.tab-drag-active #editor-content-right > * {
     color: var(--text-color);
     background-color: var(--bg-color);
     border: 1px solid var(--border-color);
+}
+
+/* ── Search options: one menu, plus a chip for each option that is on ───────
+   (ui/Search.js). The dock sits at the bottom of the pane, so the menu opens
+   upward from its button. */
+.search-opt-chips {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    overflow: hidden;
+}
+.search-opt-chips:empty { display: none; }
+.search-opt-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 160px;
+    padding: 3px 6px 3px 9px;
+    border: 1px solid color-mix(in srgb, var(--primary-color) 55%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--primary-color) 16%, transparent);
+    color: var(--text-color);
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.search-opt-chip span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.search-opt-chip .jh-icon { opacity: 0.6; flex-shrink: 0; }
+.search-opt-chip:hover {
+    border-color: var(--primary-color);
+    background: color-mix(in srgb, var(--primary-color) 26%, transparent);
+}
+.search-opt-chip:hover .jh-icon { opacity: 1; }
+
+.search-opts-anchor { position: relative; }
+.search-opts-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-weight: 500;
+}
+.search-opts-btn .jh-icon { opacity: 0.75; }
+.search-opts-btn.open {
+    border-color: var(--primary-color);
+    background: var(--hover-color);
+}
+
+.search-opts-menu {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 8px);
+    z-index: 3000;
+    min-width: 260px;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-color-secondary, var(--bg-color));
+    color: var(--text-color);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    box-shadow: var(--shadow-lg, 0 10px 30px rgba(0, 0, 0, .25));
+}
+.search-opts-menu[hidden] { display: none; }
+.search-opts-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 7px 10px;
+    border: none;
+    border-radius: 5px;
+    background: none;
+    color: inherit;
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+}
+.search-opts-item:hover,
+.search-opts-item:focus-visible {
+    background: var(--hover-color);
+    outline: none;
+}
+.search-opts-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 20px;
+    flex-shrink: 0;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-color-muted, #8e8e93);
+}
+/* On: the mark fills, the same way the old toggle buttons did. */
+.search-opts-item.active .search-opts-mark {
+    background: var(--primary-color);
+    border-color: var(--primary-color);
+    color: var(--text-on-primary, #fff);
+}
+.search-opts-label { flex: 1; white-space: nowrap; }
+.search-opts-item kbd {
+    font-family: inherit;
+    font-size: 10.5px;
+    color: var(--text-color-muted, #8e8e93);
+    background: none;
+    border: none;
+    padding: 0;
+}
+.search-opts-sep {
+    height: 1px;
+    margin: 4px 6px;
+    background: var(--border-color);
+}
+
+.search-opts-key {
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 500;
+    padding: 1px 4px;
+    border: 1px solid var(--border-color);
+    border-radius: 3px;
+    color: var(--text-color-muted, #8e8e93);
+    line-height: 1.2;
+}
+
+/* The status strip repeats the options that are on (read-only). */
+.search-status-opts {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-right: 8px;
+    min-width: 0;
+    overflow: hidden;
+}
+.search-status-opts:empty { display: none; }
+.search-status-opt {
+    padding: 1px 7px;
+    border: 1px solid color-mix(in srgb, var(--primary-color) 50%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--primary-color) 14%, transparent);
+    color: var(--text-color);
+    font-size: 11px;
+    line-height: 1.4;
+    white-space: nowrap;
 }

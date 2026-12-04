@@ -124,7 +124,11 @@ export function applyI18n(root = document) {
         el.setAttribute('placeholder', translate(el.getAttribute('data-i18n-placeholder')));
     });
     root.querySelectorAll('[data-i18n-title]').forEach((el) => {
-        el.setAttribute('title', translate(el.getAttribute('data-i18n-title')));
+        // data-shortcut: キーを訳さずに添える (例: 「正規表現 (Alt+E)」)。
+        // 訳語の側にキーを入れると、キーを変えるたびに全言語を直すことになる。
+        const key = el.getAttribute('data-shortcut');
+        const title = translate(el.getAttribute('data-i18n-title'));
+        el.setAttribute('title', key ? `${title} (${key})` : title);
     });
 }
 

@@ -1544,7 +1544,7 @@ describe('the preview view', () => {
         expect(view.isCellGrid()).toBe(true);
 
         const hits = view.collectCellMatches((s2) => s2.includes('ap'));
-        expect(hits).toEqual([{ r: 0, c: 0 }, { r: 1, c: 0 }, { r: 2, c: 1 }]);
+        expect(hits).toEqual([{ s: 0, r: 0, c: 0 }, { s: 0, r: 1, c: 0 }, { s: 0, r: 2, c: 1 }]);
 
         // Every match is tinted, so "where else is this" is answered at once.
         expect(container.querySelectorAll('.of-hit')).toHaveLength(3);
@@ -1578,13 +1578,59 @@ describe('the preview view', () => {
         }));
 
         const hits = view.collectCellMatches((s2) => s2 === 'joined');
-        expect(hits).toEqual([{ r: 0, c: 0 }]);
+        expect(hits).toEqual([{ s: 0, r: 0, c: 0 }]);
         view.gotoCellMatch(hits[0]);
 
         const marked = [...container.querySelectorAll('.of-hit')];
         expect(marked).toHaveLength(1);
         expect(marked[0].className).toContain('of-merge');
         expect(marked[0].textContent).toBe('joined');
+        view.destroy();
+    });
+
+    it('searches the whole workbook by default, starting at the sheet on screen', () => {
+        // Book is the default; the search panel's Book / Sheet button narrows
+        // it to the sheet on screen, and the choice is remembered.
+        localStorage.removeItem('settings_sheetSearchScope');
+        const sheet = (name, rows) => ({
+            name, rows, total_rows: rows.length, total_cols: 1, truncated: false,
+            error: null, layout: null,
+        });
+        const { view } = show(sheetsPreview({
+            sheets: [sheet('A', [['key'], ['x']]), sheet('B', [['y'], ['key']]), sheet('C', [['key']])],
+        }));
+        [...container.querySelectorAll('.of-tab')].find((tab) => tab.textContent === 'B').click();
+
+        let hits = view.collectCellMatches((v) => v === 'key');
+        // From the current sheet (B) on, wrapping round to A.
+        expect(hits).toEqual([{ s: 1, r: 1, c: 0 }, { s: 2, r: 0, c: 0 }, { s: 0, r: 0, c: 0 }]);
+        expect(container.querySelectorAll('.of-hit')).toHaveLength(1);
+
+        // A hit on another sheet switches to it.
+        view.gotoCellMatch(hits[1]);
+        expect(container.querySelector('.of-tab.active').textContent).toBe('C');
+        expect(container.querySelectorAll('.of-hit-active')).toHaveLength(1);
+
+        localStorage.setItem('settings_sheetSearchScope', 'sheet');
+        hits = view.collectCellMatches((v) => v === 'key');
+        expect(hits).toEqual([{ s: 2, r: 0, c: 0 }]);
+        localStorage.removeItem('settings_sheetSearchScope');
+        view.destroy();
+    });
+
+    it('goes to a named cell, allowing for a sheet that does not start at A1', () => {
+        // Where a grep hit inside the workbook leads: `[Data!C12]`.
+        const { view } = show(sheetsPreview({
+            sheets: [
+                { name: 'First', rows: [['a']], total_rows: 1, total_cols: 1, truncated: false,
+                  error: null, layout: null, first_row: 1, first_col: 1 },
+                { name: 'Data', rows: [['p', 'q'], ['r', 'hit']], total_rows: 2, total_cols: 2,
+                  truncated: false, error: null, layout: null, first_row: 11, first_col: 2 },
+            ],
+        }));
+        view.gotoCell('Data', 'C12');
+        expect(container.querySelector('.of-tab.active').textContent).toBe('Data');
+        expect(view.selection).toEqual({ anchor: { r: 1, c: 1 }, focus: { r: 1, c: 1 } });
         view.destroy();
     });
 

@@ -8,6 +8,8 @@ import { ContextMenu } from './ContextMenu.js';
 import { Toast } from './Toast.js';
 import { showRegexPicker } from './RegexPicker.js';
 import { getCurrentView } from '../core/Editor.js';
+import { iconEl } from './Icons.js';
+import { getSheetSearchScope, setSheetSearchScope } from '../utils/SheetSearchScope.js';
 
 // Read an option's state from the BUTTON the user actually sees (its `.active`
 // class), so "display" and "behavior" can never disagree. The hidden checkboxes
@@ -23,6 +25,144 @@ function isModalOpen() {
     return EL.searchPanel.style.display !== 'none';
 }
 
+// ─── ドック ─────────────────────────────────────────────────────────────────
+//
+// 検索はモーダルではなく、アクティブなペインのエディタの下に付くドックになった。
+// 開いている間もエディタはそのまま使える。Enter / Shift+Enter はドックに
+// フォーカスを置いたまま次・前のヒットへ移り、Esc で閉じてヒット位置の
+// エディタへ戻る。Ctrl+F はドックとエディタの間を行き来する。
+
+/** ドックからの移動中は、ヒットへ移ってもエディタにフォーカスを渡さない。 */
+let _keepDockFocus = false;
+// 打っている間のライブ検索がヒットを見せたが、まだそこへ行っていない。
+let _liveLanded = false;
+/** 最後に検索した語。Enter で「検索し直す」か「次へ進む」かを決める。 */
+let _lastQuery = null;
+/**
+ * 選択範囲内だけを検索するときの範囲 (CodeMirror のオフセット)。null なら全体。
+ * ドックを閉じても残り (状態バーにも出る)、検索を消したとき・別のファイルへ
+ * 移ったときに外れる。`file` はその範囲を取ったファイル。
+ */
+let _selRange = null;
+const _currentFile = () => State.openFiles[State.activeTabIndex] || null;
+/**
+ * ドックを開いたときのエディタの選択範囲。打っている間にライブ検索が選択を
+ * ヒットへ動かすので、Alt+L はその前の (利用者が選んだ) 範囲を使う。
+ */
+let _selAtOpen = null;
+
+/** ドックと検索状態バーを、アクティブなペインのエディタの下へ移す。 */
+function _dockIntoActivePane() {
+    const pane = document.querySelector('#editor-wrapper .editor-pane.active')
+        || document.getElementById('editor-container');
+    const content = pane && pane.querySelector('#editor-content, #editor-content-right');
+    if (!content) return;
+    if (content.nextElementSibling !== EL.searchPanel) content.after(EL.searchPanel);
+    if (EL.searchStatusBar && EL.searchPanel.nextElementSibling !== EL.searchStatusBar) {
+        EL.searchPanel.after(EL.searchStatusBar);
+    }
+}
+
+/**
+ * 入力欄の選択部分を text に置き換える (空なら削除)。元に戻せる編集として。
+ *
+ * `input.value = ...` で書き換えると、ブラウザは入力欄の編集履歴を捨てる。
+ * そのため貼り付け・切り取り・選択文字の取り込みの後で Ctrl+Z が効かなかった。
+ * insertText / delete で入れれば、ふつうの入力と同じく Ctrl+Z / Ctrl+Y で戻せる。
+ * 使えない環境 (テストの jsdom など) では従来どおり value を書き換える。
+ */
+function _insertUndoable(input, text) {
+    let done = false;
+    if (document.activeElement === input && typeof document.execCommand === 'function') {
+        try {
+            done = text ? document.execCommand('insertText', false, text) : document.execCommand('delete');
+        } catch (_) { done = false; }
+    }
+    if (done) return;
+    const { selectionStart: s, selectionEnd: end, value } = input;
+    input.value = value.substring(0, s) + text + value.substring(end);
+    input.selectionStart = input.selectionEnd = s + text.length;
+    input.dispatchEvent(new Event('input'));
+}
+
+/** 入力欄の中身を丸ごと text にする (元に戻せる編集として)。 */
+function _setInputValue(input, text) {
+    input.select();
+    _insertUndoable(input, text);
+}
+
+// ─── 検索履歴 (↑ / ↓) ────────────────────────────────────────────────────────
+
+const HISTORY_KEY = 'settings_searchHistory';
+const HISTORY_MAX = 30;
+let _historyIndex = -1;     // -1: 履歴を辿っていない
+let _historyDraft = '';     // 辿り始める前に打っていた語
+
+function _readHistory() {
+    try {
+        const list = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+        return Array.isArray(list) ? list.filter((q) => typeof q === 'string' && q) : [];
+    } catch (_) { return []; }
+}
+
+/** 使った語を先頭へ。同じ語は 1 つにまとめる。 */
+function _rememberQuery(q) {
+    if (!q) return;
+    const list = [q, ..._readHistory().filter((x) => x !== q)].slice(0, HISTORY_MAX);
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list)); } catch (_) { /* ignore */ }
+    _historyIndex = -1;
+}
+
+/** ↑ (dir = 1) で古い語へ、↓ (dir = -1) で新しい語へ。 */
+function _stepHistory(dir) {
+    const list = _readHistory();
+    if (!list.length) return;
+    if (_historyIndex === -1) _historyDraft = EL.findInput.value;
+    const next = Math.max(-1, Math.min(list.length - 1, _historyIndex + dir));
+    if (next === _historyIndex) return;
+    _historyIndex = next;
+    const keep = _historyIndex;
+    _setInputValue(EL.findInput, next === -1 ? _historyDraft : list[next]);
+    _historyIndex = keep;   // input イベントで -1 に戻されないように
+}
+
+// ─── 選択範囲内 ──────────────────────────────────────────────────────────────
+
+/** CodeMirror のときだけボタンを出し、表示を今の状態に合わせる。 */
+function _syncInSelectionButton() {
+    const group = document.getElementById('in-selection-group');
+    const view = getCurrentView();
+    const cm = !!(view && typeof view.isCodeMirrorMode === 'function' && view.isCodeMirrorMode());
+    if (!cm || (_selRange && _selRange.file !== _currentFile())) _selRange = null;
+    if (group) group.style.display = cm ? '' : 'none';
+    document.getElementById('in-selection-btn')?.classList.toggle('active', !!_selRange);
+    _renderOptionChips();
+}
+
+/** 選択範囲内だけの検索を切り替える。入れたときの選択範囲を覚えておく。 */
+function _toggleInSelection() {
+    if (_selRange) {
+        _selRange = null;
+    } else {
+        const view = getCurrentView();
+        const sel = _selAtOpen
+            || (view && typeof view.getSelectionOffsets === 'function' ? view.getSelectionOffsets() : null);
+        if (!sel || sel.from === sel.to) {
+            _showToast(t('Select the text to search in first.'));
+            return;
+        }
+        _selRange = { from: Math.min(sel.from, sel.to), to: Math.max(sel.from, sel.to), file: _currentFile() };
+    }
+    _syncInSelectionButton();
+    if (EL.findInput.value) _performSearch(true);
+}
+
+/** 置換の行が開いているか。置換のキーはこのときだけ効かせる。 */
+function _isReplaceRowShown() {
+    const rr = document.getElementById('search-replace-row');
+    return !!rr && rr.style.display !== 'none';
+}
+
 function openSearchModal(replaceMode = false) {
     const replaceRow = document.getElementById('search-replace-row');
     const mb = document.getElementById('replace-mode-toggle-btn');
@@ -32,7 +172,21 @@ function openSearchModal(replaceMode = false) {
         mb?.classList.add('active');
     }
 
+    _dockIntoActivePane();
+    _hideStatusBar();
+    {
+        // 開いたとき、またはエディタから Ctrl+F で戻ったとき。今の選択が
+        // ヒットそのもの (検索が動かした選択) なら、利用者が選んだ範囲ではない。
+        const view = getCurrentView();
+        const sel = view && typeof view.getSelectionOffsets === 'function' ? view.getSelectionOffsets() : null;
+        const hit = State.searchMatches[State.currentMatchIndex];
+        const isHit = !!(sel && hit && hit.start === sel.from && hit.end === sel.to);
+        if (sel && sel.from !== sel.to && !isHit) _selAtOpen = sel;
+        else if (!isModalOpen()) _selAtOpen = null;
+    }
     EL.searchPanel.style.display = 'flex';
+    _syncSheetScopeButton();
+    _syncInSelectionButton();
 
     // Pre-fill with selected text. The editor view is asked first: CodeMirror
     // draws its own selection, so the DOM selection doesn't reliably carry it.
@@ -51,9 +205,14 @@ function openSearchModal(replaceMode = false) {
         }
     }
 
+    // 先にフォーカスを入れる: 選択文字の取り込みを、元に戻せる編集にするため。
+    EL.findInput.focus();
     if (textToSearch && !/[\r\n]/.test(textToSearch)) {
-        EL.findInput.value = _asQuery(textToSearch);
-        _performSearch(true);
+        const q = _asQuery(textToSearch);
+        if (q !== EL.findInput.value || !State.searchMatches.length) {
+            _setInputValue(EL.findInput, q);
+            _performSearch(true);
+        }
     }
 
     if (replaceMode && replaceRow && replaceRow.style.display !== 'none') {
@@ -64,7 +223,130 @@ function openSearchModal(replaceMode = false) {
     }
 }
 
+// ─── Excel: ブック / シート ───────────────────────────────────────────────────
+
+/** Excel を開いているときだけ範囲ボタンを出し、表示を今の設定に合わせる。 */
+function _syncSheetScopeButton() {
+    const group = document.getElementById('sheet-scope-group');
+    if (!group) return;
+    const view = getCurrentView();
+    const sheets = !!(view && typeof view.isSheetPreview === 'function' && view.isSheetPreview());
+    group.style.display = sheets ? '' : 'none';
+    // 行は「このシートだけを検索」のチェック。既定のブック全体ではオフ。
+    document.getElementById('sheet-scope-btn')?.classList.toggle('active', sheets && getSheetSearchScope() === 'sheet');
+    _renderOptionChips();
+}
+
+// ─── オプションのメニューと札 ─────────────────────────────────────────────────
+//
+// オプションは「オプション」ボタンのメニューにまとめ、オンになっているものだけを
+// 入力欄の横に札として出す。札を押すとそのオプションが切れる。どの項目も、
+// メニューを開かずに Alt のキーで切り替えられる (キーは各行に書いてある)。
+
+/** 札の中身: 何がオンか、押したら何で切るか。表示されている項目だけを見る。 */
+function _activeOptions() {
+    // 「選択範囲内」「このシートだけ」は、使えるファイルのときだけグループが出る。
+    // ドック自体が閉じていても札 (状態バー) には出すので、見るのはグループだけ。
+    const shown = (id) => {
+        const el = document.getElementById(id);
+        if (!el) return false;
+        const group = el.closest('#in-selection-group, #sheet-scope-group');
+        return !group || group.style.display !== 'none';
+    };
+    const on = (id) => shown(id) && _optOn(id);
+    const list = [];
+    if (on('regex-toggle-btn')) list.push({ id: 'regex-toggle-btn', label: t('Regular Expression'), key: 'Alt+E' });
+    if (on('case-toggle-btn')) list.push({ id: 'case-toggle-btn', label: t('Match Case'), key: 'Alt+C' });
+    if (on('word-toggle-btn')) list.push({ id: 'word-toggle-btn', label: t('Whole Word'), key: 'Alt+W' });
+    if (on('in-selection-btn')) list.push({ id: 'in-selection-btn', label: t('In selection'), key: 'Alt+L' });
+    if (on('sheet-scope-btn')) list.push({ id: 'sheet-scope-btn', label: t('This sheet only'), key: 'Alt+B' });
+    return list;
+}
+
+function _renderOptionChips() {
+    const box = document.getElementById('search-opt-chips');
+    if (!box) return;
+    box.replaceChildren();
+    for (const o of _activeOptions()) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'search-opt-chip';
+        chip.dataset.option = o.id;
+        chip.title = `${t('Click to turn off')} (${o.key})`;
+        const label = document.createElement('span');
+        label.textContent = o.label;
+        chip.append(label, iconEl('close', { size: 11 }));
+        box.appendChild(chip);
+    }
+    // メニューの行のチェック表示も合わせる。
+    document.querySelectorAll('#search-opts-menu .search-opts-item[role="menuitemcheckbox"]').forEach((el) => {
+        el.setAttribute('aria-checked', el.classList.contains('active') ? 'true' : 'false');
+    });
+    document.getElementById('search-opts-btn')?.classList.toggle('has-active', box.childElementCount > 0);
+    _renderStatusOptions();
+}
+
+/** ドックを閉じた後の状態バーにも、オンのオプションを出す (見るだけ。切るのはドックで)。 */
+function _renderStatusOptions() {
+    const box = document.getElementById('search-status-opts');
+    if (!box) return;
+    box.replaceChildren();
+    for (const o of _activeOptions()) {
+        const tag = document.createElement('span');
+        tag.className = 'search-status-opt';
+        tag.textContent = o.label;
+        tag.title = o.key;
+        box.appendChild(tag);
+    }
+}
+
+function _isOptsMenuOpen() {
+    const menu = document.getElementById('search-opts-menu');
+    return !!menu && !menu.hidden;
+}
+
+function _visibleMenuItems() {
+    const menu = document.getElementById('search-opts-menu');
+    if (!menu) return [];
+    return [...menu.querySelectorAll('.search-opts-item')].filter((el) => el.offsetParent !== null);
+}
+
+/** @param {boolean} [focusFirst] キーボードで開いたら、最初の行にフォーカスを置く */
+function _openOptsMenu(focusFirst = false) {
+    const menu = document.getElementById('search-opts-menu');
+    const btn = document.getElementById('search-opts-btn');
+    if (!menu || !btn) return;
+    _syncInSelectionButton();
+    _syncSheetScopeButton();
+    menu.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    btn.classList.add('open');
+    if (focusFirst) _visibleMenuItems()[0]?.focus();
+}
+
+/** @param {boolean} [refocus] 検索欄へフォーカスを戻す */
+function _closeOptsMenu(refocus = false) {
+    const menu = document.getElementById('search-opts-menu');
+    const btn = document.getElementById('search-opts-btn');
+    if (!menu || menu.hidden) return;
+    menu.hidden = true;
+    btn?.setAttribute('aria-expanded', 'false');
+    btn?.classList.remove('open');
+    if (refocus) EL.findInput.focus();
+}
+
+/** ブック ⇔ シートを切り替えて、入力中の語で検索し直す。 */
+function _toggleSheetScope() {
+    const view = getCurrentView();
+    if (!view || typeof view.isSheetPreview !== 'function' || !view.isSheetPreview()) return;
+    setSheetSearchScope(getSheetSearchScope() === 'book' ? 'sheet' : 'book');
+    _syncSheetScopeButton();
+    if (EL.findInput.value) _performSearch(true);
+}
+
 function closeSearchModal() {
+    _closeOptsMenu();
+    _rememberQuery(EL.findInput.value);
     EL.searchPanel.style.display = 'none';
     // The panel was focused, so scope is stuck on 'SEARCH'. Hiding it does not
     // fire a focusin elsewhere, so reset scope to GLOBAL — otherwise global
@@ -74,11 +356,46 @@ function closeSearchModal() {
     if (State.searchMatches.length > 0) {
         _showStatusBar();
     }
+    _returnFocusToEditor();
 }
 
+/**
+ * 検索パネルを閉じたら、編集カーソルを今のヒット位置に戻す。
+ *
+ * パネルが閉じると入力欄のフォーカスは行き場を失い、どこにもカーソルが無い状態に
+ * なっていた。ヒット位置で続けて選択・編集できるよう、エディタへフォーカスを返す。
+ * CodeMirror は scrollToMatch がヒットを選択済みなので、フォーカスを渡すだけでよい。
+ */
+function _returnFocusToEditor() {
+    const view = getCurrentView();
+    if (!view) return;
+    const m = State.searchMatches[State.currentMatchIndex];
+    try {
+        if (m && m.isCodeMirror && view.editorView) {
+            if (typeof view.scrollToMatch === 'function') view.scrollToMatch(State.currentMatchIndex);
+            view.editorView.focus();
+            return;
+        }
+        if (m && m.isPlainText) {
+            const { textarea } = _getActiveEditorDetails();
+            if (textarea) { textarea.focus(); textarea.setSelectionRange(m.start, m.start); }
+            return;
+        }
+        // ヒットが無い・Markdown のブロック表示など: CodeMirror ならそのまま戻す。
+        if (!m && typeof view.isCodeMirrorMode === 'function' && view.isCodeMirrorMode() && view.editorView) {
+            view.editorView.focus();
+        }
+    } catch (_) { /* フォーカスを戻せなくても検索自体は済んでいる */ }
+}
+
+/**
+ * Ctrl+F. ドックの中にいればエディタへ戻る (ドックは開いたまま)。
+ * エディタにいれば、ドックを開くかドックへ移る。閉じるのは Esc。
+ */
 function toggleSearch() {
-    if (isModalOpen()) {
-        closeSearchModal();
+    if (isModalOpen() && EL.searchPanel.contains(document.activeElement)) {
+        try { shortcuts.setScope('GLOBAL'); } catch (e) { /* ignore */ }
+        _returnFocusToEditor();
     } else {
         openSearchModal(false);
     }
@@ -89,9 +406,15 @@ function toggleSearch() {
 // The active editor's selected text, or '' (also '' for a multi-line one).
 function _editorSelectionText() {
     const view = getCurrentView();
-    if (!view || typeof view.getSelectedText !== 'function') return '';
+    if (!view) return '';
+    // 検索語として拾う選択を別に持つビュー (Markdown のブロック表示) はそちらを使う。
+    // ブロック全体の選択 (getSelectedText) を拾うと、F3 のたびに検索語が
+    // 選ばれているブロックの Markdown に置き換わっていた。
+    const read = typeof view.getSearchSelectionText === 'function' ? 'getSearchSelectionText'
+        : typeof view.getSelectedText === 'function' ? 'getSelectedText' : null;
+    if (!read) return '';
     let text = '';
-    try { text = view.getSelectedText() || ''; } catch (_) { return ''; }
+    try { text = view[read]() || ''; } catch (_) { return ''; }
     return /[\r\n]/.test(text) ? '' : text;
 }
 
@@ -123,11 +446,15 @@ function _newSelectionQuery() {
 
 function _showStatusBar() {
     if (!EL.searchStatusBar) return;
+    // ドックが開いている間は、ドックが同じことを示す。
+    if (isModalOpen()) return;
+    _dockIntoActivePane();
     const q = EL.findInput.value;
     if (EL.searchStatusQuery) {
         EL.searchStatusQuery.textContent = `"${q.length > 40 ? q.slice(0, 40) + '…' : q}"`;
     }
     _updateStatusBarCount();
+    _renderStatusOptions();
     EL.searchStatusBar.style.display = 'flex';
 }
 
@@ -289,6 +616,7 @@ const _clearSearchState = () => {
     _runningOp = 'search';
     _cleanupSearch();
     if (EL.findInput) EL.findInput.value = '';
+    if (_selRange) { _selRange = null; _syncInSelectionButton(); }
 };
 
 window.clearSearch = _clearSearchState;
@@ -329,6 +657,7 @@ const _performSearch = (noFocus = false, keepPosition = false, step = null) => {
     };
 
     const query = EL.findInput.value;
+    _lastQuery = query;
     if (!query) return;
 
     document.querySelectorAll('.plain-text-editor, .source-layer-edit, .node-source-editor').forEach(el => {
@@ -432,6 +761,17 @@ const _performSearch = (noFocus = false, keepPosition = false, step = null) => {
                 // Superseded or cancelled: whoever did that owns the UI now.
                 if (finished === false) return;
                 _stopProgress();
+                // 選択範囲内: 範囲の外のヒットを落とす。配列はビューも持っているので
+                // 入れ替えずに、その場で詰める。
+                if (_selRange && _selRange.file !== _currentFile()) { _selRange = null; _syncInSelectionButton(); }
+                if (_selRange) {
+                    const { from, to } = _selRange;
+                    const kept = State.searchMatches.filter((m) => m.start >= from && m.end <= to);
+                    State.searchMatches.length = 0;
+                    State.searchMatches.push(...kept);
+                    _cmView.renderSearchHighlights(State.searchMatches, 0);
+                    if (typeof _cmView._updateSearchScrollbarMarks === 'function') _cmView._updateSearchScrollbarMarks();
+                }
                 if (State.searchMatches.length > 0) {
                     State.currentMatchIndex = _matchIndexFromCursor(step);
                     _settle();
@@ -440,8 +780,15 @@ const _performSearch = (noFocus = false, keepPosition = false, step = null) => {
                 if (_cmView.lastSearchTruncated) {
                     _showToast(`Too many matches — showing the first ${_cmView.lastSearchTruncated}. Search for a longer term to see them all.`);
                 }
+                // ドックが開いていれば、進み具合のために出した状態バーは役目を終えた。
                 if (!isModalOpen() && State.searchMatches.length > 0) _showStatusBar();
-                else if (State.searchMatches.length === 0) _hideStatusBar();
+                else if (isModalOpen() || State.searchMatches.length === 0) _hideStatusBar();
+                // Enter で閉じたとき、ヒットはパネルが閉じた後に揃う。そのときフォーカスが
+                // どこにも無ければ (パネルの入力欄が消えて body に落ちた)、ヒット位置へ戻す。
+                if (!isModalOpen() && State.searchMatches.length > 0) {
+                    const a = document.activeElement;
+                    if (!a || a === document.body || EL.searchPanel.contains(a)) _returnFocusToEditor();
+                }
             })
             .catch((e) => {
                 _stopProgress();
@@ -533,7 +880,15 @@ const _performSearch = (noFocus = false, keepPosition = false, step = null) => {
     });
 
     if (State.searchMatches.length > 0) {
-        State.currentMatchIndex = 0;
+        // 選んでいるブロックから先の最初のヒットへ。いつも先頭へ戻すと、
+        // ブック表示の 18 ページ目で検索しても 1 ページ目へめくられていた。
+        const cur = State.vimState ? State.vimState.selectedIndex : -1;
+        let first = 0;
+        if (cur > 0) {
+            const i = State.searchMatches.findIndex(mm => parseInt(mm.block.dataset.index, 10) >= cur);
+            if (i !== -1) first = i;
+        }
+        State.currentMatchIndex = first;
         _settle();
     }
     _updateMatchCount();
@@ -557,6 +912,9 @@ window.reapplyActiveSearch = () => {
         _scrollToMatch(true);
         _updateMatchCount();
     }
+    // 検索し直しの _cleanupSearch が状態バーを隠す。ドックを閉じた後 (Enter で
+    // 閉じるとエディタの高さが変わり、ブック表示が組み直される) は、出し直す。
+    if (!isModalOpen() && State.searchMatches.length > 0) _showStatusBar();
 };
 
 window.setSearchMatchIndexByOffset = (offset) => {
@@ -621,8 +979,67 @@ function _searchSelection(step) {
     return true;
 }
 
+/**
+ * ドックの Enter / Shift+Enter と ↑↓ ボタン。フォーカスはドックに置いたまま。
+ * 語が変わっていれば (打ち終えてすぐの Enter) 検索し直し、同じなら次へ進む。
+ * エディタの選択を新しい語として拾い直すこと (Ctrl+K の動き) はしない:
+ * ドックで打った語が、前のヒットの選択に置き換わってしまうため。
+ */
+function _stepFromDock(dir) {
+    const q = EL.findInput.value;
+    if (!q) return;
+    _rememberQuery(q);
+    _liveLanded = false;
+    _keepDockFocus = true;
+    try {
+        if (q !== _lastQuery || State.searchMatches.length === 0) {
+            _cancelRunningSearch();
+            _performSearch(true, false, dir === 'prev' ? 'prev' : null);
+        } else if (dir === 'prev') {
+            _findPrevMatch();
+        } else {
+            _findNextMatch();
+        }
+    } finally {
+        _keepDockFocus = false;
+    }
+}
+
+/**
+ * ドックの Enter / Shift+Enter。ヒットへ移り、ドックを閉じて編集カーソルを
+ * エディタへ渡す。検索は状態バーに残り、続きは F3 / Ctrl+K、直すのは Ctrl+F。
+ *
+ * 打っている間にライブ検索が見せたヒットがあれば、Enter はまずそのヒットへ行く。
+ * 次へ進めてしまうと、件数に「1 / 12」と出ていたのに 2 件目へ飛ぶことになる。
+ */
+function _stepToEditor(dir) {
+    const q = EL.findInput.value;
+    if (!q) return;
+    _rememberQuery(q);
+    try { shortcuts.setScope('GLOBAL'); } catch (e) { /* ignore */ }
+    const landed = _liveLanded;
+    _liveLanded = false;
+    if (q !== _lastQuery || State.searchMatches.length === 0) {
+        _cancelRunningSearch();
+        _performSearch(false, false, dir === 'prev' ? 'prev' : null);
+    } else if (landed && dir !== 'prev') {
+        _returnFocusToEditor();
+    } else if (dir === 'prev') {
+        _findPrevMatch();
+    } else {
+        _findNextMatch();
+    }
+    // 語が変わっていた (検索がまだ走っている) ときも閉じてよい: 結果が揃えば
+    // 検索の側が状態バーを出し、フォーカスをヒットへ戻す。
+    closeSearchModal();
+}
+
 function findNext() {
     if (_searchSelection('next')) return;
+    _findNextMatch();
+}
+
+function _findNextMatch() {
     if (State.searchMatches.length === 0) {
         if (EL.findInput.value) _performSearch();
     } else {
@@ -645,6 +1062,10 @@ function findNext() {
 
 function findPrev() {
     if (_searchSelection('prev')) return;
+    _findPrevMatch();
+}
+
+function _findPrevMatch() {
     if (State.searchMatches.length === 0) {
         if (EL.findInput.value) _performSearch();
     } else {
@@ -671,6 +1092,9 @@ function findPrev() {
 // Replace the current match and advance — usable while the modal is closed via a
 // global shortcut (mirrors how Find-Next works after the search modal closes).
 function replaceNext() {
+    // 置換の行が見えていないとき (ドックが閉じている・置換を開いていない) は何もしない。
+    // エディタで押した Alt+Enter が、見えない置換語で本文を書き換えないように。
+    if (!isModalOpen() || !_isReplaceRowShown()) return;
     if (State.searchMatches.length === 0) {
         if (EL.findInput.value) _performSearch(true);
         return;
@@ -679,6 +1103,7 @@ function replaceNext() {
 }
 
 function _scrollToMatch(noFocus = false) {
+    noFocus = noFocus || _keepDockFocus;
     const m = State.searchMatches[State.currentMatchIndex];
     if (!m) return;
     const currentView = getCurrentView();
@@ -723,7 +1148,15 @@ function _scrollToMatch(noFocus = false) {
             textarea.scrollTop = ((lines - 1) * lineHeight) - (textarea.clientHeight / 2);
         }
     } else {
-        m.block.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        // ブック表示の Markdown: ヒットのあるページへめくる。scrollIntoView では
+        // 別のページのブロックへは行けない (ページは折り畳まれて重なっている)。
+        // ブロックを選ぶと、そのブロックへめくって見える位置まで送ってくれる。
+        const idx = m.block && m.block.dataset ? parseInt(m.block.dataset.index, 10) : NaN;
+        if (State.markdownViewMode === 'book' && currentView && typeof currentView.selectBlock === 'function' && !Number.isNaN(idx)) {
+            currentView.selectBlock(idx, { reveal: 'center', focus: !noFocus });
+        } else {
+            m.block.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
         m.block.style.border = '2px solid orange';
         setTimeout(() => { m.block.style.border = '1px solid transparent'; }, 1000);
     }
@@ -931,6 +1364,7 @@ function initSearch() {
         document.getElementById('regex-toggle-btn')?.classList.toggle('active', EL.regexToggle.checked);
         document.getElementById('case-toggle-btn')?.classList.toggle('active', EL.caseToggle.checked);
         document.getElementById('word-toggle-btn')?.classList.toggle('active', document.getElementById('word-toggle')?.checked ?? false);
+        _renderOptionChips();
     };
 
     EL.regexToggle.addEventListener('change', _syncBtnStates);
@@ -974,9 +1408,21 @@ function initSearch() {
     // ── Toolbar launch button ────────────────────────────────────────────────
     EL.searchLaunchBtn?.addEventListener('click', toggleSearch);
 
-    // ── Overlay click to close ──────────────────────────────────────────────
-    EL.searchPanel.addEventListener('click', (e) => {
-        if (e.target === EL.searchPanel) closeSearchModal();
+    // ── Dock: prev / next, and "only in the selection" ──────────────────────
+    // (No click-outside-to-close any more: the dock is not a modal, and a click
+    // in the editor beside it is someone carrying on with their work.)
+    document.getElementById('dock-find-prev-btn')?.addEventListener('click', () => {
+        _stepFromDock('prev');
+        EL.findInput.focus();
+    });
+    document.getElementById('dock-find-next-btn')?.addEventListener('click', () => {
+        _stepFromDock('next');
+        EL.findInput.focus();
+    });
+    document.getElementById('in-selection-btn')?.addEventListener('click', (e) => {
+        e.preventDefault();
+        _toggleInSelection();
+        EL.findInput.focus();
     });
 
     // ── Live search on typing ────────────────────────────────────────────────
@@ -990,6 +1436,8 @@ function initSearch() {
     let _debounce;
     EL.findInput.addEventListener('input', () => {
         clearTimeout(_debounce);
+        // 打ち直したら、履歴を辿るのはやめる (↑ はまた最新から)。
+        if (_historyIndex !== -1) _historyIndex = -1;
         if (_isLargeFile()) {
             // Large file: skip live search; hint that Enter runs it.
             const countEl = document.getElementById('search-match-count');
@@ -997,13 +1445,11 @@ function initSearch() {
             return;
         }
         _debounce = setTimeout(() => {
-            if (isModalOpen()) _performSearch(true);
-        }, 300);
+            // 同じ語ですでにヒットが出ているなら、検索し直さない (位置が飛ぶため)。
+            if (EL.findInput.value === _lastQuery && State.searchMatches.length) return;
+            if (isModalOpen()) { _liveLanded = true; _performSearch(true); }
+        }, 200);
     });
-
-    // The CodeMirror search path is now async + chunked (see performSearch), so
-    // it doesn't block and reports progress itself — just run it.
-    const _runSearch = (noFocus) => { _performSearch(noFocus); };
 
     // ── Regex sample picker (button click + Alt+T shortcut) ────────────────
     // The library itself lives in RegexPresets.js (user-editable, in Settings),
@@ -1017,19 +1463,24 @@ function initSearch() {
         _performSearch(true);
     };
 
-    const _showRegexPresets = (anchorEvent) => {
-        showRegexPicker(anchorEvent, _applyPreset);
+    // テンプレートの行はメニューの中にあり、メニューを閉じると消える。
+    // ピッカーは常に「オプション」ボタンに寄せて開く。
+    const _showRegexPresets = () => {
+        _closeOptsMenu();
+        const anchor = document.getElementById('search-opts-btn');
+        if (anchor) showRegexPicker(anchor, _applyPreset);
     };
 
     document.getElementById('regex-preset-btn')?.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        _showRegexPresets(e);
+        _showRegexPresets();
     });
 
     // ── Replace buttons ───────────────────────────────────────────────────────
-    EL.replaceBtn.onclick   = () => { _doReplace(); if (isModalOpen()) closeSearchModal(); };
-    EL.replaceAllBtn.onclick = () => { _doReplaceAll(); if (isModalOpen()) closeSearchModal(); };
+    // ドックは開いたまま: 続けて置換できるように。
+    EL.replaceBtn.onclick   = () => { _doReplace(); EL.replaceInput.focus(); };
+    EL.replaceAllBtn.onclick = () => { _doReplaceAll(); EL.replaceInput.focus(); };
 
     // ── Prev / Next buttons (in status bar) ───────────────────────────────────
     EL.findPrevBtn?.addEventListener('click', () => findPrev());
@@ -1042,6 +1493,7 @@ function initSearch() {
     document.getElementById('search-status-clear-btn')?.addEventListener('click', () => {
         _cancelRunningSearch();
         _cleanupSearch();
+        if (_selRange) { _selRange = null; _syncInSelectionButton(); }
     });
     document.getElementById('search-cancel-btn')?.addEventListener('click', () => {
         const op = _runningOp;
@@ -1069,13 +1521,9 @@ function initSearch() {
             if (e.key === 'v' && isInput) {
                 e.preventDefault(); e.stopPropagation();
                 try {
-                    const text = await readText();
-                    if (text) {
-                        const { selectionStart: s, selectionEnd: end, value } = e.target;
-                        e.target.value = value.substring(0, s) + text + value.substring(end);
-                        e.target.selectionStart = e.target.selectionEnd = s + text.length;
-                        e.target.dispatchEvent(new Event('input'));
-                    }
+                    // 1 行の入力欄なので、改行は空白にする。
+                    const text = ((await readText()) || '').replace(/\r?\n/g, ' ');
+                    if (text) _insertUndoable(e.target, text);
                 } catch (err) { console.warn('Search: paste failed', err); }
                 return;
             }
@@ -1084,9 +1532,7 @@ function initSearch() {
                 const { selectionStart: s, selectionEnd: end, value } = e.target;
                 if (s !== end) {
                     await writeText(value.substring(s, end));
-                    e.target.value = value.substring(0, s) + value.substring(end);
-                    e.target.selectionStart = e.target.selectionEnd = s;
-                    e.target.dispatchEvent(new Event('input'));
+                    _insertUndoable(e.target, '');
                 }
                 return;
             }
@@ -1120,14 +1566,17 @@ function initSearch() {
         const shift = e.shiftKey;
         const k = e.key;
 
+        // 置換の行が隠れている間は、置換のキー (Alt+Enter / Alt+A) を効かせない。
+        // 見えていない置換語で書き換えてしまう誤操作になるため。
+        const replaceShown = _isReplaceRowShown();
+
         // ── Alt+Enter → Replace current match (separate from plain Enter to
         //    avoid accidental replacement) ──
         if (k === 'Enter' && alt && !ctrl && !shift) {
             e.preventDefault();
+            if (!replaceShown) return;
+            // The dock stays open, so the next Alt+Enter replaces the next hit.
             _doReplace();
-            // Close like a normal search; the global replace shortcut (Alt+Enter)
-            // then drives subsequent replacements without re-opening the modal.
-            if (isModalOpen()) closeSearchModal();
             return;
         }
 
@@ -1138,15 +1587,13 @@ function initSearch() {
                 case 'c': e.preventDefault(); _toggleOpt(EL.caseToggle); return;
                 case 'w': e.preventDefault(); { const wt = document.getElementById('word-toggle'); if (wt) _toggleOpt(wt); } return;
                 case 'p': e.preventDefault(); _toggleReplaceRow(); return;
-                case 'a': e.preventDefault(); _doReplaceAll(); return;
+                case 'b': e.preventDefault(); _toggleSheetScope(); return;
+                case 'l': e.preventDefault(); _toggleInSelection(); return;
+                case 'o': e.preventDefault(); _isOptsMenuOpen() ? _closeOptsMenu(true) : _openOptsMenu(true); return;
+                case 'a': e.preventDefault(); if (replaceShown) _doReplaceAll(); return;
                 case 't': {
                     e.preventDefault();
-                    const btn = document.getElementById('regex-preset-btn');
-                    const r = btn ? btn.getBoundingClientRect() : { left: 200, bottom: 200 };
-                    _showRegexPresets({
-                        pageX: r.left, pageY: r.bottom,
-                        preventDefault() {}, stopPropagation() {}
-                    });
+                    _showRegexPresets();
                     return;
                 }
             }
@@ -1163,20 +1610,30 @@ function initSearch() {
             return;
         }
 
-        // ── Enter → always Search & close (never replaces, in either input) ──
+        // ── ↑ / ↓ in the find box → earlier / later queries ──
+        if (!isReplace && !ctrl && !alt && !shift && (k === 'ArrowUp' || k === 'ArrowDown')) {
+            e.preventDefault();
+            _stepHistory(k === 'ArrowUp' ? 1 : -1);
+            return;
+        }
+
+        // ── Enter / Shift+Enter → go to the hit, cursor into the editor ──
+        // (Never replaces, in either input. The dock stays open; F3 / Ctrl+K
+        // carry on, Ctrl+F comes back here.)
         if (k === 'Enter' && !ctrl && !alt) {
             e.preventDefault();
-            if (shift) { findPrev(); } else { _runSearch(true); }
-            if (EL.findInput.value) closeSearchModal();
+            clearTimeout(_debounce);
+            _stepToEditor(shift ? 'prev' : 'next');
             return;
         }
 
         // ── Escape ──
         if (k === 'Escape' && !ctrl && !alt && !shift) {
             e.preventDefault();
-            // First Esc closes the panel (the search stays active, shown in the
-            // status bar); a second Esc dismisses the search entirely — term
-            // included, so find-next won't resurrect it.
+            // First Esc closes the dock and puts the cursor at the hit (the
+            // search stays active, shown in the status bar); a second Esc
+            // dismisses the search entirely — term included, so find-next
+            // won't resurrect it.
             if (isModalOpen()) { closeSearchModal(); } else { _clearSearchState(); }
             return;
         }
@@ -1185,6 +1642,92 @@ function initSearch() {
     // Wire the key handler to both inputs
     EL.findInput.addEventListener('keydown', _handleSearchPanelKey);
     EL.replaceInput.addEventListener('keydown', _handleSearchPanelKey);
+
+    document.getElementById('sheet-scope-btn')?.addEventListener('click', () => {
+        _toggleSheetScope();
+        EL.findInput.focus();
+    });
+
+    // ── ドックを閉じた後の Esc: 検索を解除する ──────────────────────────────
+    // 状態バーが出ている (ドックは閉じている) とき、本文で Esc を押せば
+    // ハイライトと検索語を消す。Esc を自分で使う所では何もしない:
+    // Vim (コードエディタの Vim、ブロック表示の挿入モード)、Markdown の
+    // ブロック編集、ダイアログ・メニュー・ピッカー。
+    // capture で見るのは、CodeMirror が Esc で選択を畳む (preventDefault する)
+    // より先に判断するため。伝播は止めないので、選択を畳む動きもそのまま残る。
+    window.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+        if (isModalOpen() || !EL.searchStatusBar || EL.searchStatusBar.style.display === 'none') return;
+        const a = document.activeElement;
+        const inEditor = !a || a === document.body || !!a.closest('.editor-pane');
+        if (!inEditor) return;
+        if (a && a.closest && a.closest('.block-cm, [role="dialog"], .modal-overlay')) return;
+        if (document.querySelector('.regex-picker')) return;
+        const menu = document.getElementById('context-menu');
+        if (menu && menu.style.display !== 'none') return;
+        if (State.vimState && State.vimState.mode === 'insert') return;
+        const view = getCurrentView();
+        if (view && view.vimEnabled && a && a.closest && a.closest('.cm-editor')) return;
+        _clearSearchState();
+    }, true);
+
+    // ── Alt だけを押して離すと、オプションのメニューを開閉する ─────────────────
+    // 間に他のキーを押した (Alt+E など)・マウスを押した・ウィンドウを離れた
+    // (Alt+Tab) ときは数えない。ドックの中にフォーカスがあるときだけ。
+    let _altAlone = false;
+    EL.searchPanel.addEventListener('keydown', (e) => {
+        _altAlone = e.key === 'Alt' && !e.ctrlKey && !e.shiftKey && !e.metaKey && !e.repeat;
+    }, true);
+    EL.searchPanel.addEventListener('keyup', (e) => {
+        if (e.key !== 'Alt' || !_altAlone) { _altAlone = false; return; }
+        _altAlone = false;
+        e.preventDefault();
+        _isOptsMenuOpen() ? _closeOptsMenu(true) : _openOptsMenu(true);
+    }, true);
+    EL.searchPanel.addEventListener('mousedown', () => { _altAlone = false; }, true);
+    window.addEventListener('blur', () => { _altAlone = false; });
+
+    // ── Options menu and chips ───────────────────────────────────────────────
+    const optsBtn = document.getElementById('search-opts-btn');
+    const optsMenu = document.getElementById('search-opts-menu');
+    optsBtn?.addEventListener('click', (e) => {
+        e.preventDefault();
+        // キーボード (Enter / Space) で開いたときだけ、行へフォーカスを移す。
+        _isOptsMenuOpen() ? _closeOptsMenu() : _openOptsMenu(e.detail === 0);
+    });
+    // メニューの外を押したら閉じる。行を押しても閉じない (続けて切り替えられるように)。
+    document.addEventListener('mousedown', (e) => {
+        if (!_isOptsMenuOpen()) return;
+        if (optsMenu.contains(e.target) || optsBtn.contains(e.target)) return;
+        _closeOptsMenu();
+    }, true);
+    optsMenu?.addEventListener('keydown', (e) => {
+        const items = _visibleMenuItems();
+        const i = items.indexOf(document.activeElement);
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); _closeOptsMenu(true); return; }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            const step = e.key === 'ArrowDown' ? 1 : -1;
+            items[(i + step + items.length) % items.length]?.focus();
+            return;
+        }
+        if (e.key === 'Home') { e.preventDefault(); items[0]?.focus(); return; }
+        if (e.key === 'End') { e.preventDefault(); items[items.length - 1]?.focus(); return; }
+        if (e.key === 'Tab') { _closeOptsMenu(); return; }
+        // Alt のキーは、メニューの中でも検索欄と同じに効かせる。
+        if (e.altKey && !e.ctrlKey && !e.metaKey) _handleSearchPanelKey(e);
+    });
+    // 札を押すと、そのオプションを切る。
+    document.getElementById('search-opt-chips')?.addEventListener('click', (e) => {
+        const chip = e.target.closest('.search-opt-chip');
+        if (!chip) return;
+        e.preventDefault();
+        const id = chip.dataset.option;
+        if (id === 'in-selection-btn') _toggleInSelection();
+        else if (id === 'sheet-scope-btn') _toggleSheetScope();
+        else document.getElementById(id)?.click();
+        EL.findInput.focus();
+    });
 
     // ── Replace mode toggle button ────────────────────────────────────────────
     document.getElementById('replace-mode-toggle-btn')?.addEventListener('click', () => {

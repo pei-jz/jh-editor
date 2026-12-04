@@ -275,7 +275,10 @@ export const GrepModal = {
         glob.title = 'Filter by filename glob. Separate several with commas or spaces.\ne.g. *.java   |   *.java, *.xml   |   !*test*   |   src/**/*.ts';
         glob.style.cssText = 'flex:1; min-width:0; padding:6px 10px; font-size:12px; background:var(--bg-color-secondary,var(--bg-color)); color:var(--text-color); border:1px solid var(--border-color); border-radius:4px;';
         const cSub = mkCheck(t('Include subfolders'), true);
-        globRow.append(glob, cSub);
+        // Excel ブックの中 (セルの値) も探す。既定では対象外: ブックは展開して読む
+        // 必要があり、フォルダーに多いと検索全体がそのぶん遅くなるため。
+        const cExcel = mkCheck(t('Excel files'), false, t('Also search the cells of .xlsx / .xlsm / .xls / .ods files'));
+        globRow.append(glob, cSub, cExcel);
 
         // Which file, in current-file mode.
         const infoRow = mkRow(t('Target'));
@@ -370,6 +373,7 @@ export const GrepModal = {
                     wholeWord: opts.wholeWord, includeSubdirs: cSub._cb.checked,
                     globs: fileOnly ? null : (glob.value.trim() || null),
                     maxMatches: getGrepMaxMatches(),
+                    includeWorkbooks: !fileOnly && cExcel._cb.checked,
                     searchId,
                 });
                 close();
