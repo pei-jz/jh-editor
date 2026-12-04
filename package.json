@@ -14,12 +14,15 @@
     "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@playwright/test": "^1.58.2",
     "@tauri-apps/cli": "^2.11.4",
     "@vitest/coverage-v8": "^4.1.7",
     "jsdom": "^29.0.1",
+    "playwright-core": "^1.58.2",
     "vite": "^6.0.0",
-    "vitest": "^4.1.0"
+    "vitest": "^4.1.0",
+    "zod": "^4.6.7"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.3",

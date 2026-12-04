@@ -28,7 +28,8 @@
 .sl-edge-line { fill: none; stroke: var(--muted); stroke-width: 2.2; }
 .sl-edge.is-back .sl-edge-line { stroke-dasharray: 7 5; }
 .sl-arrow { fill: var(--muted); }
-.sl-edge-label { font-size: 17px; fill: var(--fg); text-anchor: middle; paint-order: stroke; stroke: var(--bg); stroke-width: 6px; stroke-linejoin: round; }
+.sl-edge-label { font-size: 17px; fill: var(--fg); text-anchor: middle; }
+.sl-edge-label-bg { fill: var(--bg); opacity: .92; }
 
 .sl-node, .sl-edge { transition: opacity .3s; }
 .sl-node.is-dim, .sl-edge.is-dim { opacity: .18; }

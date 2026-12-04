@@ -156,7 +156,8 @@
       out.push({ type: type, id: holder ? holder.getAttribute('data-jh-id') : null, element: el, message: message });
     }
     document.querySelectorAll('.jh-placeholder').forEach(function (el) {
-      add('placeholder', el, '未記入の場所が残っています: ' + el.textContent.trim());
+      var intent = el.querySelector('[data-jh-field="intent"]');
+      add('placeholder', el, '未記入の場所が残っています: ' + (intent ? intent.textContent : el.textContent).trim());
     });
     document.querySelectorAll('a.jh-ref').forEach(function (a) {
       if (!findTarget((a.getAttribute('href') || '').slice(1))) add('ref', a, '参照先がありません: ' + a.getAttribute('href'));

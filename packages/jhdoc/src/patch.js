@@ -1,0 +1,442 @@
+// 元データ (.jhdoc.yaml) の部分的な書き換え (仕様 11 章・12 章の patch_doc)。
+//
+// ブロック id を手がかりに、ブロックの追加・置き換え・移動・削除と、フィールドの値の書き換えを行う。
+// YAML の原文は該当する範囲だけを差し替え、ほかの行 (コメント・並び・空行・書き方) は変えない。
+//
+// 安全のため、操作ごとに次の順で進める:
+//   1. 元データ (JS のオブジェクト) に操作を当て、正しい結果を作る
+//   2. 原文の該当範囲だけを差し替える
+//   3. 差し替えた原文を読み直し、1 と同じになるか確かめる。違えば yaml の Document API で書き直す
+//      (この場合は書式が一部変わるので、結果の reformatted に操作の番号を入れる)
+// 全部の操作のあとに文書を検証し、誤りがあれば書き換えた原文を返さない。
+//
+// 操作:
+//   { op: 'set', id, field: 'items.0.text', value }    値を書き換える (value: null でキーを消す)
+//   { op: 'replace', id, block }                       ブロック全体を置き換える (block.id は id と同じ)
+//   { op: 'insert', block, parent?, slot?, index? | before? | after? }   ブロックを足す (parent を省くと body)
+//   { op: 'move', id, parent?, slot?, index? | before? | after? }        ブロックを移す
+//   { op: 'delete', id }                               ブロックを消す
+//   { op: 'set-doc', path: 'meta.title', value }       body 以外の値 (meta・theme など) を書き換える
+import { parseDocument, stringify, isMap, isSeq, isScalar, isPair } from 'yaml';
+import { parseSource } from './load.js';
+import { validate } from './validate.js';
+
+export class PatchError extends Error {
+  constructor(message, { index, errors } = {}) {
+    super(message);
+    this.index = index;
+    this.errors = errors || [];
+  }
+}
+
+const STRINGIFY = { lineWidth: 0, flowCollectionPadding: false };
+
+// ---------------------------------------------------------------------------
+// 元データ (JS) の上での操作
+// ---------------------------------------------------------------------------
+const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+
+/** 'items.0.text' → ['items', 0, 'text'] */
+export function parsePath(p) {
+  if (Array.isArray(p)) return p;
+  if (typeof p !== 'string' || !p) throw new PatchError('field (path) を書いてください');
+  return p.split('.').map((k) => (/^\d+$/.test(k) ? Number(k) : k));
+}
+
+/** ブロックの場所を探す: { list (配列), index, block, parent (ブロック or null), slot } */
+function findJs(doc, id, slots) {
+  let found = null;
+  const visit = (list, parent, slot) => {
+    if (!Array.isArray(list) || found) return;
+    list.forEach((b, i) => {
+      if (found || !isObj(b)) return;
+      if (b.id === id) { found = { list, index: i, block: b, parent, slot }; return; }
+      for (const s of slots) visit(b[s], b, s);
+    });
+  };
+  visit(doc.body, null, 'body');
+  return found;
+}
+
+/** 移す先・足す先の配列と位置 */
+function targetJs(doc, op, slots) {
+  let list, parent = null, slot = 'body';
+  if (op.parent) {
+    const p = findJs(doc, op.parent, slots);
+    if (!p) throw new PatchError(`親のブロックがありません: ${op.parent}`);
+    parent = p.block;
+    slot = op.slot || 'children';
+    if (!slots.includes(slot)) throw new PatchError(`ブロックを入れられないキーです: ${slot}`);
+    if (!Array.isArray(parent[slot])) parent[slot] = [];
+    list = parent[slot];
+  } else {
+    if (!Array.isArray(doc.body)) doc.body = [];
+    list = doc.body;
+  }
+  let index = list.length;
+  if (op.before != null || op.after != null) {
+    const ref = op.before ?? op.after;
+    const i = list.findIndex((b) => isObj(b) && b.id === ref);
+    if (i < 0) throw new PatchError(`${op.before != null ? 'before' : 'after'} のブロックが同じ場所にありません: ${ref}`);
+    index = op.before != null ? i : i + 1;
+  } else if (Number.isInteger(op.index)) {
+    index = Math.max(0, Math.min(list.length, op.index));
+  }
+  return { list, index, parent, slot };
+}
+
+function setPath(obj, path, value) {
+  let cur = obj;
+  for (let i = 0; i < path.length - 1; i++) {
+    const k = path[i];
+    if (cur[k] == null) {
+      if (value === null) return;
+      cur[k] = typeof path[i + 1] === 'number' ? [] : {};
+    }
+    cur = cur[k];
+    if (typeof cur !== 'object') throw new PatchError(`${path.slice(0, i + 1).join('.')} は値なので、その下には書けません`);
+  }
+  const last = path[path.length - 1];
+  if (value === null) {
+    if (Array.isArray(cur) && typeof last === 'number') cur.splice(last, 1);
+    else delete cur[last];
+  } else cur[last] = clone(value);
+}
+
+/** 操作を JS の元データに当てる (新しいオブジェクトを返す) */
+export function applyJs(docIn, op, slots) {
+  const doc = clone(docIn);
+  switch (op.op) {
+    case 'set': {
+      const f = findJs(doc, op.id, slots);
+      if (!f) throw new PatchError(`ブロックがありません: ${op.id}`);
+      const path = parsePath(op.field);
+      if (['id', 'part'].includes(path[0]) && path.length === 1) throw new PatchError('id と part は set で変えられません (replace を使う)');
+      setPath(f.block, path, op.value === undefined ? null : op.value);
+      return doc;
+    }
+    case 'set-doc': {
+      const path = parsePath(op.path);
+      if (path[0] === 'body') throw new PatchError('body は set-doc で変えられません (ブロックの操作を使う)');
+      setPath(doc, path, op.value === undefined ? null : op.value);
+      return doc;
+    }
+    case 'replace': {
+      const f = findJs(doc, op.id, slots);
+      if (!f) throw new PatchError(`ブロックがありません: ${op.id}`);
+      if (!isObj(op.block) || op.block.id !== op.id) throw new PatchError('replace の block には同じ id を書いてください (id は変えない)');
+      f.list[f.index] = clone(op.block);
+      return doc;
+    }
+    case 'insert': {
+      if (!isObj(op.block)) throw new PatchError('insert には block を書いてください');
+      const t = targetJs(doc, op, slots);
+      t.list.splice(t.index, 0, clone(op.block));
+      return doc;
+    }
+    case 'delete': {
+      const f = findJs(doc, op.id, slots);
+      if (!f) throw new PatchError(`ブロックがありません: ${op.id}`);
+      f.list.splice(f.index, 1);
+      return doc;
+    }
+    case 'move': {
+      const f = findJs(doc, op.id, slots);
+      if (!f) throw new PatchError(`ブロックがありません: ${op.id}`);
+      const [block] = f.list.splice(f.index, 1);
+      if (op.parent === op.id) throw new PatchError('ブロックを自分の中には移せません');
+      const t = targetJs(doc, op, slots);
+      t.list.splice(t.index, 0, block);
+      return doc;
+    }
+    default:
+      throw new PatchError(`知らない操作です: ${op.op}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// YAML の原文の差し替え
+// ---------------------------------------------------------------------------
+const lineStart = (src, pos) => src.lastIndexOf('\n', pos - 1) + 1;
+function lineEndAfter(src, pos) {
+  const i = src.indexOf('\n', pos);
+  return i < 0 ? src.length : i + 1;
+}
+const column = (src, pos) => pos - lineStart(src, pos);
+const spaces = (n) => ' '.repeat(n);
+
+/** ブロック (YAML の map) を探す: { seq, index, node, parentMap } */
+function findYaml(doc, id, slots) {
+  let found = null;
+  const visit = (seq, parentMap) => {
+    if (!isSeq(seq) || found) return;
+    seq.items.forEach((node, i) => {
+      if (found || !isMap(node)) return;
+      if (node.get('id') === id) { found = { seq, index: i, node, parentMap }; return; }
+      for (const s of slots) visit(node.get(s, true), node);
+    });
+  };
+  visit(doc.contents?.get?.('body', true), null);
+  return found;
+}
+
+/** 列の要素 (ブロック) の原文の範囲 [行頭, 次の行頭)。'-' の位置も返す */
+function itemSpan(src, node) {
+  const start = lineStart(src, node.range[0]);
+  const head = src.slice(start, node.range[0]);
+  const dash = head.lastIndexOf('-');
+  if (dash < 0 || head.slice(0, dash).trim()) return null; // '- ' で始まる行でなければ扱わない
+  const end = lineEndAfter(src, Math.max(node.range[1] - 1, node.range[0]));
+  return { start, end, indent: dash };
+}
+
+/** ブロックを、'-' の位置 indent の列の要素として書く */
+function blockText(block, indent) {
+  const lines = stringify(block, STRINGIFY).replace(/\n$/, '').split('\n');
+  return lines.map((l, i) => spaces(indent) + (i === 0 ? '- ' : '  ') + l).join('\n') + '\n';
+}
+
+/** 値を、キーの位置 keyIndent の map の値として書く (先頭の空白を含む。末尾の改行は含まない) */
+function valueText(value, keyIndent) {
+  if (value !== null && typeof value === 'object') {
+    if (Array.isArray(value) && !value.length) return ' []';
+    if (!Array.isArray(value) && !Object.keys(value).length) return ' {}';
+    const body = stringify(value, STRINGIFY).replace(/\n$/, '');
+    return '\n' + body.split('\n').map((l) => spaces(keyIndent + 2) + l).join('\n');
+  }
+  const s = stringify(value, STRINGIFY).replace(/\n$/, '');
+  if (!s.includes('\n')) return ' ' + s;
+  // 複数行の文字 (| ブロック): 1 行目の記号のあと、行ごとに字下げする
+  const [first, ...rest] = s.split('\n');
+  return ' ' + first + '\n' + rest.map((l) => (l ? spaces(keyIndent + 2) + l.replace(/^ {2}/, '') : l)).join('\n');
+}
+
+/** 流れの書き方 ({ } や [ ]) の中に置く値 */
+function flowText(value) {
+  if (value !== null && typeof value === 'object') return JSON.stringify(value);
+  if (typeof value === 'string') {
+    const plain = /^[^\s,[\]{}#&*!|>'"%@`:?-]([^,[\]{}#\n]*[^\s,[\]{}#\n])?$/.test(value) && !value.includes(': ')
+      && !/^(true|false|null|~|[-+]?(\d|\.\d))/i.test(value);
+    return plain ? value : JSON.stringify(value);
+  }
+  return String(value);
+}
+
+/** 原文の差し替えを試みる。できなければ null (Document API で書き直す) */
+function spliceYaml(src, op, slots, expected) {
+  const doc = parseDocument(src, { version: '1.2', uniqueKeys: true });
+  if (doc.errors.length) return null;
+  const replaceRange = (a, b, text) => src.slice(0, a) + text + src.slice(b);
+
+  if (op.op === 'delete') {
+    const f = findYaml(doc, op.id, slots);
+    if (!f || f.seq.flow) return null;
+    const span = itemSpan(src, f.node);
+    if (!span) return null;
+    return replaceRange(span.start, span.end, '');
+  }
+
+  if (op.op === 'replace') {
+    const f = findYaml(doc, op.id, slots);
+    if (!f || f.seq.flow) return null;
+    const span = itemSpan(src, f.node);
+    if (!span) return null;
+    return replaceRange(span.start, span.end, blockText(op.block, span.indent));
+  }
+
+  if (op.op === 'insert' || op.op === 'move') {
+    let text = src;
+    // 移すときは、元の原文 (書き方・コメントを含む) をそのまま切り取り、字下げだけをずらして入れる
+    let moved = null;
+    if (op.op === 'move') {
+      const f = findYaml(doc, op.id, slots);
+      if (!f || f.seq.flow) return null;
+      const span = itemSpan(src, f.node);
+      if (!span) return null;
+      moved = { text: src.slice(span.start, span.end), indent: span.indent };
+      text = replaceRange(span.start, span.end, '');
+    }
+    const render = (indent) => {
+      if (!moved) return blockText(op.block, indent);
+      const delta = indent - moved.indent;
+      if (!delta) return moved.text;
+      return moved.text.split('\n').map((l) => (!l ? l : delta > 0 ? spaces(delta) + l : l.slice(Math.min(-delta, l.length - l.trimStart().length)))).join('\n');
+    };
+    const d2 = op.op === 'move' ? parseDocument(text, { version: '1.2' }) : doc;
+    let seq, parentMap = null;
+    if (op.parent) {
+      const p = findYaml(d2, op.parent, slots);
+      if (!p) return null;
+      parentMap = p.node;
+      seq = parentMap.get(op.slot || 'children', true);
+    } else seq = d2.contents.get('body', true);
+    if (seq && (!isSeq(seq) || seq.flow)) return null;
+    const items = seq ? seq.items.filter(isMap) : [];
+    let index = items.length;
+    const ref = op.before ?? op.after;
+    if (ref != null) {
+      const i = items.findIndex((n) => n.get('id') === ref);
+      if (i < 0) return null;
+      index = op.before != null ? i : i + 1;
+    } else if (Number.isInteger(op.index)) index = Math.max(0, Math.min(items.length, op.index));
+    if (items.length) {
+      const anchor = items[Math.min(index, items.length - 1)];
+      const span = itemSpan(text, anchor);
+      if (!span) return null;
+      const at = index < items.length ? span.start : span.end;
+      let piece = render(span.indent);
+      // 並びが空行で区切られていれば、足したブロックも空行で区切る
+      if (index >= items.length && text[at] === '\n') piece = '\n' + piece;
+      else if (index < items.length && text.slice(Math.max(0, at - 2), at) === '\n\n') piece += '\n';
+      return text.slice(0, at) + piece + text.slice(at);
+    }
+    if (!parentMap) return null; // 空の body は Document API に任せる
+    if (parentMap.flow) return null;
+    // 親に children のキーがない (または空): 親の map の最後に足す
+    if (seq) return null; // children: [] のような空の列は Document API に任せる
+    const firstKey = parentMap.items[0]?.key;
+    if (!firstKey?.range) return null;
+    const keyIndent = column(text, firstKey.range[0]);
+    const lastPair = parentMap.items[parentMap.items.length - 1];
+    const endNode = lastPair.value || lastPair.key;
+    const at = lineEndAfter(text, Math.max(endNode.range[1] - 1, endNode.range[0]));
+    const key = op.slot || 'children';
+    return text.slice(0, at) + `${spaces(keyIndent)}${key}:\n` + render(keyIndent + 2) + text.slice(at);
+  }
+
+  if (op.op === 'set' || op.op === 'set-doc') {
+    let map;
+    let path;
+    if (op.op === 'set') {
+      const f = findYaml(doc, op.id, slots);
+      if (!f) return null;
+      map = f.node;
+      path = parsePath(op.field);
+    } else {
+      map = doc.contents;
+      path = parsePath(op.path);
+    }
+    // 親のコレクションまでたどる (途中に流れの書き方があれば inFlow)
+    let cur = map, inFlow = !!map.flow;
+    for (let i = 0; i < path.length - 1; i++) {
+      const next = cur.get(path[i], true);
+      if (!next || !(isMap(next) || isSeq(next))) return null; // 途中が無い: Document API に任せる
+      cur = next;
+      inFlow = inFlow || !!cur.flow;
+    }
+    const last = path[path.length - 1];
+    const value = op.value === undefined ? null : op.value;
+    if (isSeq(cur)) {
+      if (typeof last !== 'number' || value === null) return null;
+      const node = cur.items[last];
+      if (!node || !isScalar(node) || (value !== null && typeof value === 'object')) return null;
+      return replaceRange(node.range[0], node.range[1], inFlow ? flowText(value) : valueText(value, column(src, node.range[0]) - 2).slice(1));
+    }
+    if (!isMap(cur)) return null;
+    const pair = cur.items.find((p) => isPair(p) && isScalar(p.key) && p.key.value === last);
+    if (value === null) {
+      if (!pair) return src;
+      if (inFlow || !pair.key.range) return null;
+      const a = lineStart(src, pair.key.range[0]);
+      if (src.slice(a, pair.key.range[0]).trim()) return null; // 同じ行にほかのキーがある
+      const endNode = pair.value || pair.key;
+      return replaceRange(a, lineEndAfter(src, Math.max(endNode.range[1] - 1, endNode.range[0])), '');
+    }
+    if (pair && pair.value && pair.key.range) {
+      const v = pair.value;
+      if (inFlow) {
+        if (value !== null && typeof value === 'object') return null;
+        return replaceRange(v.range[0], v.range[1], flowText(value));
+      }
+      const keyIndent = column(src, pair.key.range[0]);
+      const keyEnd = pair.key.range[1];
+      // 「key:」の直後から値の終わりまでを書き直す (ブロックの値・複数行の文字にも対応)
+      const colon = src.indexOf(':', keyEnd);
+      if (colon < 0) return null;
+      const oldEnd = v.range[1];
+      const endsWithNewline = src[oldEnd - 1] === '\n';
+      let text = valueText(value, keyIndent);
+      if (endsWithNewline && !text.endsWith('\n')) text += '\n';
+      return replaceRange(colon + 1, oldEnd, text);
+    }
+    if (pair) return null;
+    // キーが無い: map の最後に足す
+    if (inFlow || cur.flow) {
+      if (value !== null && typeof value === 'object') return null;
+      const close = src.lastIndexOf('}', cur.range[1]);
+      if (close < 0) return null;
+      const before = src.slice(0, close).replace(/\s*$/, '');
+      return before + `, ${last}: ${flowText(value)} ` + src.slice(close);
+    }
+    const firstKey = cur.items[0]?.key;
+    if (!firstKey?.range) return null;
+    const keyIndent = column(src, firstKey.range[0]);
+    const lastPair = cur.items[cur.items.length - 1];
+    const endNode = lastPair.value || lastPair.key;
+    const at = lineEndAfter(src, Math.max(endNode.range[1] - 1, endNode.range[0]));
+    const prefix = src[at - 1] === '\n' || at === 0 ? '' : '\n';
+    return src.slice(0, at) + prefix + spaces(keyIndent) + last + ':' + valueText(value, keyIndent) + '\n' + src.slice(at);
+  }
+  return null;
+}
+
+/** Document API で書き直す (差し替えで書けないとき。書式が一部変わる) */
+function rewriteYaml(src, expected) {
+  const doc = parseDocument(src, { version: '1.2' });
+  // 最上位のキーごとに、変わったものだけを差し替える (変わっていないキーの書式は保つ)
+  const before = doc.toJS();
+  for (const key of new Set([...Object.keys(before), ...Object.keys(expected)])) {
+    if (JSON.stringify(before[key]) === JSON.stringify(expected[key])) continue;
+    if (expected[key] === undefined) doc.delete(key);
+    else doc.set(key, doc.createNode(expected[key]));
+  }
+  return doc.toString(STRINGIFY);
+}
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * 原文に操作を当てる。
+ * @param {string} src 元データの原文 (YAML)
+ * @param {object[]} ops 操作の配列
+ * @param {object} catalog loadCatalog() の結果 (スロットの名前と検証に使う)
+ * @param {{ baseDir?: string, validate?: boolean }} [opts]
+ * @returns {{ text: string, doc: object, reformatted: number[], warnings: object[] }}
+ *   検証で誤りがあれば PatchError (errors に検証の誤り) を投げる
+ */
+export function patchSource(src, ops, catalog, { baseDir, validate: check = true } = {}) {
+  if (!Array.isArray(ops) || !ops.length) throw new PatchError('ops (操作の配列) を書いてください');
+  const slots = ['children', ...new Set([...catalog.parts.values()].flatMap((p) => p.slots || []))];
+  const crlf = /\r\n/.test(src);
+  let text = src.replace(/\r\n/g, '\n');
+  let current = parseSource(text);
+  const reformatted = [];
+  ops.forEach((op, i) => {
+    let expected;
+    try { expected = applyJs(current, op, slots); } catch (e) {
+      if (e instanceof PatchError) { e.index = i; e.message = `ops[${i}]: ${e.message}`; }
+      throw e;
+    }
+    let next = null;
+    try { next = spliceYaml(text, op, slots, expected); } catch { next = null; }
+    let ok = false;
+    if (next != null) {
+      try { ok = same(parseSource(next), expected); } catch { ok = false; }
+    }
+    if (!ok) {
+      next = rewriteYaml(text, expected);
+      reformatted.push(i);
+      if (!same(parseSource(next), expected)) throw new PatchError(`ops[${i}]: 書き換えた結果を読み直すと内容が一致しません`, { index: i });
+    }
+    text = next;
+    current = expected;
+  });
+  let warnings = [];
+  if (check) {
+    const r = validate(current, catalog, { baseDir });
+    if (!r.ok) throw new PatchError('書き換えた文書に誤りがあるので、書き込みませんでした', { errors: r.errors });
+    warnings = r.warnings;
+  }
+  return { text: crlf ? text.replace(/\n/g, '\r\n') : text, doc: current, reformatted, warnings };
+}

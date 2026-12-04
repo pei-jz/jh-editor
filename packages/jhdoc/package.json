@@ -2,18 +2,21 @@
   "name": "@jh/jhdoc",
   "version": "0.1.0",
   "private": true,
-  "description": "JH Doc: YAML のデータから、決まった部品とテーマで 1 ファイルの HTML 資料を描画するエンジン",
+  "description": "JH Doc: YAML のデータから、決まった部品とテーマで 1 ファイルの HTML 資料を描画するエンジン (検証・書き換え・監査・PDF を含む)",
   "type": "module",
   "license": "MIT",
   "main": "src/index.js",
   "exports": {
-    ".": "./src/index.js"
+    ".": "./src/index.js",
+    "./patch": "./src/patch.js",
+    "./browser": "./src/browser.js"
   },
   "bin": {
     "jhdoc": "bin/jhdoc.mjs"
   },
   "dependencies": {
     "ajv": "^8.17.1",
-    "yaml": "^2.8.0"
+    "yaml": "^2.8.0",
+    "playwright-core": "^1.58.2"
   }
 }

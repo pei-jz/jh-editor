@@ -1,0 +1,18 @@
+{
+  "name": "@jh/jhdoc-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "JH Doc の MCP サーバー: AI がデータ (YAML) だけを書いて資料を作り、ブロック id で部分的に直し、検証・描画・監査する",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "jhdoc-mcp": "server.mjs"
+  },
+  "dependencies": {
+    "@jh/jhdoc": "file:../jhdoc",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "playwright-core": "^1.58.2",
+    "yaml": "^2.8.0",
+    "zod": "^4.6.7"
+  }
+}

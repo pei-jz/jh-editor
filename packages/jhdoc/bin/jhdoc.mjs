@@ -1,26 +1,56 @@
 #!/usr/bin/env node
 // JH Doc の CLI
 //
-//   node packages/jhdoc/bin/jhdoc.mjs render <in.jhdoc.yaml> -o <out.html> [--no-source] [--brand <dir>]
-//   node packages/jhdoc/bin/jhdoc.mjs validate <in.jhdoc.yaml>
+//   jhdoc render <in.jhdoc.yaml> [-o <out.html>] [--no-source] [--brand <dir>]
+//   jhdoc validate <in.jhdoc.yaml>
+//   jhdoc audit <in.jhdoc.yaml | out.html>                 ブラウザで開いて監査 (はみ出し・未記入など)
+//   jhdoc pdf <in.jhdoc.yaml | out.html> [-o <out.pdf>]    PDF (document は A4 縦、slides は 1 枚 1 ページ)
+//   jhdoc screenshot <in.jhdoc.yaml | out.html> [-o <dir>] [--pages 1,3] [--mobile]
 //
-// 終了コード: 0 = 成功、1 = 検証の誤り、2 = 使い方の誤り・読めないファイル
+// audit / pdf / screenshot は Chrome / Edge (または playwright の同梱ブラウザ) を使う。
+// 入力が .jhdoc.yaml なら、一時ファイルに描画してから開く。
+// 終了コード: 0 = 成功、1 = 検証の誤り・監査の指摘、2 = 使い方の誤り・読めないファイル
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { renderFile, validateFile, loadBrand, LoadError, ValidationError } from '../src/index.js';
 
 const USAGE = `使い方:
   jhdoc render <in.jhdoc.yaml> [-o <out.html>] [--no-source] [--brand <brand フォルダ>]
-  jhdoc validate <in.jhdoc.yaml>`;
+  jhdoc validate <in.jhdoc.yaml>
+  jhdoc audit <in.jhdoc.yaml | out.html>
+  jhdoc pdf <in.jhdoc.yaml | out.html> [-o <out.pdf>]
+  jhdoc screenshot <in.jhdoc.yaml | out.html> [-o <出力フォルダ>] [--pages 1,3] [--mobile]`;
+
+const COMMANDS = ['render', 'validate', 'audit', 'pdf', 'screenshot'];
 
 function formatIssue(e) {
-  const where = [e.id && `[${e.id}]`, e.line && `${e.line} 行目`].filter(Boolean).join(' ');
+  const where = [e.id && `[${e.id}]`, e.line && `${e.line} 行目`, e.slide && `スライド ${e.slide}`].filter(Boolean).join(' ');
   return `  ${where ? where + ' ' : ''}${e.message}`;
 }
 
 function report(errors = [], warnings = []) {
   if (errors.length) console.error(`誤り ${errors.length} 件:\n${errors.map(formatIssue).join('\n')}`);
   if (warnings.length) console.error(`注意 ${warnings.length} 件:\n${warnings.map(formatIssue).join('\n')}`);
+}
+
+const baseName = (input) => input.replace(/\.jhdoc\.(ya?ml|json)$/i, '').replace(/\.html?$/i, '');
+
+/** 入力が元データなら一時ファイルに描画して、その HTML のパスを返す */
+async function htmlFor(input, args) {
+  if (/\.html?$/i.test(input)) return { file: input, cleanup() {} };
+  const brand = args.brand ? loadBrand(args.brand) : null;
+  const { html } = await renderFile(input, { brand });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jhdoc-'));
+  const file = path.join(dir, path.basename(baseName(input)) + '.html');
+  fs.writeFileSync(file, html);
+  return { file, cleanup() { fs.rmSync(dir, { recursive: true, force: true }); } };
+}
+
+/** 監査の指摘を 1 行ずつの文にする */
+export function describeIssue(x) {
+  const detail = x.message || [x.text && `「${x.text}」`, x.overflowPx && `${x.overflowPx}px はみ出し`, x.clippedPx && `${x.clippedPx}px 切れ`, x.overlap && `${x.overlap} 重なり`, x.ratio && `コントラスト比 ${x.ratio}`].filter(Boolean).join(' ');
+  return { id: x.id, slide: x.slide, message: `${x.type}: ${detail}` };
 }
 
 async function main(argv) {
@@ -31,33 +61,69 @@ async function main(argv) {
     if (a === '-o' || a === '--out') args.out = rest[++i];
     else if (a === '--no-source') args.noSource = true;
     else if (a === '--brand') args.brand = rest[++i];
+    else if (a === '--pages') args.pages = String(rest[++i] || '').split(',').map(Number).filter((n) => n > 0);
+    else if (a === '--mobile') args.mobile = true;
     else if (a.startsWith('-')) { console.error(`知らないオプションです: ${a}\n${USAGE}`); return 2; }
     else args._.push(a);
   }
   const input = args._[0];
-  if (!cmd || !input || !['render', 'validate'].includes(cmd)) { console.error(USAGE); return 2; }
+  if (!cmd || !input || !COMMANDS.includes(cmd)) { console.error(USAGE); return 2; }
   if (!fs.existsSync(input)) { console.error(`ファイルがありません: ${input}`); return 2; }
 
-  if (cmd === 'validate') {
-    const r = await validateFile(input);
-    report(r.errors, r.warnings);
-    if (r.ok) console.log(`OK: ${input}`);
-    return r.ok ? 0 : 1;
-  }
-
-  const out = args.out || input.replace(/\.jhdoc\.(ya?ml|json)$/i, '') + '.html';
   try {
-    const brand = args.brand ? loadBrand(args.brand) : null;
-    const { html, warnings } = await renderFile(input, { source: !args.noSource, brand });
-    fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
-    fs.writeFileSync(out, html);
-    report([], warnings);
-    console.log(`書き出しました: ${out}`);
-    return 0;
+    if (cmd === 'validate') {
+      const r = await validateFile(input);
+      report(r.errors, r.warnings);
+      if (r.ok) console.log(`OK: ${input}`);
+      return r.ok ? 0 : 1;
+    }
+
+    if (cmd === 'render') {
+      const out = args.out || baseName(input) + '.html';
+      const brand = args.brand ? loadBrand(args.brand) : null;
+      const { html, warnings } = await renderFile(input, { source: !args.noSource, brand });
+      fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
+      fs.writeFileSync(out, html);
+      report([], warnings);
+      console.log(`書き出しました: ${out}`);
+      return 0;
+    }
+
+    const browser = await import('../src/browser.js');
+    const target = await htmlFor(input, args);
+    try {
+      if (cmd === 'audit') {
+        const r = await browser.auditHtml(target.file);
+        const issues = r.issues.map(describeIssue)
+          .concat(r.errors.map((m) => ({ message: `JS のエラー: ${m}` })), r.warnings.map((m) => ({ message: `警告: ${m}` })), r.externalRequests.map((u) => ({ message: `外部への通信: ${u}` })));
+        if (issues.length) console.error(`指摘 ${issues.length} 件:\n${issues.map(formatIssue).join('\n')}`);
+        else console.log(`指摘なし (${r.type}): ${input}`);
+        return issues.length ? 1 : 0;
+      }
+      if (cmd === 'pdf') {
+        const out = args.out || baseName(input) + '.pdf';
+        await browser.pdfHtml(target.file, out);
+        console.log(`書き出しました: ${out}`);
+        return 0;
+      }
+      // screenshot
+      const dir = args.out || baseName(input) + '.shots';
+      const r = await browser.screenshotHtml(target.file, { pages: args.pages, mobile: args.mobile });
+      fs.mkdirSync(dir, { recursive: true });
+      r.images.forEach((img, i) => {
+        const file = path.join(dir, `${String((args.pages && args.pages[i]) || i + 1).padStart(2, '0')}.jpg`);
+        fs.writeFileSync(file, img.data);
+        console.log(`${img.label}: ${file}`);
+      });
+      return 0;
+    } finally {
+      target.cleanup();
+      await browser.closeBrowser();
+    }
   } catch (e) {
     if (e instanceof LoadError || e instanceof ValidationError) { report(e.errors, e.warnings); return 1; }
     throw e;
   }
 }
 
-main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e) => { console.error(e); process.exitCode = 2; });
+main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e) => { console.error(e.message || e); process.exitCode = 2; });

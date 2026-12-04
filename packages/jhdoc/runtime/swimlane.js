@@ -161,7 +161,7 @@
 
     var ge = s('g', { class: 'sl-edges' }, svg);
     var gn = s('g', { class: 'sl-nodes' }, svg);
-    var nodeEls = {}, edgeEls = [];
+    var nodeEls = {}, edgeEls = [], labels = [];
 
     // ノード
     L.nodes.forEach(function (n) {
@@ -214,7 +214,8 @@
         var aEdge = a.lane === upper ? ac - sa : ac - sa;
         var bEdge = bc - sb;
         pts = [[am, aEdge], [am, edge], [bm, edge], [bm, bEdge]];
-        labelAt = [(am + bm) / 2, edge, 'above'];
+        // 戻りの矢印のラベルは線の下 (レーンの内側) に置く。上に置くと図の上端で切れる
+        labelAt = [(am + bm) / 2, edge, 'below'];
       }
       var xy = pts.map(function (p) { return P(p[0], p[1]); });
       var g = s('g', { class: 'sl-edge' + (e.back ? ' is-back' : ''), 'data-from': e.from, 'data-to': e.to }, ge);
@@ -223,10 +224,20 @@
         var lp = P(labelAt[0], labelAt[1]);
         var t = s('text', { class: 'sl-edge-label', x: lp[0], y: lp[1] }, g);
         if (labelAt[2] === 'above') { t.setAttribute('y', LR ? lp[1] - 10 : lp[1]); if (!LR) { t.setAttribute('x', lp[0] + 10); t.setAttribute('text-anchor', 'start'); } }
+        else if (labelAt[2] === 'below') { t.setAttribute('y', LR ? lp[1] + 22 : lp[1]); if (!LR) { t.setAttribute('x', lp[0] - 10); t.setAttribute('text-anchor', 'end'); } }
         else { t.setAttribute(LR ? 'x' : 'y', (LR ? lp[0] : lp[1]) + (LR ? 8 : -8)); if (LR) t.setAttribute('text-anchor', 'start'); }
         t.textContent = e.label;
+        labels.push(t);
       }
       edgeEls.push({ el: g, from: e.from, to: e.to });
+    });
+    // ラベルの下に背景の四角を敷く (文字の縁取りだと、PDF の文字が二重になり検索できない)
+    labels.forEach(function (t) {
+      try {
+        var b = t.getBBox();
+        if (!b.width) return;
+        t.parentNode.insertBefore(s('rect', { x: b.x - 4, y: b.y - 1, width: b.width + 8, height: b.height + 2, rx: 4, class: 'sl-edge-label-bg' }), t);
+      } catch (err) { /* 表示されていない (display: none) ときは測れない */ }
     });
 
     // 詳細パネル

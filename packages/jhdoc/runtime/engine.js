@@ -559,6 +559,12 @@
    *   data     : 部品のデータの誤り (図の矢印・データの流れが存在しない id を指している など)
    * 見た目の良し悪しまでは判定できないので、スクリーンショットでの確認と組み合わせる。
    */
+  /** JH Doc: 指摘の要素のいちばん近いブロック id (AI が直す場所を探せるように。jhdoc で追加) */
+  function jhIdOf(e) {
+    var h = e && e.closest ? e.closest('[data-jh-id]') : null;
+    return h ? h.getAttribute('data-jh-id') : null;
+  }
+
   function audit(options) {
     var tol = (options && options.tolerance) || 2;
     document.body.classList.add('deck-auditing');
@@ -604,14 +610,14 @@
         // はみ出し
         if (!e.closest('.allow-overflow')) {
           var worst = Math.max((r.left - b.left) / k, (b.right - r.right) / k, (r.top - b.top) / k, (b.bottom - r.bottom) / k);
-          if (worst > tol) issues.push({ type: 'overflow', slide: i + 1, element: describe(e), overflowPx: Math.round(worst), text: textOf(e) });
+          if (worst > tol) issues.push({ type: 'overflow', slide: i + 1, element: describe(e), id: jhIdOf(e), overflowPx: Math.round(worst), text: textOf(e) });
           // 余白への食い込み (コードが横に伸びて段組みを押し広げた など)。いちばん外側の要素だけを報告する
           else if (!inSvg && e !== s && inFlow(e, s) && !intruders.some(function (x) { return x.contains(e); })) {
             var side = { left: (safe.left - b.left) / k, right: (b.right - safe.right) / k, top: (safe.top - b.top) / k, bottom: (b.bottom - safe.bottom) / k };
             var dir = Object.keys(side).reduce(function (p, q) { return side[q] > side[p] ? q : p; });
             if (side[dir] > tol) {
               intruders.push(e);
-              issues.push({ type: 'overflow', slide: i + 1, element: describe(e), area: 'margin', direction: dir, overflowPx: Math.round(side[dir]), text: textOf(e) });
+              issues.push({ type: 'overflow', slide: i + 1, element: describe(e), id: jhIdOf(e), area: 'margin', direction: dir, overflowPx: Math.round(side[dir]), text: textOf(e) });
             }
           }
         }
@@ -621,14 +627,14 @@
           if (!inSvg && paintsBox(cs)) boxes = boxes.concat([b]);
           if (boxes.some(function (q) { return q.left < pn.right && q.right > pn.left && q.top < pn.bottom && q.bottom > pn.top; })) {
             pnHits.push(e);
-            issues.push({ type: 'overlap', slide: i + 1, element: describe(e) + ' × ページ番号', text: textOf(e) });
+            issues.push({ type: 'overlap', slide: i + 1, element: describe(e) + ' × ページ番号', id: jhIdOf(e), text: textOf(e) });
           }
         }
         // 内部で切れている
         if (!inSvg && e !== s && cs.overflowX !== 'visible' && cs.overflowY !== 'visible' && !e.closest('.allow-overflow')) {
           var clipY = e.scrollHeight - e.clientHeight, clipX = e.scrollWidth - e.clientWidth;
           if (clipY > tol || clipX > tol) {
-            issues.push({ type: 'clipped', slide: i + 1, element: describe(e), clippedPx: Math.max(clipX, clipY), direction: clipX > clipY ? 'horizontal' : 'vertical', text: textOf(e) });
+            issues.push({ type: 'clipped', slide: i + 1, element: describe(e), id: jhIdOf(e), clippedPx: Math.max(clipX, clipY), direction: clipX > clipY ? 'horizontal' : 'vertical', text: textOf(e) });
           }
         }
         // 文字を持つ要素 (重なり・コントラストの対象)
@@ -637,7 +643,7 @@
           texts.push({ e: e, rects: rects });
           if (!inSvg && !e.closest('.allow-low-contrast')) {
             var ratio = contrastOf(e, cs);
-            if (ratio != null && ratio < 3) issues.push({ type: 'contrast', slide: i + 1, element: describe(e), ratio: Math.round(ratio * 100) / 100, text: textOf(e) });
+            if (ratio != null && ratio < 3) issues.push({ type: 'contrast', slide: i + 1, element: describe(e), id: jhIdOf(e), ratio: Math.round(ratio * 100) / 100, text: textOf(e) });
           }
         }
       });
@@ -646,7 +652,7 @@
       var title = s.querySelector(':scope > h2:first-child, :scope > .slide-title');
       if (title && !/(^|\s)layout-/.test(s.className) && !title.classList.contains('allow-wrap')) {
         var lines = lineCount(title);
-        if (lines > 1) issues.push({ type: 'wrap', slide: i + 1, element: describe(title), lines: lines, text: textOf(title) });
+        if (lines > 1) issues.push({ type: 'wrap', slide: i + 1, element: describe(title), id: jhIdOf(title), lines: lines, text: textOf(title) });
       }
 
       // 文字同士の重なり (親子関係にあるものは除く)
@@ -657,7 +663,7 @@
           if (A.e.closest('.allow-overlap') || B.e.closest('.allow-overlap')) continue;
           var hit = overlapRatio(A.rects, B.rects);
           if (hit > 0.2) {
-            issues.push({ type: 'overlap', slide: i + 1, element: describe(A.e) + ' × ' + describe(B.e), overlap: Math.round(hit * 100) + '%', text: textOf(A.e) + ' × ' + textOf(B.e) });
+            issues.push({ type: 'overlap', slide: i + 1, element: describe(A.e) + ' × ' + describe(B.e), id: jhIdOf(A.e), overlap: Math.round(hit * 100) + '%', text: textOf(A.e) + ' × ' + textOf(B.e) });
           }
         }
       }
@@ -666,14 +672,14 @@
       s.querySelectorAll('img').forEach(function (img) {
         if (img.hasAttribute('data-asset') && !img.getAttribute('src')) return; // asset として報告済み
         if (!img.getAttribute('src') || (img.complete && !img.naturalWidth)) {
-          issues.push({ type: 'image', slide: i + 1, element: describe(img), src: (img.getAttribute('src') || '(なし)').slice(0, 60) });
+          issues.push({ type: 'image', slide: i + 1, element: describe(img), id: jhIdOf(img), src: (img.getAttribute('src') || '(なし)').slice(0, 60) });
         }
       });
     });
 
     missingAssets.forEach(function (m) {
       var sec = m.el.closest('section.slide');
-      issues.push({ type: 'asset', slide: sec ? slides.indexOf(sec) + 1 : 0, element: describe(m.el), asset: m.name });
+      issues.push({ type: 'asset', slide: sec ? slides.indexOf(sec) + 1 : 0, element: describe(m.el), id: jhIdOf(m.el), asset: m.name });
     });
     auditors.forEach(function (fn) {
       try { issues.push.apply(issues, fn() || []); } catch (e) { console.error('[deck] 検査に失敗しました', e); }

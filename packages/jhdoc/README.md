@@ -27,7 +27,17 @@ node packages/jhdoc/bin/jhdoc.mjs render proposal.jhdoc.yaml -o proposal.html
 | `--no-source` | 元データ (`application/jhdoc+json`) を埋め込まない |
 | `--brand <dir>` | 帯の中身 (`brand.json`: `name` / `label` / `logo`) のあるフォルダ |
 
-終了コード: 0 = 成功、1 = 検証の誤り、2 = 使い方の誤り・読めないファイル。
+ブラウザを使う道具 (Chrome / Edge。環境変数 `CHROME_PATH` で指定できる):
+
+```powershell
+node packages/jhdoc/bin/jhdoc.mjs audit proposal.jhdoc.yaml
+node packages/jhdoc/bin/jhdoc.mjs pdf proposal.jhdoc.yaml -o proposal.pdf
+node packages/jhdoc/bin/jhdoc.mjs screenshot proposal.jhdoc.yaml --pages 1,3 --mobile
+```
+
+`audit` の指摘にはブロック id が付く。`pdf` は document を A4 縦 (印刷の CSS のとおり)、slides を 1 枚 1 ページで出す。
+
+終了コード: 0 = 成功、1 = 検証の誤り・監査の指摘、2 = 使い方の誤り・読めないファイル。
 
 ```js
 import { loadCatalog, loadFile, validate, render } from './packages/jhdoc/src/index.js';
@@ -35,7 +45,13 @@ const catalog = await loadCatalog();
 const doc = loadFile('proposal.jhdoc.yaml');
 const { errors, warnings } = validate(doc, catalog, { baseDir: '.' });
 const { html } = render(doc, catalog, { baseDir: '.' });
+
+// 部分的な書き換え (原文の該当範囲だけを差し替える。書き込む前に検証する)
+import { patchSource } from './packages/jhdoc/src/patch.js';
+const { text } = patchSource(src, [{ op: 'set', id: 'why-split', field: 'title', value: '新しい題' }], catalog);
 ```
+
+AI からは MCP サーバー (`packages/jhdoc-mcp`) を通して使う。
 
 ## 構成
 
@@ -64,4 +80,4 @@ part.json の独自のキー: `topOnly` (最上位だけ)、`parents` (入れ子
 `runtime/` の `engine.*` `components.js` `diagrams.*`、`runtime/base.css` と各部品の `style.css` の元、`themes/` は
 [jh-presentation](https://github.com/pei-jz/jh-presentation) (MIT License, Copyright (c) 2026 pei-jz) から移したもの。
 出力の HTML には、その MIT ライセンスの文面を入れている。
-移したものに加えた変更: `diagrams.js` は矢印のラベルに合わせて段の間隔を広げる、`engine.js` の監査は `.jh-sr-only` (図の文字の見えない一覧) を見ない。
+移したものに加えた変更: `diagrams.js` は矢印のラベルに合わせて段の間隔を広げる、`engine.js` の監査は `.jh-sr-only` (図の文字の見えない一覧) を見ず、指摘にブロック id (`id`) を添える。`src/browser.js` は jh-presentation の `mcp/render.mjs` を移したもの。
