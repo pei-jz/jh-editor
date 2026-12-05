@@ -189,3 +189,23 @@ export async function pdfHtml(file, outFile) {
     return outFile;
   });
 }
+
+/**
+ * 画像を格子に並べた 1 枚の JPEG にする (preview_themes で使う)。
+ * @param {Array<{ label: string, data: Buffer }>} tiles
+ */
+export async function composeImages(tiles, { columns = 2, width = 640, quality = 80 } = {}) {
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const cells = tiles.map((t) => `<figure><img src="data:image/jpeg;base64,${t.data.toString('base64')}" alt=""><figcaption>${esc(t.label)}</figcaption></figure>`).join('');
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+body { margin: 0; padding: 16px; background: #e5e7eb; font: 600 16px/1.4 "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; }
+.grid { display: grid; grid-template-columns: repeat(${columns}, ${width}px); gap: 16px; }
+figure { margin: 0; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+img { display: block; width: 100%; height: auto; }
+figcaption { padding: 8px 12px; color: #1f2937; }
+</style></head><body><div class="grid">${cells}</div></body></html>`;
+  return withPage({ viewport: { width: columns * width + (columns - 1) * 16 + 32, height: 400 } }, async (page) => {
+    await page.setContent(html, { waitUntil: 'load' });
+    return page.screenshot({ type: 'jpeg', quality, fullPage: true });
+  });
+}

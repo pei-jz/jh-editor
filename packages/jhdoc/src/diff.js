@@ -71,7 +71,13 @@ function content(block, part) {
 /** ブロックの見出しにする文字 (題・テキストの先頭) */
 export function blockLabel(b) {
   if (!b) return '';
-  const t = b.title ?? b.caption ?? b.text ?? b.intent ?? b.what;
+  let t = b.title ?? b.caption ?? b.text ?? b.intent ?? b.what ?? b.body;
+  // 題のない部品 (手順・チェックリスト・一覧など) は、先頭の項目の文字にする
+  if (t == null && Array.isArray(b.items) && b.items.length) {
+    const first = b.items[0];
+    t = typeof first === 'string' ? first : first && (first.title ?? first.text ?? first.term ?? first.what ?? first.label);
+    if (typeof t === 'string' && b.items.length > 1) t += ' など';
+  }
   return typeof t === 'string' && t ? (t.length > 24 ? t.slice(0, 24) + '…' : t) : b.id;
 }
 
@@ -90,11 +96,27 @@ export function diffDocs(before, after, catalog) {
   const B = indexBlocks(after, catalog);
   const result = { meta: [], added: [], changed: [], removed: [], moved: [] };
 
-  // body 以外 (meta・theme・assets・brand など)
-  const metaA = leaves(Object.fromEntries(Object.entries(before).filter(([k]) => k !== 'body')), '', {});
-  const metaB = leaves(Object.fromEntries(Object.entries(after).filter(([k]) => k !== 'body')), '', {});
+  // body 以外 (meta・theme・assets・brand など)。
+  // 改訂履歴と承認の記録は行の並びがずれるので、版 (と役割) で突き合わせ、足された行・消された行・変わった行だけを出す
+  const LISTS = { revisions: (r) => String(r?.version), approvals: (a) => `${a?.role}@${a?.version}` };
+  const strip = (doc) => {
+    const out = Object.fromEntries(Object.entries(doc).filter(([k]) => k !== 'body'));
+    if (out.meta && typeof out.meta === 'object') out.meta = Object.fromEntries(Object.entries(out.meta).filter(([k]) => !LISTS[k]));
+    return out;
+  };
+  const metaA = leaves(strip(before), '', {});
+  const metaB = leaves(strip(after), '', {});
   for (const k of [...new Set([...Object.keys(metaA), ...Object.keys(metaB)])].sort()) {
     if (!same(metaA[k], metaB[k])) result.meta.push({ path: k, before: metaA[k], after: metaB[k] });
+  }
+  for (const [name, key] of Object.entries(LISTS)) {
+    const la = Array.isArray(before.meta?.[name]) ? before.meta[name] : [];
+    const lb = Array.isArray(after.meta?.[name]) ? after.meta[name] : [];
+    const ma = new Map(la.map((x) => [key(x), x]));
+    const mb = new Map(lb.map((x) => [key(x), x]));
+    for (const [k, x] of mb) if (!ma.has(k)) result.meta.push({ path: `meta.${name}`, before: undefined, after: x });
+    for (const [k, x] of mb) if (ma.has(k) && !same(ma.get(k), x)) result.meta.push({ path: `meta.${name}`, before: ma.get(k), after: x });
+    for (const [k, x] of ma) if (!mb.has(k)) result.meta.push({ path: `meta.${name}`, before: x, after: undefined });
   }
 
   // 追加: 新しい版だけにあるブロック。親も追加されたものは、親の追加にまとめる

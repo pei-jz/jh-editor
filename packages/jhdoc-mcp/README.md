@@ -9,7 +9,8 @@ JH Doc の MCP サーバー。AI はデータ (YAML) だけを書き、ブロッ
 node packages/jhdoc-mcp/server.mjs --root C:\path\to\workspace
 ```
 
-`--root` (省略するとカレントフォルダ、環境変数 `JHDOC_ROOT` でも指定できる) の中の `.jhdoc.yaml` / `.jhdoc.json` だけを読み書きする。
+作業フォルダは、MCP クライアントが roots を出していればその最初の `file:` フォルダ、出していなければ `--root` (省略するとカレントフォルダ、環境変数 `JHDOC_ROOT` でも指定できる)。
+その中の `.jhdoc.yaml` / `.jhdoc.json` と、`themes/` (自作テーマ)・`blueprints/` (ひな形) だけを読み書きする。
 
 Claude Code などの MCP クライアントの設定例 (`.mcp.json`):
 
@@ -28,15 +29,18 @@ Claude Code などの MCP クライアントの設定例 (`.mcp.json`):
 
 | 道具 | 内容 |
 |---|---|
-| `get_guide` | 型の説明、書き方の規則、部品カタログ (使いどころ・避けること)。`parts` を渡すとその部品のスキーマと見本 |
-| `create_doc` | 新しい文書の骨組みを作る (slides: 表紙と結び / document: 目次と章 1 つ) |
+| `get_guide` | 型の説明、書き方の規則、部品カタログ (使いどころ・避けること)、ひな形の一覧。`parts` でその部品のスキーマと見本、`blueprint` でそのひな形の規則 |
+| `list_blueprints` | ひな形の一覧と、それぞれの構成・書き方の規則 |
+| `create_doc` | 新しい文書を作る。`blueprint` でひな形から (placeholder 入り)、無ければ型の骨組み |
 | `read_doc` | 文書の原文とブロックの木。`id` を渡すとそのブロックだけ |
-| `patch_doc` | `set` / `set-doc` / `replace` / `insert` / `move` / `delete`。原文の該当範囲だけを差し替え、書き込む前に文書全体を検証する |
+| `patch_doc` | `set` / `set-doc` / `replace` / `insert` / `move` / `delete` / `bump`。原文の該当範囲だけを差し替え、書き込む前に文書全体を検証する。final の文書は bump と一緒でなければ変えられない |
 | `validate_doc` | 検証。誤りにはブロック id が付く |
-| `render_doc` | HTML を書き出す。`pdf: true` で PDF も |
+| `render_doc` | HTML を書き出す。`pdf: true` で PDF も。`compare` に前の版 (ファイルか `HEAD~1:path`) を渡すと変更点の表示を入れる |
+| `diff_doc` | 2 つの版の差分 (追加・変更・削除・移動・文書の設定) と、改訂履歴の summary の下書き |
 | `audit_doc` | ブラウザで開いて監査する (slides: はみ出し・重なりなど / document: 未記入・横スクロールなど)。指摘にはブロック id が付く |
 | `screenshot_doc` | スクリーンショット (slides はスライドごと、document は画面の高さごと。`mobile: true` でスマホ幅) |
+| `create_theme` | 自作テーマ (`themes/<id>.theme.yaml`) を作る。CSS は書けず、base・style・tokens だけ |
+| `preview_themes` | 資料を複数のテーマで描き、並べた 1 枚の画像を返す |
 
 `audit_doc` / `screenshot_doc` / PDF は Chrome / Edge を使う (環境変数 `CHROME_PATH` で指定できる。見つからなければ playwright の同梱ブラウザ)。
 
-まだ無い道具 (後の段階): `list_blueprints` (ひな形)、`diff_doc` (版の比較)、`create_theme` / `preview_themes` (自作テーマ)。

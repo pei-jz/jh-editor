@@ -53,6 +53,20 @@ const { text } = patchSource(src, [{ op: 'set', id: 'why-split', field: 'title',
 
 AI からは MCP サーバー (`packages/jhdoc-mcp`) を通して使う。
 
+## ひな形・版・変更点・自作テーマ
+
+- **ひな形** (`blueprints/<id>.yaml`、仕様 15 章): design-doc / procedure / business-flow / checklist / explainer / architecture / proposal / progress-report。
+  `{ id, label, type, style, use, rules, body }` で、body は placeholder 入りの骨組み。ワークスペースの `blueprints/` も読み、同じ id はそちらが優先する。
+  `docFromBlueprint(bp, { title, ... })` で文書を作る (作った文書はひな形とつながりを持たない)
+- **版を上げる** (仕様 16.1, 16.2): `patchSource` の `{ op: 'bump' }` は、ほかの操作のあとに meta.version を進め、status を draft に戻し、
+  改訂履歴の先頭に 1 行足す (summary を省くと差分から下書きを作る)。final の文書の中身を変える patch は、bump を伴わなければ拒否する
+- **変更点** (仕様 16.3): `diffDocs(前, 今, catalog)` はブロックを id で突き合わせ、追加・変更・削除を出す (並べ替えだけは変更にしない、文字は語単位)。
+  `render(doc, catalog, { compare: 前の版 })` や CLI の `render --compare <ファイル | HEAD~1:path>` で、出力の右下に「変更点を表示」の切り替えが付き、
+  追加は緑・変更は黄の線、削除は元の位置に取り消し線、目次の章にも印が出る (URL に `?changes` を付けると最初から表示)
+- **自作テーマ** (`themes/<id>.theme.yaml`、仕様 6.2): `{ id, label, base, style, tokens, logo, assets }`。CSS は書けない。
+  文書の `theme.base: <id>` で使い、style と tokens は 同梱テーマの既定 → 自作テーマ → 文書の指定 の順に重なる。
+  CLI は文書のフォルダから上へたどった各フォルダの `themes/` を探す
+
 ## 構成
 
 | 場所 | 中身 |

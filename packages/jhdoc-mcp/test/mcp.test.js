@@ -35,7 +35,7 @@ async function call(name, args) {
 describe('jhdoc MCP', () => {
   it('仕様 12 章の道具を出す', async () => {
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(['audit_doc', 'create_doc', 'get_guide', 'patch_doc', 'read_doc', 'render_doc', 'screenshot_doc', 'validate_doc']);
+    expect(tools.map((t) => t.name).sort()).toEqual(['audit_doc', 'create_doc', 'create_theme', 'diff_doc', 'get_guide', 'list_blueprints', 'patch_doc', 'preview_themes', 'read_doc', 'render_doc', 'screenshot_doc', 'validate_doc']);
   });
 
   it('get_guide: 規則と部品カタログ、指定した部品のスキーマと見本', async () => {
@@ -102,5 +102,77 @@ describe('jhdoc MCP', () => {
     const s = await client.callTool({ name: 'screenshot_doc', arguments: { file: 'docs/plan.jhdoc.yaml', pages: [1] } });
     expect(s.content[1]).toMatchObject({ type: 'image', mimeType: 'image/jpeg' });
     expect(s.content[1].data.length).toBeGreaterThan(1000);
+  }, 60_000);
+});
+
+describe('jhdoc MCP (第 4 段階: ひな形・版・差分・自作テーマ・roots)', () => {
+  it('list_blueprints と get_guide の blueprint', async () => {
+    const { json } = await call('list_blueprints', { type: 'document' });
+    expect(json.blueprints.map((b) => b.id)).toEqual(['business-flow', 'checklist', 'design-doc', 'procedure']);
+    expect(json.blueprints[2].outline.map((n) => n.id)).toContain('open-issues');
+    const g = await call('get_guide', { blueprint: 'procedure' });
+    expect(g.json.blueprint.rules[0]).toMatch(/1 つの操作/);
+    expect(g.json.blueprints.length).toBe(8);
+  });
+
+  it('ひな形から作り、中身を入れ、bump して前の版と比べる (diff_doc と render_doc の compare)', async () => {
+    const c = await call('create_doc', { file: 'proc.jhdoc.yaml', blueprint: 'procedure', title: 'リリース手順', docNo: 'OPS-9' });
+    expect(c.isError).toBeFalsy();
+    expect(c.json.rules.length).toBeGreaterThan(2);
+    fs.copyFileSync(path.join(dir, 'proc.jhdoc.yaml'), path.join(dir, 'proc-v0.1.jhdoc.yaml'));
+    const p = await call('patch_doc', {
+      file: 'proc.jhdoc.yaml',
+      ops: [
+        { op: 'replace', id: 'purpose-body', block: { id: 'purpose-body', part: 'text', text: 'インストーラーを公開する' } },
+        { op: 'delete', id: 'troubleshoot' },
+        { op: 'bump', summary: '目的を書いた' },
+      ],
+    });
+    expect(p.isError).toBeFalsy();
+    expect(p.json.version).toBe('0.2');
+    expect(p.json.revision.summary).toBe('目的を書いた');
+    const d = await call('diff_doc', { file: 'proc.jhdoc.yaml', against: 'proc-v0.1.jhdoc.yaml' });
+    expect(d.json.changed.find((x) => x.id === 'purpose-body').fields).toEqual([{ field: 'part', before: 'placeholder', after: 'text' }]); // 同じ id で部品が変わったものは「変更 (part)」
+    expect(d.json.removed.map((x) => x.id)).toEqual(['troubleshoot']);
+    expect(d.json.meta.map((m) => m.path)).toContain('meta.version');
+    const r = await call('render_doc', { file: 'proc.jhdoc.yaml', compare: 'proc-v0.1.jhdoc.yaml' });
+    expect(r.json.changes).toMatch(/削除: 困ったとき/);
+    expect(fs.readFileSync(path.join(dir, 'proc.html'), 'utf8')).toContain('jh-change-toggle');
+  });
+
+  it('create_theme で自作テーマを作り、文書から使える。CSS などは拒否する', async () => {
+    const bad = await call('create_theme', { id: 'evil', base: 'default', tokens: { accent: 'red; } body { display: none' } });
+    expect(bad.isError).toBe(true);
+    const t = await call('create_theme', { id: 'acme', label: 'ACME', base: 'corporate', style: { heading: 'band' }, tokens: { accent: '#c2410c' } });
+    expect(t.json.file).toBe('themes/acme.theme.yaml');
+    const p = await call('patch_doc', { file: 'proc.jhdoc.yaml', ops: [{ op: 'set-doc', path: 'theme.base', value: 'acme' }] });
+    expect(p.isError).toBeFalsy();
+    const g = await call('get_guide', {});
+    expect(g.json.themes.custom).toEqual(['acme']);
+  });
+
+  it('作業フォルダは MCP の roots に追従する', async () => {
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'jhdoc-mcp-roots-'));
+    const { ListRootsRequestSchema } = await import('@modelcontextprotocol/sdk/types.js');
+    const { pathToFileURL } = await import('node:url');
+    const server = createServer({ root: dir });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await server.connect(a);
+    const c2 = new Client({ name: 'roots', version: '0' }, { capabilities: { roots: { listChanged: false } } });
+    c2.setRequestHandler(ListRootsRequestSchema, async () => ({ roots: [{ uri: pathToFileURL(other).href, name: 'other' }] }));
+    await c2.connect(b);
+    const r = await c2.callTool({ name: 'create_doc', arguments: { file: 'r.jhdoc.yaml', type: 'slides', title: 'roots' } });
+    expect(r.isError).toBeFalsy();
+    expect(fs.existsSync(path.join(other, 'r.jhdoc.yaml'))).toBe(true);
+    expect(fs.existsSync(path.join(dir, 'r.jhdoc.yaml'))).toBe(false);
+    await c2.close();
+    fs.rmSync(other, { recursive: true, force: true });
+  });
+
+  it.skipIf(!findBrowser())('preview_themes: 複数のテーマで描いて 1 枚に並べる (Chrome / Edge があるとき)', async () => {
+    const r = await client.callTool({ name: 'preview_themes', arguments: { file: 'proc.jhdoc.yaml', themes: ['default', 'acme'] } });
+    expect(r.isError).toBeFalsy();
+    expect(JSON.parse(r.content[0].text).themes).toEqual(['default', 'acme']);
+    expect(r.content[1]).toMatchObject({ type: 'image', mimeType: 'image/jpeg' });
   }, 60_000);
 });

@@ -6,6 +6,7 @@
 //   const { html } = render(doc, catalog, { baseDir });
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { loadCatalog } from './catalog.js';
 import { loadFile, parseSource, LoadError } from './load.js';
 import { validate } from './validate.js';
@@ -13,7 +14,9 @@ import { render, ValidationError } from './render.js';
 
 export { loadCatalog, loadFile, parseSource, LoadError, validate, render, ValidationError };
 export { parseInline, inlineToHtml } from './inline.js';
-export { checkTokens, builtinThemes } from './theme.js';
+export { checkTokens, builtinThemes, checkCustomTheme, loadCustomTheme } from './theme.js';
+export { diffDocs, diffSummary, wordDiff } from './diff.js';
+export { listBlueprints, findBlueprint, docFromBlueprint, checkBlueprint } from './blueprints.js';
 
 /** brand/brand.json を読む (jh-presentation と同じ形: { name, label, logo })。なければ null */
 export function loadBrand(dir) {
@@ -29,11 +32,47 @@ export function loadBrand(dir) {
   return { name: conf.name || '', label: conf.label || '', logo };
 }
 
-/** ファイルを読んで描画する */
+/**
+ * ワークスペースのフォルダ (themes/ や blueprints/) を探す場所: 文書のフォルダから上へたどった各フォルダと、カレント。
+ * 近いものが先 (同じ id は近いほうが使われる)
+ */
+export function workspaceDirs(file, name) {
+  const out = [];
+  let dir = path.dirname(path.resolve(file));
+  for (;;) {
+    const d = path.join(dir, name);
+    if (fs.existsSync(d) && !out.includes(d)) out.push(d);
+    const up = path.dirname(dir);
+    if (up === dir) break;
+    dir = up;
+  }
+  const cwd = path.join(process.cwd(), name);
+  if (fs.existsSync(cwd) && !out.includes(cwd)) out.push(cwd);
+  return out;
+}
+
+/**
+ * 前の版を読む (仕様 16.3)。spec はファイルのパスか、git の版 (例 HEAD~1:docs/plan.jhdoc.yaml / HEAD:./plan.jhdoc.yaml)
+ * git の版のパスは、リポジトリの最上位から (./ で始めると cwd から)。
+ */
+export function loadPrevious(spec, { cwd = process.cwd() } = {}) {
+  const asFile = path.resolve(cwd, spec);
+  if (fs.existsSync(asFile)) return loadFile(asFile);
+  if (!/^[^:\\/]+:.+/.test(spec)) throw new Error(`前の版のファイルがありません: ${spec}`);
+  let text;
+  try {
+    text = execFileSync('git', ['show', spec], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (e) {
+    throw new Error(`git の版を読めません: ${spec} (${String(e.stderr || e.message).trim().split('\n')[0]})`);
+  }
+  return parseSource(text, { format: /\.json$/i.test(spec) ? 'json' : 'yaml' });
+}
+
+/** ファイルを読んで描画する。自作テーマはワークスペースの themes/ から探す */
 export async function renderFile(file, opts = {}) {
   const catalog = await loadCatalog();
   const doc = loadFile(file);
-  return render(doc, catalog, { baseDir: path.dirname(path.resolve(file)), ...opts });
+  return render(doc, catalog, { baseDir: path.dirname(path.resolve(file)), themeDirs: workspaceDirs(file, 'themes'), ...opts });
 }
 
 /** ファイルを読んで検証する (読み込みの誤りも同じ形で返す) */
@@ -44,5 +83,5 @@ export async function validateFile(file) {
     if (e instanceof LoadError) return { ok: false, errors: e.errors, warnings: [] };
     throw e;
   }
-  return validate(doc, catalog, { baseDir: path.dirname(path.resolve(file)) });
+  return validate(doc, catalog, { baseDir: path.dirname(path.resolve(file)), themeDirs: workspaceDirs(file, 'themes') });
 }

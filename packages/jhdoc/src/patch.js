@@ -17,9 +17,14 @@
 //   { op: 'move', id, parent?, slot?, index? | before? | after? }        ブロックを移す
 //   { op: 'delete', id }                               ブロックを消す
 //   { op: 'set-doc', path: 'meta.title', value }       body 以外の値 (meta・theme など) を書き換える
+//   { op: 'bump', version?, date?, author?, summary? } 版を上げる (仕様 16.1)。ほかの操作のあとに当て、
+//        meta.version を進め、status を draft に戻し、改訂履歴の先頭に 1 行足す (summary を省くと差分から下書きを作る)
+//
+// final の文書の中身を変える patch は、bump を伴わなければ拒否する (仕様 16.2)。状態と承認の記録 (meta.status / meta.approvals) だけは変えてよい。
 import { parseDocument, stringify, isMap, isSeq, isScalar, isPair } from 'yaml';
 import { parseSource } from './load.js';
 import { validate } from './validate.js';
+import { diffDocs, diffSummary } from './diff.js';
 
 export class PatchError extends Error {
   constructor(message, { index, errors } = {}) {
@@ -150,6 +155,16 @@ export function applyJs(docIn, op, slots) {
       t.list.splice(t.index, 0, block);
       return doc;
     }
+    case 'seq-insert': {
+      // 内部用: 文書の配列 (meta.revisions など) の index に値を足す
+      const path = parsePath(op.path);
+      let cur = doc;
+      for (const k of path.slice(0, -1)) { if (cur[k] == null) cur[k] = {}; cur = cur[k]; }
+      const last = path[path.length - 1];
+      if (!Array.isArray(cur[last])) cur[last] = [];
+      cur[last].splice(Math.max(0, Math.min(cur[last].length, op.index ?? 0)), 0, clone(op.value));
+      return doc;
+    }
     default:
       throw new PatchError(`知らない操作です: ${op.op}`);
   }
@@ -218,7 +233,8 @@ function flowText(value) {
   if (typeof value === 'string') {
     const plain = /^[^\s,[\]{}#&*!|>'"%@`:?-]([^,[\]{}#\n]*[^\s,[\]{}#\n])?$/.test(value) && !value.includes(': ')
       && !/^(true|false|null|~|[-+]?(\d|\.\d))/i.test(value);
-    return plain ? value : JSON.stringify(value);
+    // 日付 (2026-12-05) は YAML 1.2 の core スキーマでは文字のままなので、引用符を付けない
+    return plain || /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : JSON.stringify(value);
   }
   return String(value);
 }
@@ -303,6 +319,22 @@ function spliceYaml(src, op, slots, expected) {
     const at = lineEndAfter(text, Math.max(endNode.range[1] - 1, endNode.range[0]));
     const key = op.slot || 'children';
     return text.slice(0, at) + `${spaces(keyIndent)}${key}:\n` + render(keyIndent + 2) + text.slice(at);
+  }
+
+  if (op.op === 'seq-insert') {
+    // 列の要素を足す。既にある要素の書き方 ({ } の 1 行か、ブロックか) に合わせる
+    const seq = doc.contents.getIn(parsePath(op.path), true);
+    if (!isSeq(seq) || seq.flow || !seq.items.length) return null;
+    const index = Math.max(0, Math.min(seq.items.length, op.index ?? 0));
+    const anchor = seq.items[Math.min(index, seq.items.length - 1)];
+    const span = itemSpan(src, anchor);
+    if (!span) return null;
+    const flowItem = isMap(anchor) && anchor.flow;
+    const piece = flowItem
+      ? `${spaces(span.indent)}- { ${Object.entries(op.value).map(([k, v]) => `${k}: ${flowText(v)}`).join(', ')} }\n`
+      : blockText(op.value, span.indent);
+    const at = index < seq.items.length ? span.start : span.end;
+    return src.slice(0, at) + piece + src.slice(at);
   }
 
   if (op.op === 'set' || op.op === 'set-doc') {
@@ -396,6 +428,21 @@ function rewriteYaml(src, expected) {
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+/** 次の版の番号: 1.1 → 1.2、1 → 2、無ければ 1.0 */
+export function nextVersion(v) {
+  if (typeof v !== 'string' || !/^\d+(\.\d+){0,2}$/.test(v)) return '1.0';
+  const p = v.split('.').map(Number);
+  p[p.length - 1] += 1;
+  return p.join('.');
+}
+
+/** 改訂履歴の summary の下書き (差分から) */
+function diffSummaryFor(before, after, catalog) {
+  const d = diffDocs(before, after, catalog);
+  if (!d.added.length && !d.changed.length && !d.removed.length && !d.meta.length) return '';
+  return diffSummary(d, after, catalog);
+}
+
 /**
  * 原文に操作を当てる。
  * @param {string} src 元データの原文 (YAML)
@@ -405,14 +452,50 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
  * @returns {{ text: string, doc: object, reformatted: number[], warnings: object[] }}
  *   検証で誤りがあれば PatchError (errors に検証の誤り) を投げる
  */
-export function patchSource(src, ops, catalog, { baseDir, validate: check = true } = {}) {
+export function patchSource(src, ops, catalog, { baseDir, themeDirs, validate: check = true, today } = {}) {
   if (!Array.isArray(ops) || !ops.length) throw new PatchError('ops (操作の配列) を書いてください');
   const slots = ['children', ...new Set([...catalog.parts.values()].flatMap((p) => p.slots || []))];
   const crlf = /\r\n/.test(src);
   let text = src.replace(/\r\n/g, '\n');
   let current = parseSource(text);
+  const original = current;
   const reformatted = [];
-  ops.forEach((op, i) => {
+
+  // bump (版を上げる) は 1 つだけ。ほかの操作をすべて当てたあとに当てる (summary の下書きを差分から作るため)
+  const bumps = ops.filter((op) => op && op.op === 'bump');
+  if (bumps.length > 1) throw new PatchError('bump は 1 回の patch に 1 つだけ書けます');
+  const work = ops.map((op, i) => ({ op, i })).filter(({ op }) => !op || op.op !== 'bump');
+  // final の文書の中身は、版を上げなければ変えられない (仕様 16.2)。状態と承認の記録だけは変えてよい
+  if (original.meta?.status === 'final' && !bumps.length) {
+    const content = work.find(({ op }) => !(op?.op === 'set-doc' && /^meta\.(status|approvals)(\.|$)/.test(String(op.path))));
+    if (content) throw new PatchError(`ops[${content.i}]: final の文書の中身は、bump (版を上げる) と一緒でなければ変えられません`, { index: content.i });
+  }
+  if (bumps.length) {
+    const b = bumps[0];
+    work.push({ op: { ...b, op: '_bump' }, i: ops.indexOf(b) });
+  }
+
+  work.forEach(({ op: rawOp, i }) => {
+    if (rawOp?.op === '_bump') {
+      // 版を上げる: meta.version を進め、status を draft に戻し、改訂履歴の先頭に 1 行足す
+      const meta = current.meta || {};
+      const version = rawOp.version || nextVersion(meta.version);
+      if (typeof version !== 'string' || !/^\d+(\.\d+){0,2}$/.test(version)) throw new PatchError(`ops[${i}]: version は 1 / 1.2 / 1.2.3 の形で書いてください`, { index: i });
+      const date = rawOp.date || today || new Date().toISOString().slice(0, 10);
+      const summary = rawOp.summary || diffSummaryFor(original, current, catalog) || '版を上げた';
+      const entry = { version, date, ...(rawOp.author ? { author: rawOp.author } : {}), summary };
+      const steps = [
+        { op: 'set-doc', path: 'meta.version', value: version },
+        ...(meta.status && meta.status !== 'draft' ? [{ op: 'set-doc', path: 'meta.status', value: 'draft' }] : []),
+        Array.isArray(meta.revisions) ? { op: 'seq-insert', path: 'meta.revisions', index: 0, value: entry } : { op: 'set-doc', path: 'meta.revisions', value: [entry] },
+      ];
+      for (const s of steps) apply(s, i);
+      return;
+    }
+    apply(rawOp, i);
+  });
+
+  function apply(op, i) {
     let expected;
     try { expected = applyJs(current, op, slots); } catch (e) {
       if (e instanceof PatchError) { e.index = i; e.message = `ops[${i}]: ${e.message}`; }
@@ -431,10 +514,10 @@ export function patchSource(src, ops, catalog, { baseDir, validate: check = true
     }
     text = next;
     current = expected;
-  });
+  }
   let warnings = [];
   if (check) {
-    const r = validate(current, catalog, { baseDir });
+    const r = validate(current, catalog, { baseDir, themeDirs });
     if (!r.ok) throw new PatchError('書き換えた文書に誤りがあるので、書き込みませんでした', { errors: r.errors });
     warnings = r.warnings;
   }

@@ -1,0 +1,41 @@
+/* 変更点の表示 (仕様 16.3)。render --compare のときだけ入る。色はテーマ変数だけを使う
+ * 追加: 緑の線、変更: 黄の線、削除: 元の位置に取り消し線。切り替えるまでは何も見えない */
+.jh-removed { display: none; }
+.deck > .jh-removed { display: none !important; } /* 削除したスライドは一覧にだけ出す */
+html.jh-show-changes [data-jh-change="added"] { box-shadow: -6px 0 0 0 var(--success); }
+html.jh-show-changes [data-jh-change="changed"] { box-shadow: -6px 0 0 0 var(--accent-3); }
+html.jh-show-changes .jh-removed { display: block; opacity: .55; box-shadow: -6px 0 0 0 var(--danger); text-decoration: line-through; text-decoration-color: var(--danger); }
+html.jh-show-changes .jh-removed * { text-decoration: inherit; }
+html.jh-show-changes .jh-nav-link[data-change]::after {
+  content: ""; flex: none; align-self: center; margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-3);
+}
+html.jh-show-changes .jh-nav-link[data-change="added"]::after { background: var(--success); }
+
+.jh-change-toggle {
+  position: fixed; right: 16px; bottom: 16px; z-index: 70;
+  padding: 8px 16px; border: 1px solid var(--border); border-radius: 999px;
+  font: 700 14px/1.4 var(--font-sans); color: var(--fg); background: var(--bg);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--fg) 18%, transparent); cursor: pointer;
+}
+.jh-change-toggle[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.jh-change-panel {
+  position: fixed; right: 16px; bottom: 64px; z-index: 70;
+  width: min(440px, calc(100vw - 32px)); max-height: min(70vh, 640px); overflow: auto;
+  padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px;
+  font: 14px/1.6 var(--font-sans); color: var(--fg); background: var(--bg);
+  box-shadow: 0 10px 32px color-mix(in srgb, var(--fg) 20%, transparent);
+}
+.jh-change-panel[hidden] { display: none; }
+.jh-change-head { font-weight: 700; margin-bottom: 6px; }
+.jh-change-group h3 { margin: 10px 0 4px; font-size: 13px; color: var(--muted); }
+.jh-change-group.is-added h3 { color: var(--success); }
+.jh-change-group.is-changed h3 { color: var(--accent-3); }
+.jh-change-group.is-removed h3 { color: var(--danger); }
+.jh-change-group ul { margin: 0; padding-left: 1.1em; }
+.jh-change-group li { margin: 2px 0; }
+.jh-change-part { margin-left: .6em; font-size: 12px; color: var(--muted); }
+.jh-change-fields { font-size: 13px; color: var(--muted); }
+.jh-change-fields code { font-size: 12px; }
+.jh-change-panel del { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.jh-change-panel ins { color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); text-decoration: none; }
+@media print { .jh-change-toggle, .jh-change-panel { display: none !important; } }

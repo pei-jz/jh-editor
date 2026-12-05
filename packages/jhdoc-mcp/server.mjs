@@ -19,10 +19,26 @@ export const INSTRUCTIONS =
   '新しい資料は create_doc、直すときは read_doc で id を確かめてから patch_doc で該当するブロックだけを直す (文書全体を書き直さない)。' +
   '書いたら validate_doc → render_doc → audit_doc で確かめ、指摘のブロック id を直してから完了を伝える。PDF はユーザーが求めたときだけ作る。';
 
-/** サーバーを作る (テストからは transport を差し替えて使う) */
-export function createServer({ root } = {}) {
+/**
+ * サーバーを作る (テストからは transport を差し替えて使う)。
+ * 作業フォルダは、クライアントが roots を出していればその最初の file: フォルダ、出していなければ root。
+ */
+export function createServer({ root, useRoots = true } = {}) {
   const server = new McpServer({ name: 'jhdoc', version: pkg.version }, { instructions: INSTRUCTIONS });
-  const tools = createTools({ root });
+  async function clientRoot() {
+    if (!useRoots) return null;
+    const caps = server.server.getClientCapabilities && server.server.getClientCapabilities();
+    if (!caps || !caps.roots) return null;
+    try {
+      const { roots } = await server.server.listRoots(undefined, { timeout: 3000 });
+      const first = (roots || []).find((r) => /^file:/i.test(r.uri));
+      return first ? fileURLToPath(first.uri) : null;
+    } catch (e) {
+      console.error('[jhdoc-mcp] roots を取得できません', e.message || e);
+      return null;
+    }
+  }
+  const tools = createTools({ root, getRoot: clientRoot });
   for (const [name, t] of Object.entries(tools)) {
     server.registerTool(name, { description: t.description, inputSchema: t.inputSchema }, t.handler);
   }

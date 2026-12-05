@@ -263,6 +263,84 @@ function documentNav(sections, marks = new Map()) {
   ]).html;
 }
 
+/**
+ * 目次の印: 中に変更のある章の id → 'added' (章ごと追加) | 'changed'
+ */
+function sectionMarks(doc, catalog, diff) {
+  const marks = new Map();
+  const added = new Set(diff.added.map((a) => a.id));
+  const touched = new Set([...diff.changed.map((c) => c.id), ...diff.added.map((a) => a.id), ...diff.removed.map((r) => r.parent).filter(Boolean)]);
+  const stack = [];
+  walkBlocks(doc, catalog, (b, { depth }) => {
+    stack.length = depth;
+    stack[depth] = b;
+    if (!touched.has(b.id)) return;
+    for (const anc of stack) {
+      if (!anc || anc.part !== 'section') continue;
+      if (anc === b && added.has(b.id)) marks.set(b.id, 'added');
+      else if (marks.get(anc.id) !== 'added') marks.set(anc.id, 'changed');
+    }
+  });
+  return marks;
+}
+
+/** 語単位の差分を HTML にする (変わらない部分が長ければ前後だけを残す) */
+function wordsHtml(words) {
+  return words.map((w) => {
+    if (w.t === 'del') return element('del', {}, w.v);
+    if (w.t === 'ins') return element('ins', {}, w.v);
+    const v = w.v.length > 40 ? `${w.v.slice(0, 18)} … ${w.v.slice(-18)}` : w.v;
+    return element('span', {}, v);
+  });
+}
+
+const shortValue = (v) => {
+  if (v === undefined) return '(なし)';
+  const s = typeof v === 'string' ? v : JSON.stringify(v);
+  return s.length > 60 ? s.slice(0, 60) + '…' : s;
+};
+
+/** 「変更点を表示」の切り替えと、変更点の一覧 (仕様 16.3) */
+function changesPanel(diff, doc, catalog) {
+  const total = diff.added.length + diff.changed.length + diff.removed.length + diff.meta.length;
+  const label = (id) => {
+    let found = null;
+    walkBlocks(doc, catalog, (b) => { if (!found && b.id === id) found = b; });
+    return blockLabel(found) || id;
+  };
+  const link = (id) => element('a', { href: '#' + id, class: 'jh-ref' }, label(id));
+  const group = (title, cls, items) => (items.length ? element('section', { class: ['jh-change-group', cls] }, [
+    element('h3', {}, `${title} ${items.length} 件`),
+    element('ul', {}, items),
+  ]) : null);
+  const panel = element('aside', { class: 'jh-change-panel', id: 'jh-change-panel', hidden: true, 'aria-label': '変更点' }, [
+    element('div', { class: 'jh-change-head' }, total ? `前の版からの変更 ${total} 件` : '前の版からの変更はありません'),
+    group('追加', 'is-added', diff.added.map((a) => element('li', {}, [link(a.id), element('span', { class: 'jh-change-part' }, a.part)]))),
+    group('変更', 'is-changed', diff.changed.map((c) => element('li', {}, [
+      link(c.id),
+      element('span', { class: 'jh-change-part' }, c.part),
+      element('ul', { class: 'jh-change-fields' }, c.fields.slice(0, 6).map((f) => element('li', {}, [
+        element('code', {}, f.field),
+        ' ',
+        f.words ? wordsHtml(f.words) : [element('del', {}, shortValue(f.before)), ' → ', element('ins', {}, shortValue(f.after))],
+      ]))),
+    ]))),
+    group('削除', 'is-removed', diff.removed.map((r) => element('li', {}, [element('del', {}, blockLabel(r.block)), element('span', { class: 'jh-change-part' }, r.part)]))),
+    group('文書の設定', 'is-meta', diff.meta.slice(0, 12).map((m) => {
+      // 改訂履歴・承認の記録は 1 行の文にする
+      const row = (v) => (m.path === 'meta.revisions' && v ? `版 ${v.version} (${v.date}) ${v.summary}`
+        : m.path === 'meta.approvals' && v ? `${v.role} ${v.name} (版 ${v.version}, ${v.date})` : shortValue(v));
+      if ((m.path === 'meta.revisions' || m.path === 'meta.approvals') && (m.before === undefined || m.after === undefined)) {
+        const name = m.path === 'meta.revisions' ? '改訂履歴' : '承認';
+        return element('li', {}, m.after === undefined ? [`${name}から削除: `, element('del', {}, row(m.before))] : [`${name}に追加: `, element('ins', {}, row(m.after))]);
+      }
+      return element('li', {}, [element('code', {}, m.path), ' ', element('del', {}, row(m.before)), ' → ', element('ins', {}, row(m.after))]);
+    })),
+  ]);
+  const toggle = element('button', { type: 'button', class: 'jh-change-toggle', 'aria-pressed': 'false', 'aria-controls': 'jh-change-panel' }, `変更点を表示 (${total})`);
+  return `${toggle.html}\n${panel.html}\n`;
+}
+
 /** 印刷の頭と足 (仕様 14.3)。@page の余白に、題・版・文書番号・ページ番号を出す */
 function printPageCss(doc) {
   const m = doc.meta || {};
