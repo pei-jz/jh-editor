@@ -56,7 +56,8 @@ export async function closeBrowser() {
   if (!browserPromise) return;
   const p = browserPromise;
   browserPromise = null;
-  try { await (await p).close(); } catch { /* 閉じられなくても困らない */ }
+  // 負荷が高いと close が返らないことがあるので、5 秒で打ち切る (プロセスは playwright が片付ける)
+  try { await Promise.race([(await p).close(), new Promise((r) => { const t = setTimeout(r, 5000); t.unref?.(); })]); } catch { /* 閉じられなくても困らない */ }
 }
 
 async function withPage({ viewport, scale = 1, reducedMotion = false } = {}, fn) {

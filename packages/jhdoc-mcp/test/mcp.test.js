@@ -24,7 +24,7 @@ afterAll(async () => {
   await client?.close();
   await closeBrowser();
   fs.rmSync(dir, { recursive: true, force: true });
-});
+}, 30_000);
 
 async function call(name, args) {
   const r = await client.callTool({ name, arguments: args });
