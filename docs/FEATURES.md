@@ -258,7 +258,7 @@ definitions the app dispatches, so it cannot drift out of date.
 | `Ctrl+Shift+E` | Toggle view mode (Text ⇄ Structure / Table / Markdown) |
 | `Ctrl+Alt+P` | Toggle preview (Markdown / HTML) |
 | `Ctrl+Alt+B` | Book mode (`Ctrl+←` / `Ctrl+→` turn the page) |
-| `F11` | The editor alone, full screen (`F11` again to go back) |
+| `F11` | The editor alone, full screen (`F11` again or `Esc` to go back) |
 | `F11` / `Ctrl+Alt+F` | Full screen — Markdown block editor and Mermaid helper (`Esc` steps back out) |
 | `Ctrl+Alt+O` | Recent workspaces |
 | `Ctrl+Alt+J` | Folder Jump |

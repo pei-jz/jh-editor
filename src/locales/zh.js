@@ -77,7 +77,7 @@ export default {
     'Search only in the selection': '仅在选区内搜索',
     'Previous (Shift+Enter)': '上一个 (Shift+Enter)',
     'Next (Enter)': '下一个 (Enter)',
-    'Full screen editor: F11 to go back': '编辑器全屏（按 F11 返回）',
+    'Full screen editor: F11 or Esc to go back': '编辑器全屏（按 F11 或 Esc 返回）',
     'Search options': '搜索选项',
     'In selection': '选区内',
     'This sheet only': '仅此工作表',

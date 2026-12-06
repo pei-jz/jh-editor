@@ -2,7 +2,6 @@ import { invoke } from '@tauri-apps/api/core';
 import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { t } from '../utils/I18n.js';
 import { VirtualScroll } from '../utils/VirtualScroll.js';
-import { isDarkTheme } from '../utils/ThemeInfo.js';
 import { shapeSvg, shapeColors, textRect } from './OfficeShapes.js';
 import { getSheetSearchScope } from '../utils/SheetSearchScope.js';
 
@@ -904,9 +903,9 @@ export class OfficeView {
         if (!this.gridRowsEl) return;
         const cols = this._visibleCols();
         const pad = this.colOffsets[cols.start];
-        // Asked per paint, not per render: a theme switch reaches the shading
-        // with the next scroll instead of waiting for the file to reopen.
-        const dark = isDarkTheme();
+        // The sheet is always drawn on light paper, whatever the theme (see
+        // .of-body in the stylesheet), so its fills are toned for light.
+        const dark = PAPER_IS_DARK;
 
         this.gridCanvasEl.style.height = `${Math.max(totalHeight, this._drawingBottom || 0)}px`;
         this.gridRowsEl.style.transform = `translateY(${offsetY}px)`;
@@ -1084,7 +1083,7 @@ export class OfficeView {
         this.gridMergesEl.innerHTML = '';
         if (!this.merges.length) return;
 
-        const dark = isDarkTheme();
+        const dark = PAPER_IS_DARK;
         const frag = document.createDocumentFragment();
         for (const m of this.merges) {
             if (m.row > endIndex || m.row + m.rows - 1 < startIndex) continue;
@@ -1255,14 +1254,14 @@ export class OfficeView {
 
     /**
      * Shapes overlapping the rows on screen, kept across paints like the
-     * pictures. A shape is redrawn only when its size changes or the theme
-     * flips — moving it is a matter of left and top.
+     * pictures. A shape is redrawn only when its size changes — moving it is
+     * a matter of left and top.
      */
     _paintShapes(startIndex, endIndex) {
         if (!this.shapes || !this.shapes.length) return;
         const viewTop = this.rowTops[startIndex] || 0;
         const viewBottom = this.rowTops[Math.min(endIndex + 1, this.rowTops.length - 1)] || 0;
-        const dark = isDarkTheme();
+        const dark = PAPER_IS_DARK;
 
         const keep = new Set();
         this.shapes.forEach((shape, i) => {
@@ -2320,6 +2319,15 @@ export function isCovered(spans, col) {
     return false;
 }
 
+/**
+ * The paper the file's content is drawn on is light under every theme, as it
+ * is in Office itself: its colours were chosen against white, and re-toning
+ * them for a dark surface broke more combinations than it rescued. Only the
+ * header strip around the content follows the theme. The tone helpers below
+ * still take a `dark` flag, so this is the one place that decides it.
+ */
+const PAPER_IS_DARK = false;
+
 /** OOXML's border kinds as CSS. Colour is deliberately the theme's ink: a
  *  spreadsheet's borders are almost always automatic or black, and a black
  *  line is invisible on a dark theme. A genuinely coloured border is the rare
@@ -2616,7 +2624,20 @@ function injectStyles() {
     .of-tab.active { opacity: 1; font-weight: 600;
         background: var(--hover-color); border-color: var(--border-color); border-bottom-color: transparent; }
 
-    .of-body { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; }
+    /* The content is light paper under every theme (PAPER_IS_DARK): the
+       theme's colours are replaced here by the standard light theme's, so
+       every rule below that reads them draws on white. The header above stays
+       in the theme. */
+    .of-body { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex;
+        --bg-color: #ffffff;
+        --text-color: #21252a;
+        --text-secondary: #5c646a;
+        --border-color: rgba(0, 0, 0, 0.09);
+        --hover-color: #f1f3f5;
+        --primary-color: #3067a6;
+        --scrollbar-thumb: rgba(0, 0, 0, 0.28);
+        color-scheme: light;
+        color: var(--text-color); background: var(--bg-color); }
     .of-empty { margin: auto; padding: 24px; opacity: .7; }
 
     /* --- workbook grid --- */

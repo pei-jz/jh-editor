@@ -77,7 +77,7 @@ export default {
     'Search only in the selection': '選択範囲内だけを検索',
     'Previous (Shift+Enter)': '前へ (Shift+Enter)',
     'Next (Enter)': '次へ (Enter)',
-    'Full screen editor: F11 to go back': 'エディタの全画面表示（F11 で戻る）',
+    'Full screen editor: F11 or Esc to go back': 'エディタの全画面表示（F11 または Esc で戻る）',
     'Search options': '検索オプション',
     'In selection': '選択範囲内',
     'This sheet only': 'このシートだけ',
