@@ -2869,6 +2869,75 @@ body.theme-solarized-light .md-view-mode-toggle {
 .deck-view-consent-actions .deck-view-btn { padding: 6px 14px; }
 
 /* ============================================================
+   JH Doc View (.jhdoc.yaml を描いた文書として表示し、その場で直す)
+   操作バーとボタンは Deck View のもの (.deck-view-head / .deck-view-btn) を使う
+   ============================================================ */
+.jhdoc-view {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    background: var(--bg-color-secondary, var(--bg-color));
+}
+.jhdoc-view-status { font-variant-numeric: tabular-nums; }
+.jhdoc-view-status.has-errors { color: var(--danger-color, #c0392b); border-color: var(--danger-color, #c0392b); }
+.jhdoc-view-status.has-warnings { color: var(--warning-color, #b7791f); }
+.jhdoc-view-banner {
+    padding: 5px 12px;
+    font-size: 12px;
+    color: var(--danger-color, #c0392b);
+    background: var(--danger-soft, rgba(192, 57, 43, 0.08));
+    border-bottom: 1px solid var(--border-color);
+}
+.jhdoc-view-stage { position: relative; flex: 1; min-height: 0; display: flex; }
+/* 文書は白い紙の上に描く (エディタのテーマに関係なく、テーマの色は文書のもの) */
+.jhdoc-view-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; }
+.jhdoc-view-placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    color: var(--text-secondary);
+    background: var(--bg-color-secondary, var(--bg-color));
+}
+.jhdoc-view-placeholder[hidden] { display: none; }
+.jhdoc-view-problems {
+    flex: 0 0 auto;
+    max-height: 32%;
+    overflow-y: auto;
+    font-size: 12px;
+    background: var(--header-bg);
+    border-top: 1px solid var(--border-color);
+}
+.jhdoc-problems-head {
+    position: sticky;
+    top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 8px 4px 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    background: var(--header-bg);
+}
+.jhdoc-view-problems ul { margin: 0; padding: 0 0 6px; list-style: none; }
+.jhdoc-problem {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 3px 12px;
+    color: var(--text-color);
+    cursor: pointer;
+}
+.jhdoc-problem:hover { background: var(--hover-bg, rgba(127, 127, 127, 0.12)); }
+.jhdoc-problem.is-error svg { color: var(--danger-color, #c0392b); }
+.jhdoc-problem.is-warning svg { color: var(--warning-color, #b7791f); }
+.jhdoc-problem-msg { flex: 1; min-width: 0; }
+.jhdoc-problem-where { flex: none; color: var(--text-secondary); font-family: var(--editor-font-family, monospace); }
+
+/* ============================================================
    File loading panel — "this is taking a moment"
    ------------------------------------------------------------
    Opening a few hundred megabytes takes seconds, and the editor used to spend

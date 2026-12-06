@@ -16,11 +16,8 @@
 //   formal         版と改訂履歴の食い違い、承認のない final (仕様 16.1, 16.2)
 //   placeholder    final の文書に未記入の場所が残っている
 // 注意 (warnings) は描画を止めない: 使われていない assets、未記入の場所、章の組み立て (structure)、長すぎる文 (long)
-import fs from 'node:fs';
-import path from 'node:path';
-import Ajv2020 from 'ajv/dist/2020.js';
-import { PKG_ROOT } from './paths.js';
-import { partDataSchema } from './catalog.js';
+import { env } from './env.js';
+import { partDataSchema } from './schema-util.js';
 import { parseInline, collectRefs } from './inline.js';
 import { checkTokens, builtinThemes, loadCustomTheme } from './theme.js';
 import { walkBlocks, eachMarked } from './walk.js';
@@ -32,28 +29,19 @@ export const COMMON_KEYS = ['id', 'part', 'variant', 'step', 'hidden', 'note'];
 // 長すぎる文の目安 (仕様 14.4 の long)。文字数で数える
 const LONG_LIMITS = { text: 300, card: 120, callout: 120, procedure: 120 };
 
-let ajv = null;
+// スキーマの検証関数は環境から受け取る (Node ではその場で組み立て、エディタでは前もって作ったものを使う)
 let outerValidate = null;
 let blockValidate = null;
-const partValidators = new Map();
 
 function getAjv() {
-  if (ajv) return ajv;
-  ajv = new Ajv2020({ allErrors: true, strict: true, strictTypes: false, allowUnionTypes: true });
-  // 部品のスキーマに書く印。検証には使わず、編集・参照・画像の手がかりにする
-  ajv.addKeyword({ keyword: 'x-jh-edit', schemaType: 'string' });
-  ajv.addKeyword({ keyword: 'x-jh-format', schemaType: 'string' });
-  ajv.addKeyword({ keyword: 'x-jh-asset', schemaType: 'boolean' });
-  ajv.addKeyword({ keyword: 'x-jh-id', schemaType: 'boolean' });
-  const schema = JSON.parse(fs.readFileSync(path.join(PKG_ROOT, 'schema', 'jhdoc.schema.json'), 'utf8'));
-  outerValidate = ajv.compile(schema);
-  blockValidate = ajv.getSchema(`${schema.$id}#/$defs/block`);
-  return ajv;
+  const v = env().validators();
+  outerValidate = v.outer;
+  blockValidate = v.block;
+  return v;
 }
 
 function partValidator(part) {
-  if (!partValidators.has(part.name)) partValidators.set(part.name, getAjv().compile(partDataSchema(part)));
-  return partValidators.get(part.name);
+  return getAjv().part(part);
 }
 
 /** ajv の誤りを日本語の一文にする */
@@ -276,9 +264,9 @@ export function validate(doc, catalog, { baseDir, themeDirs = [] } = {}) {
   // 6. assets のファイル
   for (const [name, rel] of Object.entries(assets)) {
     if (typeof rel !== 'string') continue;
-    if (path.isAbsolute(rel) || /^[a-z]:/i.test(rel)) { err('asset', `assets は文書からの相対パスで書いてください: ${name}`, { path: `/assets/${name}` }); continue; }
+    if (env().path.isAbsolute(rel) || /^[a-z]:/i.test(rel)) { err('asset', `assets は文書からの相対パスで書いてください: ${name}`, { path: `/assets/${name}` }); continue; }
     if (!baseDir) continue;
-    const exists = fs.existsSync(path.resolve(baseDir, rel));
+    const exists = env().exists(env().path.resolve(baseDir, rel));
     if (!exists && usedAssets.has(name)) err('asset', `assets のファイルがありません: ${name} (${rel})`, { path: `/assets/${name}` });
     else if (!exists) warn('asset', `assets のファイルがありません (使われていないので描画は続けます): ${name} (${rel})`, { path: `/assets/${name}` });
   }

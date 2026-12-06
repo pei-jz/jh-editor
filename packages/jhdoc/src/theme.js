@@ -3,23 +3,19 @@
 // テーマは themes/*.css (jh-presentation から移したもの) をそのまま使う。
 // 文書から変えられるのはトークン (CSS 変数) だけ。上書きできる名前は default テーマの :root にある変数で、
 // 値は種類 (色・フォント・長さ) ごとの形に限る。url( や ; } を含む値は CSS を差し込めるので拒否する。
-import fs from 'node:fs';
-import path from 'node:path';
-import { PKG_ROOT, readText } from './paths.js';
+import { env } from './env.js';
 import { parseSource } from './load.js';
-
-export const THEMES_DIR = path.join(PKG_ROOT, 'themes');
 
 /** 同梱テーマの id の一覧 */
 export function builtinThemes() {
-  return fs.readdirSync(THEMES_DIR).filter((f) => f.endsWith('.css')).map((f) => f.slice(0, -4)).sort();
+  return env().pkgList('themes').filter((f) => f.endsWith('.css')).map((f) => f.slice(0, -4)).sort();
 }
 
 let tokenCache = null;
 /** 上書きできるトークン名 → 種類 ('color' | 'font' | 'length') */
 export function tokenKinds() {
   if (tokenCache) return tokenCache;
-  const css = readText(path.join(THEMES_DIR, 'default.css'));
+  const css = env().pkgText('themes', 'default.css');
   const root = (/:root\s*\{([\s\S]*?)\}/.exec(css) || [])[1] || '';
   const kinds = {};
   for (const m of root.matchAll(/--([a-z0-9-]+)\s*:\s*([^;]+);/g)) {
@@ -82,6 +78,7 @@ const LOGO_TYPES = { '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'imag
 
 /** 自作テーマの中身を調べる。@returns {string[]} 誤りの文 */
 export function checkCustomTheme(t, { dir } = {}) {
+  const { path, exists } = env();
   const out = [];
   if (!t || typeof t !== 'object' || Array.isArray(t)) return ['テーマはキーと値の組にしてください'];
   for (const k of Object.keys(t)) if (!CUSTOM_KEYS.includes(k)) out.push(`使えないキーがあります: ${k} (CSS は書けません。style と tokens で変えます)`);
@@ -106,7 +103,7 @@ export function checkCustomTheme(t, { dir } = {}) {
       if (!NAME_RE.test(k)) out.push(`assets の名前は英小文字・数字・- で書いてください: ${k}`);
       if (typeof v !== 'string' || path.isAbsolute(v) || /^[a-z]+:/i.test(v)) out.push(`assets はテーマのファイルからの相対パスで書いてください: ${k}`);
       else if (!LOGO_TYPES[path.extname(v).toLowerCase()]) out.push(`assets に使えない画像の形式です: ${v}`);
-      else if (dir && !fs.existsSync(path.resolve(dir, v))) out.push(`assets のファイルがありません: ${v}`);
+      else if (dir && !exists(path.resolve(dir, v))) out.push(`assets のファイルがありません: ${v}`);
     }
   }
   if (t.logo != null && !(t.assets && Object.prototype.hasOwnProperty.call(t.assets, t.logo))) out.push(`logo は assets の名前にしてください: ${t.logo}`);
@@ -119,11 +116,12 @@ export function checkCustomTheme(t, { dir } = {}) {
  */
 export function loadCustomTheme(id, themeDirs = []) {
   if (typeof id !== 'string' || !NAME_RE.test(id)) return { theme: null, errors: [] };
+  const { path, exists, readText } = env();
   for (const dir of themeDirs) {
     const file = path.join(dir, `${id}.theme.yaml`);
-    if (!fs.existsSync(file)) continue;
+    if (!exists(file)) continue;
     let t;
-    try { t = parseSource(fs.readFileSync(file, 'utf8')); } catch (e) {
+    try { t = parseSource(readText(file)); } catch (e) {
       return { theme: null, file, errors: [`テーマのファイルを読めません: ${e.message.split('\n')[0]}`] };
     }
     const errors = checkCustomTheme(t, { dir: path.dirname(file) });
@@ -136,14 +134,15 @@ export function loadCustomTheme(id, themeDirs = []) {
 /** 自作テーマのロゴを data URI にする (無ければ '') */
 export function customThemeLogo(theme) {
   if (!theme || !theme.logo) return '';
+  const { path, readBase64 } = env();
   const f = path.resolve(theme.dir, theme.assets[theme.logo]);
-  return `data:${LOGO_TYPES[path.extname(f).toLowerCase()]};base64,${fs.readFileSync(f).toString('base64')}`;
+  return `data:${LOGO_TYPES[path.extname(f).toLowerCase()]};base64,${readBase64(f)}`;
 }
 
 /** テーマ CSS (カスケードレイヤーに入れる)。default は全テーマの土台 */
 export function themeCss(name) {
-  const base = `@layer theme-base {\n${readText(path.join(THEMES_DIR, 'default.css'))}\n}`;
+  const base = `@layer theme-base {\n${env().pkgText('themes', 'default.css')}\n}`;
   if (!name || name === 'default') return base;
   if (!builtinThemes().includes(name)) throw new Error(`テーマがありません: ${name}`);
-  return `${base}\n@layer theme {\n${readText(path.join(THEMES_DIR, name + '.css'))}\n}`;
+  return `${base}\n@layer theme {\n${env().pkgText('themes', name + '.css')}\n}`;
 }

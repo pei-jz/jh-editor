@@ -3,6 +3,7 @@ import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { aiClientAlias, hasAiClient } from './scripts/ai-client-alias.js';
 import { pdfjsAssets } from './scripts/pdfjs-assets.js';
+import { jhdocPlugin } from './packages/jhdoc/vite-plugin.js';
 
 const host = process.env.TAURI_DEV_HOST;
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -16,7 +17,9 @@ if (!hasAiClient(root)) {
 export default defineConfig({
     clearScreen: false,
     // pdf.js fetches its CMaps, fonts and decoders by URL — see the plugin.
-    plugins: [pdfjsAssets(root)],
+    // jhdoc embeds the JH Doc engine's parts, themes and schema validators
+    // (JH Doc View reads no package files at run time, and the CSP has no eval).
+    plugins: [pdfjsAssets(root), jhdocPlugin()],
     resolve: {
         alias: aiClientAlias(root),
     },

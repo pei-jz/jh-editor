@@ -5,8 +5,6 @@
 //
 //   slides    1920x1080 のスライド。engine.js がスライド送り・ステップ・発表者ノートを動かす
 //   document  縦に読む文書 (仕様 14 章)。文書の頭、本文 1 段 + 追従する目次、印刷用の CSS
-import fs from 'node:fs';
-import path from 'node:path';
 import { SafeHtml, isSafe, escapeHtml, element, trusted, scriptJson, joinChildren } from './html.js';
 import { inlineToHtml } from './inline.js';
 import { validate, numberBlocks, COMMON_KEYS, assetNames, partData } from './validate.js';
@@ -15,7 +13,10 @@ import { computeNumbers } from './numbers.js';
 import { resolveStyle, STYLE_KEYS } from './style.js';
 import { checkTokens, themeCss, loadCustomTheme, customThemeLogo } from './theme.js';
 import { diffDocs, wordDiff, blockLabel } from './diff.js';
-import { readPkg, pkgVersion } from './paths.js';
+import { env } from './env.js';
+
+const readPkg = (...p) => env().pkgText(...p);
+const pkgVersion = () => env().pkgVersion();
 
 export class ValidationError extends Error {
   constructor(errors, warnings = []) {
@@ -194,9 +195,10 @@ function removedHtml(state, g) {
 }
 
 function fileToDataUri(file) {
+  const { path, readBase64 } = env();
   const type = MIME[path.extname(file).toLowerCase()];
   if (!type) throw new Error(`埋め込めないファイル形式です: ${path.basename(file)} (${Object.keys(MIME).join(' ')})`);
-  return `data:${type};base64,${fs.readFileSync(file).toString('base64')}`;
+  return `data:${type};base64,${readBase64(file)}`;
 }
 
 const LICENSE = `<!--
@@ -420,7 +422,7 @@ export function render(doc, catalog, { baseDir, brand = null, source = true, the
   });
   if (style.cover === 'image' && style.coverImage) used.add(style.coverImage);
   const assets = {};
-  for (const name of [...used].sort()) assets[name] = fileToDataUri(path.resolve(baseDir || '.', doc.assets[name]));
+  for (const name of [...used].sort()) assets[name] = fileToDataUri(env().path.resolve(baseDir || '.', doc.assets[name]));
 
   // トークン: 自作テーマのトークンに、文書のトークンを重ねる
   const { vars } = checkTokens({ ...(custom?.tokens || {}), ...(doc.theme?.tokens || {}) });

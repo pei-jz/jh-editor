@@ -1,8 +1,11 @@
 import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
 import { aiClientAlias } from './scripts/ai-client-alias.js';
+import { jhdocPlugin } from './packages/jhdoc/vite-plugin.js';
 
 export default defineConfig({
+  // virtual:jhdoc-bundle / virtual:jhdoc-validators, as in vite.config.js.
+  plugins: [jhdocPlugin()],
   // Same as vite.config.js: without ../jh-ai-agent, @jh/ai-client is a stand-in.
   resolve: {
     alias: aiClientAlias(fileURLToPath(new URL('.', import.meta.url))),

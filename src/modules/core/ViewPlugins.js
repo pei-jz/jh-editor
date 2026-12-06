@@ -8,6 +8,7 @@ import { MarkdownView } from '../views/MarkdownView.js';
 import { StructureView } from '../views/StructureView.js';
 import { CsvView } from '../views/CsvView.js';
 import { DeckView } from '../views/DeckView.js';
+import { JhDocView } from '../views/JhDocView.js';
 
 export function initDefaultPlugins(context) {
     // 1. Markdown
@@ -35,6 +36,16 @@ export function initDefaultPlugins(context) {
         viewClass: DeckView,
         extensions: ['html', 'htm'],
         modes: ['deck'],
+        priority: 20
+    });
+
+    // 3b. JH Doc (.jhdoc.yaml) rendered as the document it describes. Only
+    //     reached through viewMode 'jhdoc', which Editor.js sets by file name.
+    pluginManager.register({
+        id: 'jhdoc',
+        viewClass: JhDocView,
+        extensions: ['yaml', 'yml', 'json'],
+        modes: ['jhdoc'],
         priority: 20
     });
 

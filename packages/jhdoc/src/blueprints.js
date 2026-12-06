@@ -4,14 +4,11 @@
 //
 // 同梱のひな形 (packages/jhdoc/blueprints) と、ワークスペースの blueprints/ を読む。同じ id はワークスペースが優先する
 // (組織の書式を 1 つ作れば、AI はそれに沿って書く)。ひな形から作った文書は、ひな形とのつながりを持たない。
-import fs from 'node:fs';
-import path from 'node:path';
-import { PKG_ROOT } from './paths.js';
+import { env } from './env.js';
 import { parseSource, LoadError } from './load.js';
 import { validate } from './validate.js';
 import { STYLE_KEYS } from './style.js';
 
-export const BUILTIN_BLUEPRINTS_DIR = path.join(PKG_ROOT, 'blueprints');
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const KEYS = ['id', 'label', 'type', 'style', 'use', 'rules', 'body'];
 
@@ -36,14 +33,15 @@ function shapeErrors(bp) {
   return out;
 }
 
-/** フォルダの中のひな形を読む (読めないものは errors に入れて飛ばす) */
+/** フォルダの中のひな形を読む (読めないものは errors に入れて飛ばす)。dir が null なら同梱のひな形 */
 function readDir(dir, source) {
+  const { path, listDir, readText, pkgList, pkgText, pkgPath } = env();
   const list = [], errors = [];
-  if (!dir || !fs.existsSync(dir)) return { list, errors };
-  for (const f of fs.readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n)).sort()) {
-    const file = path.join(dir, f);
+  const names = dir == null ? pkgList('blueprints') : listDir(dir);
+  for (const f of names.filter((n) => /\.ya?ml$/i.test(n))) {
+    const file = dir == null ? pkgPath('blueprints', f) : path.join(dir, f);
     try {
-      const bp = parseSource(fs.readFileSync(file, 'utf8'));
+      const bp = parseSource(dir == null ? pkgText('blueprints', f) : readText(file));
       const errs = shapeErrors(bp);
       if (errs.length) { errors.push({ file, message: errs.join(' / ') }); continue; }
       list.push({ ...bp, source, file });
@@ -62,7 +60,7 @@ function readDir(dir, source) {
 export function listBlueprints({ dirs = [] } = {}) {
   const byId = new Map();
   const errors = [];
-  for (const [dir, source] of [[BUILTIN_BLUEPRINTS_DIR, 'builtin'], ...dirs.map((d) => [d, 'workspace'])]) {
+  for (const [dir, source] of [[null, 'builtin'], ...dirs.map((d) => [d, 'workspace'])]) {
     const r = readDir(dir, source);
     errors.push(...r.errors);
     for (const bp of r.list) byId.set(bp.id, bp);

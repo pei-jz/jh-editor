@@ -26,6 +26,7 @@ export const VIEWS = {
     table: { label: 'Table View' },
     structure: { label: 'Structure View' },
     deck: { label: 'Deck View' },
+    jhdoc: { label: 'JH Doc View' },
 };
 
 function nameOf(file) {
@@ -40,6 +41,11 @@ export function isMarkdownFile(file) {
     const name = nameOf(file);
     if (!name) return true;
     return name.endsWith('.md') || name.endsWith('.markdown');
+}
+
+/** A JH Doc (.jhdoc.yaml / .jhdoc.yml / .jhdoc.json), by name. */
+export function isJhDocName(file) {
+    return /\.jhdoc\.(ya?ml|json)$/.test(nameOf(file));
 }
 
 /** Does this file have a structure view (Markdown blocks, table, tree)? */
@@ -59,12 +65,15 @@ export function hasStructureView(file) {
  * @param {object} file   the tab
  * @param {object} [opts]
  * @param {boolean} [opts.isDeck]  the file is a jh-presentation deck
- * @returns {{ to: 'text'|'structure'|'deck', label: string } | null}
+ * @returns {{ to: 'text'|'structure'|'deck'|'jhdoc', label: string } | null}
  */
 export function viewSwitchTarget(file, { isDeck = false } = {}) {
     if (!file) return null;
     if (file.type === 'office' || file.type === 'pdf') return null;
     if (file.viewMode === 'deck') return null;
+    // JH Doc: text <-> the rendered document. JH Doc View has its own "Source"
+    // button, like Deck View, so it offers no way back from there.
+    if (isJhDocName(file)) return file.viewMode === 'jhdoc' ? null : { to: 'jhdoc', label: VIEWS.jhdoc.label };
     if (isDeck) return { to: 'deck', label: VIEWS.deck.label };
     if (!hasStructureView(file)) return null;
     if (file.viewMode === 'structure') return { to: 'text', label: VIEWS.text.label };
@@ -82,6 +91,7 @@ function structureViewOf(file) {
 export function currentViewLabel(file) {
     if (!file) return '';
     if (file.viewMode === 'deck') return VIEWS.deck.label;
+    if (file.viewMode === 'jhdoc') return VIEWS.jhdoc.label;
     if (file.viewMode !== 'structure') return VIEWS.text.label;
     return structureViewOf(file).label;
 }

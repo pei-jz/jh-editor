@@ -1,0 +1,176 @@
+/**
+ * JhDocBridge.js — JH Doc のプレビュー (iframe) に足す、エディタとの連携のスクリプト。
+ *
+ * 書き出す HTML には入れない。エディタの中で表示するときだけ </body> の前に足す。
+ * iframe は allow-scripts だけの sandbox で、やり取りは postMessage だけ (DeckView と同じ考え方)。
+ *
+ * プレビュー → エディタ:
+ *   ready        { kind: 'document' | 'slides' }
+ *   scroll       { y }                     文書の読んでいる位置 (描き直したあと戻すため)
+ *   slide        { index }                 スライドの今の番号
+ *   edit-start   { id, field }             文字を直す枠を選んだ (エディタは edit-value で原文の値を返す)
+ *   edit-commit  { id, field, value }      直した文字
+ *   reveal       { id }                    ダブルクリックしたブロック (ソースのその行へ)
+ *   key          { key, ctrl, shift, alt } エディタに渡すキー (Ctrl+S・Ctrl+Z など)
+ * エディタ → プレビュー:
+ *   edit         { on }                    文字を直すモードの切り替え
+ *   edit-value   { id, field, value, hint? } 枠の原文の値 (インライン記法のまま)。hint は空の枠に薄く出す文
+ *   edit-refused { message }               直せない枠
+ *   scroll-to    { y }
+ *   goto         { index }                 スライド (エンジンの jhdeck の goto も送る)
+ *   highlight    { id }                    ブロックを目立たせて、見える位置へ
+ *   show-changes {}                        変更点の印と一覧を出す (前の版と比べて描いたとき)
+ */
+
+export const BRIDGE_TAG = 'jhdocHost';
+
+const BRIDGE_SCRIPT = `<script>(function(){
+if (window.parent === window) return;
+var TAG = '${BRIDGE_TAG}';
+function tell(m){ m[TAG] = 1; try { window.parent.postMessage(m, '*'); } catch (e) {} }
+var root = document.documentElement;
+var kind = document.querySelector('.deck') ? 'slides' : 'document';
+var editOn = false, cur = null, pending = null;
+
+var css = document.createElement('style');
+css.textContent = [
+  'html.jh-host-edit [data-jh-field]{outline:1px dashed rgba(37,99,235,.5);outline-offset:2px;cursor:text}',
+  'html.jh-host-edit [data-jh-field]:hover{outline:2px solid rgba(37,99,235,.85);background:rgba(37,99,235,.07)}',
+  '[data-jh-host-editing]{outline:2px solid #2563eb !important;outline-offset:2px;background:rgba(255,255,255,.96) !important;color:#111 !important;white-space:pre-wrap !important;cursor:text;min-width:4em;display:inline-block}',
+  '[data-jh-host-editing][data-jh-hint]:empty::before{content:attr(data-jh-hint);color:#888}',
+  '.jh-host-flash{animation:jhHostFlash 1.6s ease-out}',
+  '@keyframes jhHostFlash{0%{box-shadow:0 0 0 3px rgba(37,99,235,.9)}100%{box-shadow:0 0 0 3px rgba(37,99,235,0)}}'
+].join('\\n');
+(document.head || root).appendChild(css);
+
+function fieldEl(t){ return t && t.closest ? t.closest('[data-jh-field]') : null; }
+function blockEl(t){ return t && t.closest ? t.closest('[data-jh-id]') : null; }
+
+function start(el, value, hint){
+  cur = { el: el, html: el.innerHTML, value: value, id: el.getAttribute('data-jh-id'), field: el.getAttribute('data-jh-field') };
+  el.setAttribute('data-jh-host-editing', '');
+  if (hint) el.setAttribute('data-jh-hint', hint);
+  el.textContent = value;
+  try { el.contentEditable = 'plaintext-only'; } catch (e) { el.contentEditable = 'true'; }
+  if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
+  el.focus();
+  var r = document.createRange(); r.selectNodeContents(el);
+  var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+function finish(restore){
+  if (!cur) return;
+  var c = cur; cur = null;
+  c.el.removeAttribute('contenteditable');
+  c.el.removeAttribute('data-jh-host-editing');
+  c.el.removeAttribute('data-jh-hint');
+  if (restore) c.el.innerHTML = c.html;
+}
+function commit(){
+  if (!cur) return;
+  var c = cur;
+  var value = (c.el.innerText || c.el.textContent || '').replace(/\\r\\n/g, '\\n').replace(/\\n+$/, '');
+  if (value === c.value) { finish(true); return; }
+  finish(false);
+  tell({ type: 'edit-commit', id: c.id, field: c.field, value: value });
+}
+
+document.addEventListener('click', function(ev){
+  if (!editOn) return;
+  var el = fieldEl(ev.target);
+  if (cur && el === cur.el) return;
+  if (cur) commit();
+  if (!el || !el.getAttribute('data-jh-id')) return;
+  ev.preventDefault(); ev.stopPropagation();
+  pending = el;
+  tell({ type: 'edit-start', id: el.getAttribute('data-jh-id'), field: el.getAttribute('data-jh-field') });
+}, true);
+
+document.addEventListener('dblclick', function(ev){
+  if (editOn) return;
+  var el = blockEl(ev.target);
+  if (el) tell({ type: 'reveal', id: el.getAttribute('data-jh-id') });
+}, true);
+
+document.addEventListener('focusout', function(ev){
+  if (cur && ev.target === cur.el) commit();
+}, true);
+
+window.addEventListener('keydown', function(ev){
+  var k = ev.key, mod = ev.ctrlKey || ev.metaKey;
+  if (cur && ev.target === cur.el) {
+    if (k === 'Enter' && !ev.shiftKey && !mod) { ev.preventDefault(); ev.stopPropagation(); commit(); return; }
+    if (k === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(true); return; }
+    if (!mod) { ev.stopPropagation(); return; }
+  }
+  // エディタのキー: 保存・元に戻す・やり直す・表示の切り替え・文字を直すモード
+  var pass = (mod && /^[szySZY]$/.test(k)) || (mod && ev.shiftKey && (k === 'E' || k === 'e'));
+  if (!pass && !mod && !ev.altKey && (k === 'e' || k === 'E') && !cur) {
+    var t = ev.target;
+    if (!(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) pass = true;
+  }
+  if (pass) {
+    if (cur) commit();
+    ev.preventDefault(); ev.stopPropagation();
+    tell({ type: 'key', key: k, ctrl: mod, shift: ev.shiftKey, alt: ev.altKey });
+  }
+}, true);
+
+var scrollTimer = null;
+window.addEventListener('scroll', function(){
+  clearTimeout(scrollTimer);
+  scrollTimer = setTimeout(function(){ tell({ type: 'scroll', y: window.scrollY }); }, 120);
+}, { passive: true });
+
+window.addEventListener('message', function(ev){
+  if (ev.source !== window.parent) return;
+  var d = ev.data;
+  if (d && d.jhdeck && d.type === 'state' && typeof d.index === 'number') return;
+  if (!d || !d[TAG]) return;
+  if (d.type === 'edit') {
+    editOn = !!d.on;
+    root.classList.toggle('jh-host-edit', editOn);
+    if (!editOn && cur) commit();
+  } else if (d.type === 'edit-value') {
+    if (pending && pending.getAttribute('data-jh-id') === d.id && pending.getAttribute('data-jh-field') === d.field) start(pending, String(d.value), d.hint ? String(d.hint) : '');
+    pending = null;
+  } else if (d.type === 'edit-refused') {
+    pending = null;
+  } else if (d.type === 'show-changes') {
+    var tg = document.querySelector('.jh-change-toggle');
+    if (tg && tg.getAttribute('aria-pressed') !== 'true') tg.click();
+  } else if (d.type === 'scroll-to') {
+    window.scrollTo(0, d.y || 0);
+  } else if (d.type === 'highlight') {
+    var sel = '[data-jh-id="' + String(d.id).replace(/["\\\\]/g, '') + '"]';
+    var el = document.querySelector(sel);
+    if (el) {
+      if (kind === 'document') el.scrollIntoView({ block: 'center' });
+      el.classList.remove('jh-host-flash'); void el.offsetWidth; el.classList.add('jh-host-flash');
+    }
+  }
+});
+
+// スライドの今の番号 (エンジンは親へ jhdeck の state を送る。ここでは表示の hash からも拾う)
+window.addEventListener('hashchange', function(){
+  var m = /^#(\\d+)/.exec(location.hash);
+  if (m) tell({ type: 'slide', index: Number(m[1]) - 1 });
+});
+
+tell({ type: 'ready', kind: kind });
+})();</script>`;
+
+/**
+ * プレビューに連携のスクリプトを足す (</body> の前、なければ末尾)。
+ * slide を渡すと、スライドのエンジンが動く前に #番号 を入れておく
+ * (描き直すたびに 1 枚目から送り直す動きが見えないように)
+ */
+export function withBridge(html, { slide = null } = {}) {
+    let src = String(html == null ? '' : html);
+    if (Number.isInteger(slide) && slide > 0) {
+        // sandbox の中は origin が不透明で history.replaceState は拒まれるので、hash を直接入れる
+        const pre = `<script>try{location.hash='#${slide + 1}'}catch(e){}</script>`;
+        src = /<head[^>]*>/i.test(src) ? src.replace(/<head[^>]*>/i, (m) => m + pre) : pre + src;
+    }
+    const i = src.lastIndexOf('</body>');
+    return i < 0 ? src + BRIDGE_SCRIPT : src.slice(0, i) + BRIDGE_SCRIPT + src.slice(i);
+}

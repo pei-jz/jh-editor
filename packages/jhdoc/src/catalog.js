@@ -9,7 +9,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { PKG_ROOT, readText } from './paths.js';
+import { PKG_ROOT, nodeEnv } from './env-node.js';
+import { setEnv } from './env.js';
+import { partDataSchema } from './schema-util.js';
+
+// Node で使うときは、このモジュールを読んだ時点で Node の環境にする
+setEnv(nodeEnv);
+const readText = nodeEnv.readText;
+export { partDataSchema };
 
 export const CATALOG_DIR = path.join(PKG_ROOT, 'catalog');
 
@@ -20,6 +27,7 @@ let cached = null;
  * @returns {Promise<{ version: number, types: object, runtimes: object, parts: Map<string, object> }>}
  */
 export async function loadCatalog() {
+  setEnv(nodeEnv);
   if (cached) return cached;
   const conf = JSON.parse(fs.readFileSync(path.join(CATALOG_DIR, 'catalog.json'), 'utf8'));
   const parts = new Map();
@@ -42,14 +50,4 @@ export async function loadCatalog() {
   }
   cached = { version: conf.catalog, types: conf.types, runtimes: conf.runtimes || {}, parts };
   return cached;
-}
-
-/** 部品のデータを検証するスキーマ (caption を宣言した部品には caption を足す) */
-export function partDataSchema(part) {
-  const schema = structuredClone(part.schema || { type: 'object', properties: {}, additionalProperties: false });
-  schema.properties = schema.properties || {};
-  if (part.caption) schema.properties.caption = { type: 'string', minLength: 1, 'x-jh-edit': 'inline', 'x-jh-format': 'inline-markup' };
-  if (part.children && part.children !== 'none') schema.properties.children = { type: 'array' };
-  for (const slot of part.slots || []) schema.properties[slot] = { type: 'array', minItems: 1 };
-  return schema;
 }

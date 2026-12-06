@@ -56,7 +56,8 @@ import { initDefaultPlugins } from './ViewPlugins.js';
 import { showAlert, showConfirm, showDialog } from '../ui/Dialog.js';
 import { largeFileThresholdBytes } from '../utils/LargeFileSetting.js';
 import { isDeckFile, slideIndexAt } from '../utils/DeckHost.js';
-import { isMarkdownFile, hasStructureView, viewSwitchTarget, currentViewLabel } from '../utils/ViewSwitch.js';
+import { isMarkdownFile, hasStructureView, viewSwitchTarget, currentViewLabel, isJhDocName } from '../utils/ViewSwitch.js';
+import { blockRanges } from '../utils/JhDocHost.js';
 
 // Initialize Plugins
 initDefaultPlugins();
@@ -564,6 +565,33 @@ const editorActions = {
         // it into an empty CodeMirror and look like the file had vanished.
         if (file.type === 'office' || file.type === 'pdf') return;
 
+        // JH Doc はソースと描いた文書 (JH Doc View) を行き来する
+        if (isJhDocName(file)) {
+            const current = getCurrentView();
+            if (file.viewMode === 'jhdoc') {
+                if (current && typeof current._showSource === 'function') current._showSource();
+                else { file.viewMode = 'text'; renderEditor(); renderTabs(); }
+                return;
+            }
+            // ソース → 文書: カーソルのあるブロックを、文書の側で目立たせる
+            const cm = current && current.editorView;
+            let blockId = null;
+            if (cm) {
+                const pos = cm.state.selection.main.head;
+                let best = null;
+                for (const [id, r] of blockRanges(file.content || '')) {
+                    if (r.from <= pos && pos <= r.to && (!best || r.from >= best.from)) best = { id, from: r.from };
+                }
+                blockId = best && best.id;
+            }
+            file.viewMode = 'jhdoc';
+            renderEditor();
+            renderTabs();
+            const view = getCurrentView();
+            if (blockId && view && typeof view.highlight === 'function') view.highlight(blockId);
+            return;
+        }
+
         // jh-presentation のデッキはソースとスライド表示 (Deck View) を行き来する
         if (file.viewMode === 'deck' || (file.viewMode === 'text' && isDeckFile(file))) {
             const current = getCurrentView();
@@ -1006,7 +1034,9 @@ export function renderEditor(targetPane = null) {
             // defaults to plain text. The choice sticks for that tab and can be
             // flipped with Ctrl+Shift+E. A jh-presentation deck opens as slides
             // (Deck View); the first time, the view asks before running its scripts.
-            if (isCsv || isMarkdown) file.viewMode = 'structure';
+            // A JH Doc (.jhdoc.yaml) opens as the document it describes.
+            if (isJhDocName(file)) file.viewMode = 'jhdoc';
+            else if (isCsv || isMarkdown) file.viewMode = 'structure';
             else if (isHtml && isDeckFile(file)) file.viewMode = 'deck';
             else file.viewMode = 'text';
         }
@@ -1031,6 +1061,9 @@ export function renderEditor(targetPane = null) {
                 renderEditor: () => renderEditor(pane),
                 renderTabs: () => renderTabs(pane),
                 saveFile: () => saveFile(file, view),
+                // A view that rewrites the buffer itself (JH Doc View) tells the
+                // other pane, the same way the text editor does.
+                onDocChanged: mirrorToSibling,
                 pane,
             };
 
@@ -1157,6 +1190,17 @@ export function addViewUsageHint(container, file, options = {}) {
             ['Ctrl+Alt+B', 'book / scroll mode'],
             ['Ctrl+Shift+E', 'switch to text']
         ];
+    } else if (file.viewMode === 'jhdoc') {
+        title = 'JH Doc View';
+        lines = [
+            ['E', 'edit text on / off'],
+            ['Click (edit mode)', 'change the text'],
+            ['Enter / Esc', 'apply / cancel'],
+            ['Double-click', 'go to the source line'],
+            ['Ctrl+Z / Ctrl+Y', 'undo / redo'],
+            ['Ctrl+S', 'save'],
+            ['Ctrl+Shift+E', 'switch to source']
+        ];
     } else if (file.viewMode === 'deck') {
         title = 'Deck View';
         lines = [
@@ -1198,7 +1242,7 @@ export function addViewUsageHint(container, file, options = {}) {
 
     const storageKey = (mdVi || cmVi)
         ? 'view-usage-hint-min-vi'
-        : `view-usage-hint-min-${file.viewMode === 'deck' ? 'deck' : isMd ? 'md' : isCsv ? 'csv' : 'struct'}`;
+        : `view-usage-hint-min-${file.viewMode === 'deck' ? 'deck' : file.viewMode === 'jhdoc' ? 'jhdoc' : isMd ? 'md' : isCsv ? 'csv' : 'struct'}`;
     const wasMin = localStorage.getItem(storageKey) === '1';
 
     const panel = document.createElement('div');
@@ -4413,7 +4457,7 @@ function updateViewModeHint(file) {
             modeHint.title = file.type === 'pdf'
                 ? t('Read-only PDF preview — forms and annotations are not editable.')
                 : t('Read-only preview — the layout is approximate, and charts are not shown.');
-        } else if (target || file.viewMode === 'deck') {
+        } else if (target || file.viewMode === 'deck' || file.viewMode === 'jhdoc') {
             modeHint.textContent = `${label} · Ctrl+Shift+E`;
             modeHint.title = target
                 ? `${t('Switch to {view}', { view: t(target.label) })} — Ctrl+Shift+E`

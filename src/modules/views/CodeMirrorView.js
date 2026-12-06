@@ -60,6 +60,7 @@ import { Navigation } from '../utils/Navigation.js';
 import { createInlineCompletionExtension } from '../ui/InlineCompletion.js';
 import { snippetCompletionSource } from '../ui/Snippets.js';
 import { allows, isPrivatePath } from '../ai/ContextScope.js';
+import { isJhDocName } from '../utils/ViewSwitch.js';
 
 /**
  * Cursor, scroll and undo history — kept PER PANE, on the buffer.
@@ -875,6 +876,8 @@ export class CodeMirrorView {
                     clearTimeout(this._htmlPvTimer);
                     this._htmlPvTimer = setTimeout(() => this._refreshHtmlPreview(), 400);
                 }
+                // A JH Doc is checked by its engine as it is typed.
+                if (update.docChanged) this._scheduleJhDocLint();
             })
         ];
 
@@ -924,6 +927,7 @@ export class CodeMirrorView {
             state,
             parent: editorContainer
         });
+        this._scheduleJhDocLint(0);
 
         // Follow theme switches while this editor is on screen. Re-adding the
         // same reference is a no-op in the DOM, so this cannot double-register.
@@ -1170,6 +1174,32 @@ export class CodeMirrorView {
                 }
             };
         });
+    }
+
+    /**
+     * A JH Doc (.jhdoc.yaml) gets its engine's errors and warnings as
+     * squiggles, each placed on the block it names. The engine is loaded only
+     * for such files, and the check runs after typing pauses.
+     */
+    _scheduleJhDocLint(delay = 600) {
+        if (!this.file || !isJhDocName(this.file)) return;
+        clearTimeout(this._jhdocLintTimer);
+        this._jhdocLintTimer = setTimeout(async () => {
+            const view = this.editorView;
+            if (!view) return;
+            const text = view.state.doc.toString();
+            try {
+                const { lintDoc } = await import('../utils/JhDocHost.js');
+                const diags = await lintDoc(text, this.file && (this.file.path || this.file.name));
+                if (this.editorView !== view || view.state.doc.toString() !== text) return;
+                const len = view.state.doc.length;
+                view.dispatch(setDiagnostics(view.state, diags.map((d) => ({
+                    ...d, from: Math.min(d.from, len), to: Math.min(d.to, len),
+                }))));
+            } catch (e) {
+                console.warn('JH Doc: check failed', e);
+            }
+        }, delay);
     }
 
     _updateDiagnostics(diagnostics) {
@@ -1913,6 +1943,7 @@ export class CodeMirrorView {
     }
 
     destroy() {
+        clearTimeout(this._jhdocLintTimer);
         // Don't let a search still running in the worker report into a torn-down view.
         this.cancelSearch();
         // Remember the Book-mode page so returning to this tab reopens it there.

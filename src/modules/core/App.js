@@ -3,7 +3,7 @@ import { EL } from './Constants.js';
 import { configureMarkdown } from '../utils/Markdown.js';
 import { initLayout } from './Layout.js';
 import { initExplorer, loadExplorer, showInFolderList } from './Explorer.js';
-import { openFile, retargetOpenFile, createNewFileAction, saveCurrentFile, saveFiles, needsSaveLocation, unsavedReport, saveCurrentFileAs, updateStatusBar, closeFileByPath, closeFilesUnderDir, closeAllTabs, renderEditor, renderTabs, setActiveTab, formatCurrentFile, closeTab, focusEditor, triggerCopy, triggerCut, triggerPaste, getCurrentView, getActiveFile, compareWithDisk, openCompareEditor, toggleWhitespace, setFileEol, restoreSession } from './Editor.js';
+import { openFile, retargetOpenFile, createNewFileAction, createNewFileOfType, saveCurrentFile, saveFiles, needsSaveLocation, unsavedReport, saveCurrentFileAs, updateStatusBar, closeFileByPath, closeFilesUnderDir, closeAllTabs, renderEditor, renderTabs, setActiveTab, formatCurrentFile, closeTab, focusEditor, triggerCopy, triggerCut, triggerPaste, getCurrentView, getActiveFile, compareWithDisk, openCompareEditor, toggleWhitespace, setFileEol, restoreSession } from './Editor.js';
 import { activePane, paneActiveIndex, paneFiles, tabsByRecentUse } from './Panes.js';
 import { flushSession, suspend as sessionSuspend, resume as sessionResume } from './Session.js';
 import { ContextMenu } from '../ui/ContextMenu.js';
@@ -557,6 +557,7 @@ async function bootstrap() {
             }, [
                 { icon: 'file-plus', label: t('New File'), hint: shortcuts.bindingFor('app:new-file'), action: () => createNewFileAction() },
                 { icon: 'note', label: t('New Note'), hint: shortcuts.bindingFor('app:new-note'), action: () => NotesPanel.open({ create: true }) },
+                { icon: 'file-plus', label: t('New JH Doc from Blueprint…'), action: () => newJhDoc() },
                 { type: 'separator' },
                 { icon: 'compare', label: t('Compare Scratch Text'), hint: shortcuts.bindingFor('app:open-compare'), action: () => openCompareEditor() },
             ]);
@@ -698,6 +699,7 @@ async function bootstrap() {
         'app:tab-back': () => window.app.goTabHistory(-1),
         'app:tab-forward': () => window.app.goTabHistory(1),
         'app:new-file': createNewFileAction,
+        'app:new-jhdoc': () => newJhDoc(),
         // Ctrl+W closes the tab in the FOCUSED pane (split-aware). In an unsplit
         // editor activePane() is always 'left', so this is a plain close-tab.
         'app:close-tab': () => {
@@ -1194,4 +1196,17 @@ function setupCloseListener() {
     } catch (e) {
         console.error('Failed to setup close listener', e);
     }
+}
+
+/**
+ * ひな形から新しい JH Doc (.jhdoc.yaml) を作る。ワークスペースの blueprints/ も候補に入れる。
+ * 作った文書は保存するまでディスクに書かない (Ctrl+S で保存先を聞く)
+ */
+async function newJhDoc() {
+    try { window.app.ensureEditorVisible?.(); } catch (_) { /* non-critical */ }
+    const { JhDocNewModal } = await import('../ui/JhDocNewModal.js');
+    JhDocNewModal.show({
+        workspaceDir: State.currentDir || null,
+        onCreate: (text) => createNewFileOfType('jhdoc.yaml', text),
+    });
 }

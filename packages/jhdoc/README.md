@@ -53,6 +53,24 @@ const { text } = patchSource(src, [{ op: 'set', id: 'why-split', field: 'title',
 
 AI からは MCP サーバー (`packages/jhdoc-mcp`) を通して使う。
 
+## エディタ (jh-editor) の中で使う
+
+jh-editor は `.jhdoc.yaml` を JH Doc View (`src/modules/views/JhDocView.js`) で開き、同じエンジンで描く。
+画面の側では同期的にファイルを読めず、CSP で eval も使えないので、入口を分けている。
+
+| 入口 | 使う場所 | ファイルの読み方 |
+|---|---|---|
+| `src/index.js` (`catalog.js`) | CLI・MCP・テスト | `src/env-node.js`: node:fs で読み、スキーマは ajv でその場で組み立てる |
+| `src/web.js` | エディタの画面 | `src/env-web.js`: パッケージのファイルはビルドで埋め込んだもの、文書の画像・自作テーマは描く前にエディタが読んで渡す |
+
+`vite-plugin.js` が 2 つの仮想モジュールを作る (`vite.config.js` と `vitest.config.js` で読み込む)。
+
+- `virtual:jhdoc-bundle`: カタログ・実行部品・テーマ・スキーマ・ひな形の文字と、各部品の `render.js` / `check.js`
+- `virtual:jhdoc-validators`: スキーマの検証関数 (ajv の standalone で前もって作ったコード。eval を使わない)
+
+検証・描画・書き換えのモジュールは `src/env.js` の環境だけを通してファイルを読む (node:fs / node:path を直接使わない)。
+どちらの入口でも同じ入力から同じ HTML ができることを、`tests/JhDocHost.test.js` で部品カタログの見本を使って確かめている。
+
 ## ひな形・版・変更点・自作テーマ
 
 - **ひな形** (`blueprints/<id>.yaml`、仕様 15 章): design-doc / procedure / business-flow / checklist / explainer / architecture / proposal / progress-report。
@@ -76,7 +94,8 @@ AI からは MCP サーバー (`packages/jhdoc-mcp`) を通して使う。
 | `catalog/parts/<名前>/` | `part.json` (スキーマ・バリエーション・AI 向けの説明)、`render.js`、`style.css`、`sample.yaml`。図の部品は `check.js` (データの中の id の検査) も持つ |
 | `runtime/` | 出力に埋め込む実行部品: スライドのエンジン (`engine.*`)、文書型 (`document.css` `jhdoc-doc.js`)、スタイルの選択肢 (`styles.css`)、共通の見た目 (`base.css` `jhdoc.css`)、図 (`diagrams.*` `swimlane.*`)、チェックリスト (`checklist.js`) |
 | `themes/` | 同梱テーマ |
-| `src/` | 読み込み・検証・番号・スタイルの選択肢・インライン記法・描画 |
+| `src/` | 読み込み・検証・番号・スタイルの選択肢・インライン記法・描画。`env*.js` は動く場所ごとのファイルの読み方 |
+| `vite-plugin.js` | エディタに組み込むときの Vite のプラグイン (仮想モジュール) |
 
 part.json の独自のキー: `topOnly` (最上位だけ)、`parents` (入れ子にできる親)、`slots` (子ブロックの配列を持つキー)、
 `runtime` (使う実行部品)、`uses` (見た目を借りる部品)、`caption` (`figure` / `table` で番号付きの題)、`numberItems` (項目に番号を振る名前)。

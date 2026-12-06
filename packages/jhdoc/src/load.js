@@ -2,7 +2,7 @@
 //
 // YAML は「JSON に変換できる範囲」だけを受け付ける。アンカー・エイリアス・タグは拒否する (仕様 2 章)。
 // 重複したキーも yaml パッケージの既定でエラーになる。
-import fs from 'node:fs';
+import { env } from './env.js';
 import { parseDocument, visit, isAlias, isNode, isScalar } from 'yaml';
 
 /** 読み込みの誤り。errors には検証と同じ形の誤りを入れる */
@@ -66,6 +66,6 @@ export function parseSource(src, { format = 'yaml' } = {}) {
 
 /** ファイルから読む。拡張子が .json なら JSON として読む */
 export function loadFile(file) {
-  const src = fs.readFileSync(file, 'utf8');
+  const src = env().readText(file);
   return parseSource(src, { format: /\.json$/i.test(file) ? 'json' : 'yaml' });
 }
