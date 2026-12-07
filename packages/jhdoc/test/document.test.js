@@ -270,3 +270,25 @@ describe('幅 (theme.style.width)', () => {
     expect(out).toContain('[data-style-width="narrow"] { --wide-width: var(--doc-width); }');
   });
 });
+
+describe('型の見直し (読む資料)', () => {
+  it('architecture と explainer のひな形は文書型で、そのまま検証を通る', async () => {
+    const { listBlueprints, docFromBlueprint } = await import('../src/blueprints.js');
+    const all = listBlueprints().blueprints;
+    for (const id of ['architecture', 'explainer']) {
+      const bp = all.find((b) => b.id === id);
+      expect(bp.type).toBe('document');
+      const d = docFromBlueprint(bp, { title: '題' });
+      expect(errorsOf(d)).toEqual([]);
+      expect(d.body.some((b) => b.part === 'slide')).toBe(false);
+    }
+    expect(all.filter((b) => b.type === 'slides').map((b) => b.id)).toEqual(['progress-report', 'proposal']);
+  });
+
+  it('スライドには題の目次 (T・?toc) が入る', () => {
+    const out = html(deck([{ id: 't', part: 'text', text: '本文' }]));
+    expect(out).toContain('function toggleOutline');
+    expect(out).toContain('<td>T</td><td>目次 (スライドの題の一覧)</td>');
+    expect(out).toContain('.deck-outline {');
+  });
+});

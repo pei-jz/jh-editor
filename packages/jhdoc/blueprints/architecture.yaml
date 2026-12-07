@@ -1,50 +1,56 @@
 # ひな形: アーキテクチャ説明 (仕様 15 章)。create_doc でこのひな形から文書を作ると、body が骨組みとして入る
+# 後から読み返す資料なので文書型にしている (発表に使うなら、要点だけを proposal などのスライドに起こす)
 id: architecture
 label: アーキテクチャ説明
-type: slides
+type: document
 style:
   heading: bar
+  width: wide
 use: 大きなシステムの構成を、全体から部分へたどって説明する
 rules:
   - 全体像は diagram の階層マップ (children で入れ子) で示し、1 つの階層は 8 個程度まで
   - 矢印は一番細かい部品同士で 1 回だけ書く (上の階層には自動でまとまる)
   - データの流れは flows に名前を付けて登録し、steps の flow でたどる
-  - 部分ごとのスライドは、全体像のどこの話かが分かる題にする
+  - 部分ごとの節は、全体像のどこの話かが分かる題にし、図を参照する ([](#図の id))
+  - 決めた理由や制約は本文に書き、図に詰め込まない
 body:
-  - id: cover
-    part: slide
-    layout: title
-    title: (題)
-    subtitle: (副題)
+  - id: toc
+    part: toc
+    depth: 2
+  - id: history
+    part: revision-history
+  - id: summary
+    part: section
+    title: 要点
+    children:
+      - id: summary-body
+        part: placeholder
+        intent: 構成の要点を 3 つほど (list か card)。読む人が最初に知るべきこと
   - id: overview
-    part: slide
+    part: section
     title: 全体像
     children:
       - id: overview-body
         part: placeholder
-        intent: 利用者・このシステム・外部サービスの階層マップ (diagram)
+        intent: 利用者・このシステム・外部サービスの階層マップ (diagram、caption 付き) と、その説明
   - id: parts
-    part: slide
+    part: section
     title: 部分ごと
     children:
       - id: parts-body
         part: placeholder
-        intent: 主要な部分ごとのスライド (diagram の at で中へ入る)
+        intent: 主要な部分ごとの節 (section)。役割・中の構成 (diagram の at で中へ入る)・つながる相手
   - id: dataflow
-    part: slide
+    part: section
     title: データの流れ
     children:
       - id: dataflow-body
         part: placeholder
-        intent: 代表的な流れ (diagram の flows と steps)
-  - id: summary
-    part: slide
-    title: まとめ
+        intent: 代表的な流れ (diagram の flows と steps、または seq-diagram)
+  - id: constraints
+    part: section
+    title: 前提と制約
     children:
-      - id: summary-body
+      - id: constraints-body
         part: placeholder
-        intent: 構成の要点 (card か list)
-  - id: end
-    part: slide
-    layout: end
-    title: ご質問をどうぞ
+        intent: 非機能の前提・制約・決めた理由 (deflist か table)

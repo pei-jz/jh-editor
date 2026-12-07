@@ -7,7 +7,7 @@ JH Doc の描画エンジン。YAML のデータ (`.jhdoc.yaml`) を、決まっ
 
 | 型 | 出力 |
 |---|---|
-| `slides` | 1920x1080 のスライド。→ キーで送り、ステップ・発表者ノート (S) が動く |
+| `slides` | 1920x1080 のスライド。→ キーで送り、ステップ・発表者ノート (S)・一覧 (O)・目次 (T) が動く |
 | `document` | 縦に読む文書。文書の頭、本文 1 段 + 追従する目次 (狭い画面ではボタンで開く)、目次の上の絞り込み、図の全画面、A4 縦の印刷 |
 
 章 (`section`)・図・表・手順には番号が付き、文の中の `[](#id)` は「1.2 節」「図 3」「手順 2」に置き換わる。
@@ -131,4 +131,4 @@ part.json の独自のキー: `topOnly` (最上位だけ)、`parents` (入れ子
 `runtime/` の `engine.*` `components.js` `diagrams.*`、`runtime/base.css` と各部品の `style.css` の元、`themes/` は
 [jh-presentation](https://github.com/pei-jz/jh-presentation) (MIT License, Copyright (c) 2026 pei-jz) から移したもの。
 出力の HTML には、その MIT ライセンスの文面を入れている。
-移したものに加えた変更: `diagrams.js` は矢印のラベルに合わせて段の間隔を広げる、`engine.js` の監査は `.jh-sr-only` (図の文字の見えない一覧) を見ず、指摘にブロック id (`id`) を添える。`src/browser.js` は jh-presentation の `mcp/render.mjs` を移したもの。
+移したものに加えた変更: `diagrams.js` は矢印のラベルに合わせて段の間隔を広げる、`engine.js` の監査は `.jh-sr-only` (図の文字の見えない一覧) を見ず、指摘にブロック id (`id`) を添える。`engine.js` / `engine.css` に目次 (左にスライドの題の一覧。T で開閉、URL に `?toc` で開いて始める、全画面で閉じる) を足した。`src/browser.js` は jh-presentation の `mcp/render.mjs` を移したもの。

@@ -1,57 +1,52 @@
 # ひな形: 解説 (仕組みの説明) (仕様 15 章)。create_doc でこのひな形から文書を作ると、body が骨組みとして入る
+# 読み手が自分の速さで読む資料なので文書型にしている (発表に使うなら、要点だけをスライドに起こす)
 id: explainer
 label: 解説 (仕組みの説明)
-type: slides
+type: document
 style:
   heading: underline
 use: 仕組みや考え方を、結論から順に分かりやすく説明する
 rules:
-  - 最初のスライドで結論を一言で言う。題は「主張」にする
+  - 最初の章で結論を一言で言う。章の題は「主張」にする
   - 仕組みは diagram で示し、steps で順番に強調する
   - 効果は与えられた数値だけを stats で示す。数値を作らない
-  - 1 枚 1 メッセージ。文字だけのスライドを続けない
+  - 1 つの章に 1 つのメッセージ。文章だけの章を続けず、図・表・カードを挟む
 body:
-  - id: cover
-    part: slide
-    layout: title
-    title: (題)
-    subtitle: (副題)
+  - id: toc
+    part: toc
+    depth: 2
   - id: conclusion
-    part: slide
+    part: section
     title: (結論を一言で)
     children:
       - id: conclusion-body
         part: placeholder
         intent: 結論とその理由を 1〜2 行で (text か callout)
   - id: background
-    part: slide
+    part: section
     title: 背景
     children:
       - id: background-body
         part: placeholder
-        intent: なぜこの話をするのか (card を 2〜3 枚)
+        intent: なぜこの話をするのか (card を 2〜3 枚、columns で並べる)
   - id: mechanism
-    part: slide
+    part: section
     title: 仕組み
     children:
       - id: mechanism-body
         part: placeholder
-        intent: 仕組みの図 (diagram と steps)
+        intent: 仕組みの図 (diagram と steps) と、その説明
   - id: effect
-    part: slide
+    part: section
     title: 効果
     children:
       - id: effect-body
         part: placeholder
-        intent: 数値で示せる効果 (stats)
+        intent: 数値で示せる効果 (stats)。与えられた数値だけ
   - id: next
-    part: slide
+    part: section
     title: 次の一歩
     children:
       - id: next-body
         part: placeholder
-        intent: 聞き手にしてほしいこと (flow か list)
-  - id: end
-    part: slide
-    layout: end
-    title: ご清聴ありがとうございました
+        intent: 読み手にしてほしいこと (procedure か list)

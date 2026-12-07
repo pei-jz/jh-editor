@@ -124,8 +124,8 @@ describe('jhdoc MCP', () => {
 describe('jhdoc MCP (第 4 段階: ひな形・版・差分・自作テーマ・roots)', () => {
   it('list_blueprints と get_guide の blueprint', async () => {
     const { json } = await call('list_blueprints', { type: 'document' });
-    expect(json.blueprints.map((b) => b.id)).toEqual(['business-flow', 'checklist', 'design-doc', 'procedure']);
-    expect(json.blueprints[2].outline.map((n) => n.id)).toContain('open-issues');
+    expect(json.blueprints.map((b) => b.id)).toEqual(['architecture', 'business-flow', 'checklist', 'design-doc', 'explainer', 'procedure']);
+    expect(json.blueprints.find((b) => b.id === 'design-doc').outline.map((n) => n.id)).toContain('open-issues');
     const g = await call('get_guide', { blueprint: 'procedure' });
     expect(g.json.blueprint.rules[0]).toMatch(/1 つの操作/);
     expect(g.json.blueprints.length).toBe(8);

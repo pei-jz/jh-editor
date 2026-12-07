@@ -225,12 +225,13 @@
       chrome.brand.className = 'deck-brand-holder brand-' + brand.pos + ' ' + brandState(cur);
     }
     if (MODE === 'presenter') renderPresenter();
+    markOutline();
   }
 
   // ------------------------------------------------------------------
   // 画面フィット
   // ------------------------------------------------------------------
-  function scale() { return Math.min(window.innerWidth / W, window.innerHeight / H); }
+  function scale() { return Math.min((window.innerWidth - outlineWidth()) / W, window.innerHeight / H); }
   function fit() {
     if (!stage || MODE === 'print') return;
     stage.style.transform = 'translate(-50%, -50%) scale(' + scale() + ')';
@@ -360,6 +361,62 @@
   }
 
   // ------------------------------------------------------------------
+  // 目次 (Outline): 左にスライドの題を並べる。読む資料として開いたとき用 (T で開閉、?toc で開いて始める)
+  // スライドは目次の右の残りの幅に収める。全画面にしたら閉じる (発表の邪魔をしない)
+  // ------------------------------------------------------------------
+  var OUTLINE_W = 280;
+  var outline = null;
+  function outlineWidth() { return outline && window.innerWidth >= 900 ? OUTLINE_W : 0; }
+  function slideTitle(s) {
+    var t = s.querySelector(':scope > .slide-title, :scope > h1, :scope > h2, .jh-slide-head h1, .jh-slide-head h2, h1, h2');
+    var text = t ? (t.textContent || '').replace(/\s+/g, ' ').trim() : '';
+    return text || '(題なし)';
+  }
+  function toggleOutline(force) {
+    var show = force != null ? force : !outline;
+    if (!show) {
+      if (outline) { outline.remove(); outline = null; }
+      document.body.classList.remove('deck-outline-open');
+      fit();
+      return;
+    }
+    if (outline) return;
+    outline = el('nav', 'deck-outline');
+    outline.setAttribute('aria-label', '目次');
+    var head = el('div', 'deck-outline-head', '目次');
+    var close = el('button', 'deck-outline-close', '×');
+    close.type = 'button';
+    close.title = '閉じる (T)';
+    close.addEventListener('click', function () { toggleOutline(false); });
+    head.appendChild(close);
+    outline.appendChild(head);
+    var list = el('ol', 'deck-outline-list');
+    slides.forEach(function (s, i) {
+      var li = el('li', 'deck-outline-item' + (/(^|\s)layout-section(\s|$)/.test(s.className) ? ' is-section' : ''));
+      var a = el('button', 'deck-outline-link');
+      a.type = 'button';
+      a.appendChild(el('span', 'deck-outline-no', String(i + 1)));
+      a.appendChild(el('span', 'deck-outline-title', slideTitle(s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; })));
+      // 読むための目次なので、飛んだ先はステップを全部見せる
+      a.addEventListener('click', function () { go(i, Infinity); });
+      li.appendChild(a);
+      list.appendChild(li);
+    });
+    outline.appendChild(list);
+    document.body.appendChild(outline);
+    document.body.classList.add('deck-outline-open');
+    fit();
+    markOutline();
+  }
+  function markOutline() {
+    if (!outline) return;
+    var items = outline.querySelectorAll('.deck-outline-item');
+    for (var i = 0; i < items.length; i++) items[i].classList.toggle('is-current', i === state.index);
+    var curItem = items[state.index];
+    if (curItem && curItem.scrollIntoView) curItem.scrollIntoView({ block: 'nearest' });
+  }
+
+  // ------------------------------------------------------------------
   // 一覧 (Overview)
   // ------------------------------------------------------------------
   var overview = null;
@@ -402,6 +459,7 @@
       '<tr><td>Home / End</td><td>最初 / 最後</td></tr>' +
       '<tr><td>数字 + Enter</td><td>指定スライドへ移動</td></tr>' +
       '<tr><td>O / Esc</td><td>スライド一覧</td></tr>' +
+      '<tr><td>T</td><td>目次 (スライドの題の一覧)</td></tr>' +
       '<tr><td>S</td><td>発表者ビュー</td></tr>' +
       '<tr><td>E</td><td>文字の編集モード</td></tr>' +
       '<tr><td>F</td><td>全画面 (F11 / Esc で解除)</td></tr>' +
@@ -488,6 +546,9 @@
         break;
       case 'o': case 'O':
         if (MODE === 'main') toggleOverview(); else return;
+        break;
+      case 't': case 'T':
+        if (MODE === 'main') toggleOutline(); else return;
         break;
       case 's': case 'S':
         if (MODE !== 'main') return;
@@ -1229,6 +1290,15 @@
     fit();
     window.addEventListener('resize', fit);
     window.addEventListener('message', onMessage);
+    if (MODE === 'main') {
+      var tocBtn = el('button', 'deck-outline-btn', '目次');
+      tocBtn.type = 'button';
+      tocBtn.title = '目次 (T)';
+      tocBtn.addEventListener('click', function (ev) { ev.stopPropagation(); toggleOutline(); });
+      document.body.appendChild(tocBtn);
+      document.addEventListener('fullscreenchange', function () { if (document.fullscreenElement) toggleOutline(false); });
+      if (/[?&]toc(=|&|$)/.test(location.search)) toggleOutline(true);
+    }
 
     if (MODE === 'presenter') buildPresenter();
     setupAutoFullscreen();
@@ -1250,7 +1320,7 @@
       // 最初のクリックで全画面 (発表モード)。デモのボタン・リンク・編集中の枠のクリックは除く
       document.addEventListener('click', function (ev) {
         var t = ev.target;
-        if (t.closest && t.closest('button, a[href], input, select, textarea, [contenteditable="true"], .deck-edit-badge, .deck-overview, .deck-help')) return;
+        if (t.closest && t.closest('button, a[href], input, select, textarea, [contenteditable="true"], .deck-edit-badge, .deck-overview, .deck-help, .deck-outline, .deck-outline-btn')) return;
         maybeAutoFullscreen();
       });
       bindTouch();
