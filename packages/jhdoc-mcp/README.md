@@ -39,7 +39,8 @@ Claude Code などの MCP クライアントの設定例 (`.mcp.json`):
 | `diff_doc` | 2 つの版の差分 (追加・変更・削除・移動・文書の設定) と、改訂履歴の summary の下書き |
 | `audit_doc` | ブラウザで開いて監査する (slides: はみ出し・重なりなど / document: 未記入・横スクロールなど)。指摘にはブロック id が付く |
 | `screenshot_doc` | スクリーンショット (slides はスライドごと、document は画面の高さごと。`mobile: true` でスマホ幅) |
-| `create_theme` | 自作テーマ (`themes/<id>.theme.yaml`) を作る。CSS は書けず、base・style・tokens だけ |
+| `create_theme` | 自作テーマ (`themes/<id>.theme.yaml`) を作る。CSS は書けず、base・style・tokens・parts (部品ごとの既定) だけ |
+| `create_part` | 自作部品 (`parts/<name>.part.yaml`) を作る。同梱の部品を並べた骨組みと、差し込む値だけ。文書からは `x-<name>` |
 | `preview_themes` | 資料を複数のテーマで描き、並べた 1 枚の画像を返す |
 
 `audit_doc` / `screenshot_doc` / PDF は Chrome / Edge を使う (環境変数 `CHROME_PATH` で指定できる。見つからなければ playwright の同梱ブラウザ)。

@@ -11,6 +11,7 @@
 //   audit_doc        ブラウザで開いて監査する。指摘にはブロック id が付く
 //   screenshot_doc   スクリーンショット
 //   create_theme     自作テーマ (themes/<id>.theme.yaml) を作る (仕様 6.2)
+//   create_part      自作部品 (parts/<name>.part.yaml) を作る。同梱の部品の骨組みと差し込む値だけ
 //   preview_themes   資料を複数のテーマで描き、並べた 1 枚の画像を返す
 //
 // 作業フォルダは呼ぶたびに決める (getRoot。MCP の roots に追従する)。読み書きできるのはその中の .jhdoc.yaml / .jhdoc.json と、
@@ -23,6 +24,7 @@ import { z } from 'zod';
 import {
   loadCatalog, parseSource, LoadError, validate, render, ValidationError, builtinThemes, loadPrevious,
   listBlueprints, findBlueprint, docFromBlueprint, diffDocs, diffSummary, checkCustomTheme, loadCustomTheme,
+  withCustomParts, defaultableKeys, checkPartDefaults, checkCustomPart,
 } from '../../jhdoc/src/index.js';
 import { patchSource, PatchError } from '../../jhdoc/src/patch.js';
 import { walkBlocks } from '../../jhdoc/src/walk.js';
@@ -57,6 +59,7 @@ function makeEnv(rootDir) {
   const env = {
     root: ROOT,
     themeDirs: [path.join(ROOT, 'themes')],
+    partDirs: [path.join(ROOT, 'parts')],
     blueprintDirs: [path.join(ROOT, 'blueprints')],
     /** 作業フォルダの中のパスにする (外を指していれば誤り) */
     resolve(p, { doc = false } = {}) {
@@ -153,9 +156,11 @@ export function createTools({ root = process.cwd(), getRoot = null } = {}) {
         blueprint: z.string().optional().describe('書き方の規則を見たいひな形の id (list_blueprints の id)'),
       },
       async handler({ type, parts, blueprint }, env) {
-        const catalog = await loadCatalog();
+        const builtin = await loadCatalog();
+        const { catalog, errors: customErrors } = withCustomParts(builtin, env.partDirs);
         const forbid = type ? catalog.types[type]?.forbid || [] : [];
-        const list = [...catalog.parts.values()].filter((p) => !forbid.includes(p.name));
+        const list = [...catalog.parts.values()].filter((p) => !forbid.includes(p.name) && !p.custom);
+        const customList = [...catalog.parts.values()].filter((p) => p.custom);
         const bps = listBlueprints({ dirs: env.blueprintDirs }).blueprints.filter((b) => !type || b.type === type);
         const out = {
           rules: GUIDE_RULES,
@@ -172,12 +177,22 @@ export function createTools({ root = process.cwd(), getRoot = null } = {}) {
             ...(p.children && p.children !== 'none' ? { children: p.children } : {}),
             ...(p.caption ? { caption: p.caption } : {}),
           }])),
+          // 部品ごとの既定 (theme.parts / 自作テーマの parts) にできるキーと値
+          partDefaults: Object.fromEntries(list.map((p) => [p.name, defaultableKeys(p)]).filter(([, k]) => Object.keys(k).length)),
+          ...(customList.length || customErrors.length ? {
+            customParts: Object.fromEntries(customList.map((p) => [p.name, {
+              label: p.label, use: p.guide.use,
+              params: Object.fromEntries(Object.entries(p.params).map(([k, v]) => [k, { label: (v && v.label) || k, ...(v && v.required ? { required: true } : {}) }])),
+            }])),
+            ...(customErrors.length ? { customPartErrors: customErrors.map((e) => `${path.basename(e.file)}: ${e.message}`) } : {}),
+          } : {}),
         };
         if (parts?.length) {
           out.details = {};
           for (const name of parts) {
             const p = catalog.parts.get(name);
             if (!p) { out.details[name] = { error: 'カタログにない部品です' }; continue; }
+            if (p.custom) { out.details[name] = { params: p.params, template: p.template, sample: `- { id: ${name.slice(2)}-1, part: ${name}, ${Object.keys(p.params).map((k) => `${k}: …`).join(', ')} }` }; continue; }
             out.details[name] = { schema: partDataSchema(p), sample: fs.readFileSync(path.join(CATALOG_DIR, 'parts', name, 'sample.yaml'), 'utf8') };
           }
         }
@@ -241,7 +256,7 @@ export function createTools({ root = process.cwd(), getRoot = null } = {}) {
             ];
         }
         const catalog = await loadCatalog();
-        const v = validate(doc, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs });
+        const v = validate(doc, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs, partDirs: env.partDirs });
         if (!v.ok) throw new ToolError('文書を作れません', { errors: brief(v.errors) });
         const head = `# JH Doc (${doc.type})${blueprint ? `。ひな形 ${blueprint} から作成` : ''}。データだけを書く (HTML / CSS は書けない)。書き方は MCP の get_guide を参照\n`;
         fs.mkdirSync(path.dirname(abs), { recursive: true });
@@ -305,7 +320,7 @@ export function createTools({ root = process.cwd(), getRoot = null } = {}) {
         if (/\.json$/i.test(abs)) throw new ToolError('patch_doc は .jhdoc.yaml だけを書き換えられます');
         const catalog = await loadCatalog();
         let r;
-        try { r = patchSource(src, ops, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs, today: today() }); } catch (e) {
+        try { r = patchSource(src, ops, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs, partDirs: env.partDirs, today: today() }); } catch (e) {
           if (e instanceof PatchError) throw new ToolError(e.message, { ...(e.index != null ? { op: e.index } : {}), errors: brief(e.errors) });
           throw e;
         }
@@ -330,7 +345,7 @@ export function createTools({ root = process.cwd(), getRoot = null } = {}) {
         const abs = env.resolve(file, { doc: true });
         const { doc } = env.read(abs);
         const catalog = await loadCatalog();
-        const v = validate(doc, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs });
+        const v = validate(doc, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs, partDirs: env.partDirs });
         return result({ file: env.rel(abs), ok: v.ok, errors: brief(v.errors), warnings: brief(v.warnings) });
       },
     },
@@ -351,7 +366,7 @@ export function createTools({ root = process.cwd(), getRoot = null } = {}) {
         const { doc } = env.read(abs);
         const catalog = await loadCatalog();
         const prev = compare ? env.previous(compare) : null;
-        const r = renderOrFail(doc, catalog, { baseDir: path.dirname(abs), source: !no_source, themeDirs: env.themeDirs, compare: prev });
+        const r = renderOrFail(doc, catalog, { baseDir: path.dirname(abs), source: !no_source, themeDirs: env.themeDirs, partDirs: env.partDirs, compare: prev });
         fs.mkdirSync(path.dirname(outAbs), { recursive: true });
         fs.writeFileSync(outAbs, r.html);
         const res = { html: env.rel(outAbs), bytes: Buffer.byteLength(r.html), warnings: brief(r.warnings) };
@@ -388,7 +403,7 @@ export function createTools({ root = process.cwd(), getRoot = null } = {}) {
         const abs = env.resolve(file, { doc: true });
         const { doc } = env.read(abs);
         const catalog = await loadCatalog();
-        const { html } = renderOrFail(doc, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs });
+        const { html } = renderOrFail(doc, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs, partDirs: env.partDirs });
         const { auditHtml } = await import('../../jhdoc/src/browser.js');
         const r = await withHtml(html, 'audit', (f) => auditHtml(f));
         return result({ file: env.rel(abs), ...r });
@@ -406,7 +421,7 @@ export function createTools({ root = process.cwd(), getRoot = null } = {}) {
         const abs = env.resolve(file, { doc: true });
         const { doc } = env.read(abs);
         const catalog = await loadCatalog();
-        const { html } = renderOrFail(doc, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs });
+        const { html } = renderOrFail(doc, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs, partDirs: env.partDirs });
         const { screenshotHtml } = await import('../../jhdoc/src/browser.js');
         const r = await withHtml(html, 'shot', (f) => screenshotHtml(f, { pages, mobile }));
         const content = [text({ file: env.rel(abs), type: r.type, total: r.total, images: r.images.map((i) => i.label) })];
@@ -416,24 +431,50 @@ export function createTools({ root = process.cwd(), getRoot = null } = {}) {
     },
 
     create_theme: {
-      description: '自作テーマ (作業フォルダの themes/<id>.theme.yaml) を作る。CSS は書けず、同梱テーマ (base) の上にスタイルの選択肢 (style) とトークン (tokens: 色・フォント・長さ) を重ねる。文書からは theme.base: <id> で使う。「ロゴの色に合わせて」「落ち着いた感じで」と頼まれたら、accent などの色と style を選んで作り、preview_themes で確かめる。',
+      description: '自作テーマ (作業フォルダの themes/<id>.theme.yaml) を作る。CSS は書けず、同梱テーマ (base) の上にスタイルの選択肢 (style) とトークン (tokens: 色・フォント・長さ) と部品ごとの既定 (parts) を重ねる。文書からは theme.base: <id> で使う。「ロゴの色に合わせて」「落ち着いた感じで」と頼まれたら、accent などの色と style を選んで作り、preview_themes で確かめる。',
       inputSchema: {
         id: z.string().describe('テーマの id (英小文字・数字・-)'),
         label: z.string().optional().describe('テーマの名前 (例: ACME 社内標準)'),
         base: z.string().describe('土台にする同梱テーマ (default / corporate / dark / mono / pop)'),
         style: z.record(z.string(), z.string()).optional().describe('スタイルの選択肢 (heading / card / table / density / radius / cover / numbering / width)'),
         tokens: z.record(z.string(), z.string()).optional().describe('トークン (accent / accent-2 / bg / fg / font-heading など)'),
+        parts: z.record(z.string(), z.record(z.string(), z.union([z.string(), z.boolean()]))).optional()
+          .describe('部品ごとの既定 (例: { card: { variant: accent }, callout: { variant: warn } })。書けるキーは get_guide の partDefaults'),
         overwrite: z.boolean().optional(),
       },
-      async handler({ id, label, base, style, tokens, overwrite }, env) {
-        const theme = { id, ...(label ? { label } : {}), base, ...(style ? { style } : {}), ...(tokens ? { tokens } : {}) };
-        const errors = checkCustomTheme(theme);
+      async handler({ id, label, base, style, tokens, parts, overwrite }, env) {
+        const theme = { id, ...(label ? { label } : {}), base, ...(style ? { style } : {}), ...(tokens ? { tokens } : {}), ...(parts ? { parts } : {}) };
+        const errors = [...checkCustomTheme(theme), ...(parts ? checkPartDefaults(parts, withCustomParts(await loadCatalog(), env.partDirs).catalog) : [])];
         if (errors.length) throw new ToolError('テーマを作れません', { errors });
         const file = path.join(env.themeDirs[0], `${id}.theme.yaml`);
         if (fs.existsSync(file) && !overwrite) throw new ToolError(`既にあります: ${env.rel(file)} (上書きするなら overwrite: true)`);
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, `# JH Doc の自作テーマ (仕様 6.2)。CSS は書けない。文書からは theme.base: ${id} で使う\n${stringify(theme, STRINGIFY)}`);
         return result({ file: env.rel(file), theme, next: 'preview_themes で資料に当てた見た目を確かめる' });
+      },
+    },
+
+    create_part: {
+      description: '自作部品 (作業フォルダの parts/<name>.part.yaml) を作る。同梱の部品を並べた骨組み (template) と、差し込む値 (params) だけを書ける (HTML・CSS は書けない)。文書からは part: x-<name> で使い、params の値を書く。組織で繰り返し使う形 (決定事項・リスク・課題の票など) に使う。template の文字の中の {{値の名前}} に値が入る。値がまるごと {{名前}} の欄は、エディタで直接直せる。',
+      inputSchema: {
+        name: z.string().describe('部品の名前 (英小文字・数字・-)。文書からは x-<name>'),
+        label: z.string().optional().describe('部品の名前 (人が読む。例: 決定事項)'),
+        use: z.string().optional().describe('使いどころ (AI と人が読む)'),
+        params: z.record(z.string(), z.object({ label: z.string().optional(), required: z.boolean().optional() })).optional().describe('差し込む値。{ 名前: { label, required } }。値はすべて文字 (インライン記法を書ける)'),
+        template: z.array(z.record(z.string(), z.any())).min(1).describe('同梱の部品のブロックの並び (id と part を含む。section / slide / toc / revision-history / placeholder と caption は使えない)'),
+        overwrite: z.boolean().optional(),
+      },
+      async handler({ name, label, use, params, template, overwrite }, env) {
+        const def = { name, ...(label ? { label } : {}), ...(use ? { use } : {}), ...(params ? { params } : {}), template };
+        const errors = checkCustomPart(def, await loadCatalog());
+        if (errors.length) throw new ToolError('自作部品を作れません', { errors });
+        const file = path.join(env.partDirs[0], `${name}.part.yaml`);
+        if (fs.existsSync(file) && !overwrite) throw new ToolError(`既にあります: ${env.rel(file)} (上書きするなら overwrite: true)`);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, `# JH Doc の自作部品。HTML / CSS は書けない。文書からは part: x-${name} で使う
+${stringify(def, STRINGIFY)}`);
+        const example = `{ id: ${name}-1, part: x-${name}${Object.keys(params || {}).map((k) => `, ${k}: …`).join('')} }`;
+        return result({ file: env.rel(file), part: `x-${name}`, example, next: 'patch_doc の insert で文書に置き、validate_doc で確かめる' });
       },
     },
 
@@ -455,7 +496,7 @@ export function createTools({ root = process.cwd(), getRoot = null } = {}) {
         for (const t of list) {
           const variant = { ...doc, theme: { base: t } };
           let html;
-          try { ({ html } = render(variant, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs })); } catch (e) {
+          try { ({ html } = render(variant, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs, partDirs: env.partDirs })); } catch (e) {
             failed.push({ theme: t, error: e instanceof ValidationError ? brief(e.errors).map((x) => x.message).join(' / ') : e.message });
             continue;
           }
@@ -515,5 +556,7 @@ export const GUIDE_RULES = [
   '数値・実行結果は与えられた事実だけを書く。作らない',
   '直すときは patch_doc で id を指定する (文書全体を書き直さない)。書いたら validate_doc → render_doc → audit_doc で確かめる',
   '正式な文書の版を上げるときは patch_doc の bump を使う (改訂履歴の summary は差分から下書きされるので、人に確かめてもらう)',
+  '組織の決まった形 (決定事項・リスクなど) は、ワークスペースの parts/ に自作部品 (x-名前) があればそれを使う。get_guide の customParts を見る',
+  '部品の見た目の既定 (いつも accent のカードなど) は theme.parts か自作テーマの parts で決める。ブロックごとに同じ variant を書き並べない',
   '文書の requests は人が残した頼み。read_doc で読み、target のブロックを直したら resolve-request で済みにし、reply に何をしたかを書く。頼みを消すのは人に任せる',
 ];

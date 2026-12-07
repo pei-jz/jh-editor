@@ -15,6 +15,7 @@
 //   theme          テーマがない
 //   formal         版と改訂履歴の食い違い、承認のない final (仕様 16.1, 16.2)
 //   placeholder    final の文書に未記入の場所が残っている
+//   custom-part    自作部品 (parts/<名前>.part.yaml) の誤り
 // 注意 (warnings) は描画を止めない: 使われていない assets、未記入の場所、章の組み立て (structure)、長すぎる文 (long)
 import { env } from './env.js';
 import { partDataSchema } from './schema-util.js';
@@ -23,6 +24,7 @@ import { checkTokens, builtinThemes, loadCustomTheme } from './theme.js';
 import { walkBlocks, eachMarked } from './walk.js';
 import { computeNumbers } from './numbers.js';
 import { resolveStyle } from './style.js';
+import { withCustomParts, customValidator, expandCustom, checkPartDefaults, applyPartDefaults, resolvePartDefaults } from './custom-parts.js';
 
 export { walkBlocks };
 export const COMMON_KEYS = ['id', 'part', 'variant', 'step', 'hidden', 'note'];
@@ -107,12 +109,16 @@ function markupText(part, data) {
  * @param {{ baseDir?: string }} [opts] baseDir を渡すと assets のファイルがあるかも調べる
  * @returns {{ ok: boolean, errors: object[], warnings: object[] }}
  */
-export function validate(doc, catalog, { baseDir, themeDirs = [] } = {}) {
+export function validate(doc, catalog, { baseDir, themeDirs = [], partDirs = [] } = {}) {
   getAjv();
   const errors = [];
   const warnings = [];
   const err = (code, message, extra = {}) => errors.push({ code, message, ...extra });
   const warn = (code, message, extra = {}) => warnings.push({ code, message, ...extra });
+  // 自作部品 (parts/<名前>.part.yaml) をカタログに足す
+  const withCustom = withCustomParts(catalog, partDirs);
+  catalog = withCustom.catalog;
+  for (const e of withCustom.errors) err('custom-part', `${env().path.basename(e.file)}: ${e.message}`);
 
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) {
     err('schema', '文書の最上位はキーと値の組 (jhdoc: 1, type: ..., body: ...) にしてください');
@@ -145,6 +151,10 @@ export function validate(doc, catalog, { baseDir, themeDirs = [] } = {}) {
     else if (!r.theme) err('theme', `テーマがありません: ${base} (同梱: ${builtinThemes().join(' ')}。自作テーマは themes/${base}.theme.yaml)`, { path: '/theme/base' });
     custom = r.theme;
   }
+  // 部品ごとの既定 (自作テーマの parts → 文書の theme.parts)。当てた文書でブロックを検証する
+  for (const m of checkPartDefaults(custom?.parts, catalog)) err('theme', `テーマ ${base}: ${m}`, { path: '/theme/base' });
+  for (const m of checkPartDefaults(doc.theme?.parts, catalog)) err('theme', m, { path: '/theme/parts' });
+  doc = applyPartDefaults(doc, catalog, resolvePartDefaults(doc, custom));
   if (doc.theme?.tokens && typeof doc.theme.tokens === 'object') {
     for (const m of checkTokens(doc.theme.tokens).errors) err('token', m, { path: '/theme/tokens' });
   }
@@ -190,7 +200,7 @@ export function validate(doc, catalog, { baseDir, themeDirs = [] } = {}) {
     if (typeof b.part !== 'string') return;
     const part = catalog.parts.get(b.part);
     if (!part) {
-      err('unknown-part', `カタログにない部品です: ${b.part}${b.part.startsWith('x-') ? ' (x- の部品はまだ使えません)' : ''}`, where);
+      err('unknown-part', `カタログにない部品です: ${b.part}${b.part.startsWith('x-') ? ` (自作部品は parts/${b.part.slice(2)}.part.yaml に置きます)` : ''}`, where);
       return;
     }
     // 型ごとに置ける場所
@@ -215,10 +225,15 @@ export function validate(doc, catalog, { baseDir, themeDirs = [] } = {}) {
     if (part.children === 'required' && !(Array.isArray(b.children) && b.children.length)) err('children', `${b.part} には children が必要です`, where);
     // 部品のデータ
     const data = partData(b);
-    const v = partValidator(part);
+    const v = part.custom ? customValidator(part) : partValidator(part);
     const dataOk = v(data);
     if (!dataOk) {
       for (const e of v.errors) err('part-data', `${b.part}: ${ajvMessage({ ...e, instancePath: p + e.instancePath })}`, where);
+    }
+    // 自作部品: 値を入れて展開した骨組みが、同梱の部品として正しいか (文書の外への参照は外側で調べる)
+    if (part.custom && dataOk) {
+      const sub = validate({ jhdoc: 1, type: 'document', catalog: catalog.version, meta: { title: b.part }, ...(doc.assets ? { assets: doc.assets } : {}), body: expandCustom(part, b) }, catalog, { baseDir });
+      for (const e of sub.errors) if (e.code !== 'broken-ref' && e.code !== 'asset') err(e.code, `${b.part}: ${e.message}`, where);
     }
     const schema = partDataSchema(part);
     // インライン記法の中の参照、長すぎる文

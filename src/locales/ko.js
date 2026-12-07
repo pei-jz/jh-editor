@@ -1197,6 +1197,7 @@ export default {
     'JH Doc preview': 'JH Doc 미리보기',
     'Rendering…': '렌더링 중…',
     'No earlier version in git (the file is not committed yet).': 'git에 이전 버전이 없습니다 (아직 커밋하지 않은 파일입니다).',
+    'This text is part of a custom part. Change it in the part file.': '이 텍스트는 사용자 부품 골격의 일부입니다. 부품 파일 (parts/)에서 수정하세요.',
     'Requests': '요청',
     'Requests to AI left in this document (not shown in the output)': '이 문서에 남긴 AI 요청 (출력에는 나오지 않음)',
     'Add a block after this': '이 뒤에 블록 추가',

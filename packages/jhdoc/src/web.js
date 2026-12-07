@@ -20,6 +20,7 @@ export { listBlueprints, docFromBlueprint } from './blueprints.js';
 export { builtinThemes } from './theme.js';
 export { partDataSchema } from './schema-util.js';
 export { pathx } from './pathx.js';
+export { withCustomParts, customAliases, defaultableKeys, ALIAS_SEP } from './custom-parts.js';
 
 /**
  * 埋め込んだファイルからカタログを作り、エンジンの環境を画面のものにする。

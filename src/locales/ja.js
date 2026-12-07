@@ -1197,6 +1197,7 @@ export default {
     'JH Doc preview': 'JH Doc のプレビュー',
     'Rendering…': '描画しています…',
     'No earlier version in git (the file is not committed yet).': 'git に前の版がありません (まだコミットしていないファイルです)。',
+    'This text is part of a custom part. Change it in the part file.': 'この文字は自作部品の骨組みの一部です。部品のファイル (parts/) で直してください。',
     'Requests': '頼み',
     'Requests to AI left in this document (not shown in the output)': 'この文書に残した AI への頼み (出力には出ない)',
     'Add a block after this': 'この後ろにブロックを足す',

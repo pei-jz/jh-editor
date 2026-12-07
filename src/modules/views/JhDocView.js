@@ -296,11 +296,11 @@ export class JhDocView extends BaseView {
                 break;
             case 'edit-start':
                 if (d.doc) this._docEditStart(d.doc);
-                else this._editStart(d.id, d.field);
+                else this._editStart(d.id, d.field, this._alias(d.id, d.field));
                 break;
             case 'edit-commit':
                 if (d.doc) this._docEditCommit(d.doc, d.value);
-                else this._editCommit(d.id, d.field, d.value);
+                else this._editCommit(d.id, d.field, d.value, this._alias(d.id, d.field));
                 break;
             case 'reveal':
                 this._showSource({ id: d.id });
@@ -335,7 +335,41 @@ export class JhDocView extends BaseView {
         this._post({ type: 'edit', on: this.state.edit });
     }
 
-    _editStart(id, field) {
+    /**
+     * 自作部品の中の欄: 展開した id と欄 → 使う側のブロックの値 ({ id, field })。自作部品の外なら null
+     */
+    _alias(id, field) {
+        const aliases = this.result && this.result.aliases;
+        return (aliases && aliases.get(`${id}|${field}`)) || null;
+    }
+
+    /** 自作部品の中のブロック (d1--box) なら、使う側のブロックの id (d1) にする */
+    _realBlockId(id) {
+        const doc = this.result && this.result.doc;
+        if (!doc || findBlock(doc, id)) return id;
+        let cut = id.lastIndexOf('--');
+        while (cut > 0) {
+            const head = id.slice(0, cut);
+            if (findBlock(doc, head)) return head;
+            cut = head.lastIndexOf('--');
+        }
+        return id;
+    }
+
+    _editStart(id, field, alias = null) {
+        if (alias) {
+            // 自作部品の中の欄は、使う側のブロックの値として直す (送り返す id と欄は、枠のもののまま)
+            const block = findBlock(this.result.doc, alias.id);
+            const v = block ? fieldValue(block, alias.field) : undefined;
+            this._post({ type: 'edit-value', id, field, value: typeof v === 'string' ? v : '' });
+            return;
+        }
+        if (this._realBlockId(id) !== id) {
+            // 自作部品の中で、値を差し込んでいない欄 (骨組みに書いた文字)
+            this._post({ type: 'edit-refused' });
+            if (window.showToast) window.showToast(t('This text is part of a custom part. Change it in the part file.'));
+            return;
+        }
         const doc = this.result && this.result.doc;
         const block = doc && findBlock(doc, id);
         // 未記入の場所 (placeholder): 空の枠で書き始め、確定すると本文 (text) に置き換える
@@ -357,7 +391,8 @@ export class JhDocView extends BaseView {
         this._post({ type: 'edit-value', id, field, value });
     }
 
-    async _editCommit(id, field, value) {
+    async _editCommit(id, field, value, alias = null) {
+        if (alias) { id = alias.id; field = alias.field; }
         const before = this.file.content || '';
         const doc = this.result && this.result.doc;
         const block = doc && findBlock(doc, id);
@@ -401,6 +436,8 @@ export class JhDocView extends BaseView {
     async _blockAction(id, action) {
         const doc = this.result && this.result.doc;
         if (!doc || !id) return;
+        // 自作部品の中のブロックの取っ手は、自作部品のブロックそのものに当てる
+        id = this._realBlockId(id);
         if (action === 'up' || action === 'down') {
             const { catalog } = await loadEngine();
             const op = moveOp(doc, id, action === 'up' ? -1 : 1, blockSlots(catalog));
@@ -409,14 +446,14 @@ export class JhDocView extends BaseView {
         } else if (action === 'delete') {
             if (await this._applyOps([{ op: 'delete', id }]) && window.showToast) window.showToast(t('Deleted {id}. Ctrl+Z brings it back.', { id }));
         } else if (action === 'add') {
-            const { parts, place } = await partChoices(doc, id);
+            const { parts, place } = await partChoices(doc, id, this.result.catalog || null);
             if (!place || !parts.length) { if (window.showToast) window.showToast(t('No part can be added here.')); return; }
             const { JhDocPartPicker } = await import('../ui/JhDocPartPicker.js');
             JhDocPartPicker.show({
                 parts,
                 onPick: async (name) => {
                     const cur = (this.result && this.result.doc) || doc;
-                    const block = await newBlockFor(name, cur);
+                    const block = await newBlockFor(name, cur, (this.result && this.result.catalog) || null);
                     const where = place.parent ? { parent: place.parent.id, slot: place.slot } : {};
                     // 描き直したプレビューが ready を返したところで、足したブロックを見せる
                     this._pendingHighlight = block.id;

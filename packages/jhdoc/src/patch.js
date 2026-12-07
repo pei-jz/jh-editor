@@ -29,6 +29,7 @@ import { parseDocument, stringify, isMap, isSeq, isScalar, isPair } from 'yaml';
 import { parseSource } from './load.js';
 import { validate } from './validate.js';
 import { diffDocs, diffSummary } from './diff.js';
+import { withCustomParts } from './custom-parts.js';
 
 export class PatchError extends Error {
   constructor(message, { index, errors } = {}) {
@@ -494,8 +495,9 @@ function diffSummaryFor(before, after, catalog) {
  * @returns {{ text: string, doc: object, reformatted: number[], warnings: object[] }}
  *   検証で誤りがあれば PatchError (errors に検証の誤り) を投げる
  */
-export function patchSource(src, ops, catalog, { baseDir, themeDirs, validate: check = true, today } = {}) {
+export function patchSource(src, ops, catalog, { baseDir, themeDirs, partDirs = [], validate: check = true, today } = {}) {
   if (!Array.isArray(ops) || !ops.length) throw new PatchError('ops (操作の配列) を書いてください');
+  catalog = withCustomParts(catalog, partDirs).catalog;
   const slots = ['children', ...new Set([...catalog.parts.values()].flatMap((p) => p.slots || []))];
   const crlf = /\r\n/.test(src);
   let text = src.replace(/\r\n/g, '\n');
@@ -563,7 +565,7 @@ export function patchSource(src, ops, catalog, { baseDir, themeDirs, validate: c
   }
   let warnings = [];
   if (check) {
-    const r = validate(current, catalog, { baseDir, themeDirs });
+    const r = validate(current, catalog, { baseDir, themeDirs, partDirs });
     if (!r.ok) throw new PatchError('書き換えた文書に誤りがあるので、書き込みませんでした', { errors: r.errors });
     warnings = r.warnings;
   }

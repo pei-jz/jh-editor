@@ -5,6 +5,7 @@
 //
 //   slides    1920x1080 のスライド。engine.js がスライド送り・ステップ・発表者ノートを動かす
 //   document  縦に読む文書 (仕様 14 章)。文書の頭、本文 1 段 + 追従する目次、印刷用の CSS
+import { withCustomParts, applyPartDefaults, resolvePartDefaults } from './custom-parts.js';
 import { SafeHtml, isSafe, escapeHtml, element, trusted, scriptJson, joinChildren } from './html.js';
 import { inlineToHtml } from './inline.js';
 import { validate, numberBlocks, COMMON_KEYS, assetNames, partData } from './validate.js';
@@ -377,12 +378,15 @@ function sourceForOutput(doc) {
   return rest;
 }
 
-export function render(doc, catalog, { baseDir, brand = null, source = true, themeDirs = [], compare = null } = {}) {
-  const result = validate(doc, catalog, { baseDir, themeDirs });
+export function render(docIn, catalog, { baseDir, brand = null, source = true, themeDirs = [], partDirs = [], compare = null } = {}) {
+  const result = validate(docIn, catalog, { baseDir, themeDirs, partDirs });
   if (!result.ok) throw new ValidationError(result.errors, result.warnings);
   const warnings = [...result.warnings];
+  // 自作部品をカタログに足し、部品ごとの既定を当てた文書で描く (埋め込む元データと変更点は、書いたままの文書で)
+  catalog = withCustomParts(catalog, partDirs).catalog;
+  const custom = loadCustomTheme(docIn.theme?.base, themeDirs).theme;
+  const doc = applyPartDefaults(docIn, catalog, resolvePartDefaults(docIn, custom));
   const isDoc = doc.type === 'document';
-  const custom = loadCustomTheme(doc.theme?.base, themeDirs).theme;
   const style = resolveStyle(doc, custom);
 
   const nums = computeNumbers(doc, catalog, { numbering: style.numbering });
@@ -391,7 +395,7 @@ export function render(doc, catalog, { baseDir, brand = null, source = true, the
   // 前の版との比較: 追加・変更のブロックに印、削除したブロックは元の位置に (表示を切り替えたときだけ見える)
   let diff = null;
   if (compare) {
-    diff = diffDocs(compare, doc, catalog);
+    diff = diffDocs(compare, docIn, catalog);
     state.changes = new Map([...diff.added.map((a) => [a.id, 'added']), ...diff.changed.map((c) => [c.id, 'changed'])]);
     state.removed = new Map();
     for (const r of diff.removed) {
@@ -474,7 +478,7 @@ ${themeCss(custom ? custom.base : doc.theme?.base || 'default')}
 </style>
 ${tokenCss}</head>`;
 
-  const data = `${source ? `<script type="application/jhdoc+json" id="jhdoc-source">${scriptJson(sourceForOutput(doc))}</script>\n` : ''}`
+  const data = `${source ? `<script type="application/jhdoc+json" id="jhdoc-source">${scriptJson(sourceForOutput(docIn))}</script>\n` : ''}`
     + (isDoc ? '' : `<script type="application/json" id="jh-brand">${scriptJson({ name: brand?.name || '', label: brand?.label || '', logo: brand?.logo || '' })}</script>\n`)
     + `<script type="application/json" id="jh-assets">${scriptJson(assets)}</script>`;
 

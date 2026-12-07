@@ -17,6 +17,7 @@ export { parseInline, inlineToHtml } from './inline.js';
 export { checkTokens, builtinThemes, checkCustomTheme, loadCustomTheme } from './theme.js';
 export { diffDocs, diffSummary, wordDiff } from './diff.js';
 export { listBlueprints, findBlueprint, docFromBlueprint, checkBlueprint } from './blueprints.js';
+export { withCustomParts, loadCustomParts, checkCustomPart, customAliases, defaultableKeys, checkPartDefaults } from './custom-parts.js';
 
 /** brand/brand.json を読む (jh-presentation と同じ形: { name, label, logo })。なければ null */
 export function loadBrand(dir) {
@@ -72,7 +73,7 @@ export function loadPrevious(spec, { cwd = process.cwd() } = {}) {
 export async function renderFile(file, opts = {}) {
   const catalog = await loadCatalog();
   const doc = loadFile(file);
-  return render(doc, catalog, { baseDir: path.dirname(path.resolve(file)), themeDirs: workspaceDirs(file, 'themes'), ...opts });
+  return render(doc, catalog, { baseDir: path.dirname(path.resolve(file)), themeDirs: workspaceDirs(file, 'themes'), partDirs: workspaceDirs(file, 'parts'), ...opts });
 }
 
 /** ファイルを読んで検証する (読み込みの誤りも同じ形で返す) */
@@ -83,5 +84,5 @@ export async function validateFile(file) {
     if (e instanceof LoadError) return { ok: false, errors: e.errors, warnings: [] };
     throw e;
   }
-  return validate(doc, catalog, { baseDir: path.dirname(path.resolve(file)), themeDirs: workspaceDirs(file, 'themes') });
+  return validate(doc, catalog, { baseDir: path.dirname(path.resolve(file)), themeDirs: workspaceDirs(file, 'themes'), partDirs: workspaceDirs(file, 'parts') });
 }

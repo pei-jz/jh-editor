@@ -65,9 +65,9 @@ export function checkTokens(tokens) {
 
 // ---------------------------------------------------------------------------
 // 自作テーマ (仕様 6.2): themes/<id>.theme.yaml。CSS は書けず、同梱テーマの上にスタイルの選択肢とトークンを重ねる
-//   { id, label, base, style?, tokens?, logo?, assets? }
+//   { id, label, base, style?, tokens?, parts?, logo?, assets? }  (parts: 部品ごとの既定。中身は検証で調べる)
 // ---------------------------------------------------------------------------
-const CUSTOM_KEYS = ['id', 'label', 'base', 'style', 'tokens', 'logo', 'assets'];
+const CUSTOM_KEYS = ['id', 'label', 'base', 'style', 'tokens', 'parts', 'logo', 'assets'];
 const STYLE_VALUES = {
   heading: ['plain', 'underline', 'band', 'bar', 'numbered-box'], card: ['flat', 'shadow', 'outline', 'tint'],
   table: ['lined', 'striped', 'grid', 'minimal'], density: ['compact', 'normal', 'relaxed'], radius: ['none', 'small', 'large'],
@@ -93,6 +93,7 @@ export function checkCustomTheme(t, { dir } = {}) {
       else if (!STYLE_VALUES[k].includes(v)) out.push(`style.${k} は ${STYLE_VALUES[k].join(' / ')} のどれかです`);
     }
   }
+  if (t.parts != null && (typeof t.parts !== 'object' || Array.isArray(t.parts))) out.push('parts はキーと値の組にしてください (部品ごとの既定)');
   if (t.tokens != null) {
     if (typeof t.tokens !== 'object' || Array.isArray(t.tokens)) out.push('tokens はキーと値の組にしてください');
     else out.push(...checkTokens(t.tokens).errors);

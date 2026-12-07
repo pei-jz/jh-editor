@@ -73,6 +73,12 @@
             "width": { "enum": ["narrow", "normal", "wide"] }
           }
         },
+        "parts": {
+          "description": "部品ごとの既定 (見た目の選択だけ: variant と、選択肢・真偽のキー)",
+          "type": "object",
+          "propertyNames": { "pattern": "^(x-)?[a-z0-9-]+$" },
+          "additionalProperties": { "type": "object" }
+        },
         "tokens": {
           "type": "object",
           "propertyNames": { "pattern": "^[a-z0-9-]+$" },

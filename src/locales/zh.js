@@ -1197,6 +1197,7 @@ export default {
     'JH Doc preview': 'JH Doc 预览',
     'Rendering…': '正在渲染…',
     'No earlier version in git (the file is not committed yet).': 'git 中没有之前的版本 (该文件尚未提交)。',
+    'This text is part of a custom part. Change it in the part file.': '此文字是自定义部件框架的一部分。请在部件文件 (parts/) 中修改。',
     'Requests': '请求',
     'Requests to AI left in this document (not shown in the output)': '此文档中留给 AI 的请求 (不会出现在输出中)',
     'Add a block after this': '在此后添加块',

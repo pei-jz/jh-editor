@@ -35,7 +35,7 @@ async function call(name, args) {
 describe('jhdoc MCP', () => {
   it('仕様 12 章の道具を出す', async () => {
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(['audit_doc', 'create_doc', 'create_theme', 'diff_doc', 'get_guide', 'list_blueprints', 'patch_doc', 'preview_themes', 'read_doc', 'render_doc', 'screenshot_doc', 'validate_doc']);
+    expect(tools.map((t) => t.name).sort()).toEqual(['audit_doc', 'create_doc', 'create_part', 'create_theme', 'diff_doc', 'get_guide', 'list_blueprints', 'patch_doc', 'preview_themes', 'read_doc', 'render_doc', 'screenshot_doc', 'validate_doc']);
   });
 
   it('get_guide: 規則と部品カタログ、指定した部品のスキーマと見本', async () => {
@@ -61,6 +61,27 @@ describe('jhdoc MCP', () => {
     ] });
     expect(done.isError).toBeFalsy();
     expect((await call('read_doc', { file: 'req.jhdoc.yaml' })).json.requests).toBeUndefined();
+  });
+
+  it('create_part → get_guide の customParts → 文書で x- を使う', async () => {
+    const made = await call('create_part', {
+      name: 'risk', label: 'リスク', use: 'リスクと対策を対で示す',
+      params: { risk: { label: 'リスク', required: true }, action: { label: '対策' } },
+      template: [{ id: 'box', part: 'callout', variant: 'warn', text: '{{risk}}' }, { id: 'act', part: 'text', text: '対策: {{action}}' }],
+    });
+    expect(made.isError).toBeFalsy();
+    expect(made.json.part).toBe('x-risk');
+    const bad = await call('create_part', { name: 'bad', template: [{ id: 'a', part: 'slide' }] });
+    expect(bad.isError).toBe(true);
+    const g = await call('get_guide', { type: 'document', parts: ['x-risk'] });
+    expect(g.json.customParts['x-risk'].params.risk).toEqual({ label: 'リスク', required: true });
+    expect(g.json.partDefaults.card.variant).toEqual(['accent', 'dim']);
+    expect(g.json.details['x-risk'].template).toHaveLength(2);
+    await call('create_doc', { file: 'risk.jhdoc.yaml', type: 'document', title: 'リスク' });
+    const p = await call('patch_doc', { file: 'risk.jhdoc.yaml', ops: [{ op: 'insert', parent: 'intro', block: { id: 'r1', part: 'x-risk', risk: '人が足りない', action: '外部に頼む' } }] });
+    expect(p.isError).toBeFalsy();
+    const r = await call('render_doc', { file: 'risk.jhdoc.yaml' });
+    expect(r.isError).toBeFalsy();
   });
 
   it('create_doc → patch_doc → validate_doc → read_doc → render_doc', async () => {

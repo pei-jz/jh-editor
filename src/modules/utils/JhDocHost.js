@@ -94,6 +94,23 @@ async function readCached(path, kind) {
     return value;
 }
 
+/**
+ * フォルダの中のファイル名 (なければ null)。描き直すたびに上のフォルダまで調べるので、数秒は覚えておく
+ */
+const dirCache = new Map();
+async function listDirCached(dir) {
+    const key = norm(dir).toLowerCase();
+    const hit = dirCache.get(key);
+    if (hit && Date.now() - hit.at < 3000) return hit.names;
+    let names = null;
+    try {
+        const entries = await invoke('read_dir', { path: dir });
+        names = entries.filter((e) => !e.is_directory).map((e) => e.name);
+    } catch (_) { names = null; }
+    dirCache.set(key, { at: Date.now(), names });
+    return names;
+}
+
 /** 文書のフォルダから上へたどったフォルダ (自作テーマ・ひな形を探す場所)。近いものが先 */
 export function ancestorDirs(filePath, max = 12) {
     const out = [];
@@ -109,13 +126,29 @@ export function ancestorDirs(filePath, max = 12) {
 
 /**
  * 描画の前に、文書が使うファイルを store に入れる。
- * @returns {Promise<{ themeDirs: string[] }>} エンジンに渡す自作テーマの場所
+ * @returns {Promise<{ themeDirs: string[], partDirs: string[] }>} エンジンに渡す自作テーマ・自作部品の場所
  */
 export async function preloadFiles(doc, filePath, store, engine) {
     store.clear();
     const baseDir = dirOf(filePath);
     const themeDirs = [];
-    if (!doc || typeof doc !== 'object' || !baseDir) return { themeDirs };
+    const partDirs = [];
+    if (!doc || typeof doc !== 'object' || !baseDir) return { themeDirs, partDirs };
+
+    // 自作部品: 上へたどった各フォルダの parts/<名前>.part.yaml (近いフォルダが優先)
+    for (const dir of ancestorDirs(filePath)) {
+        const partsDir = `${dir}/parts`;
+        const names = await listDirCached(partsDir);
+        if (!names) continue;
+        const files = names.filter((n) => /\.part\.ya?ml$/i.test(n));
+        if (!files.length) continue;
+        store.putDir(partsDir, files);
+        for (const n of files) {
+            const text = await readCached(`${partsDir}/${n}`, 'text');
+            if (text != null) store.putText(`${partsDir}/${n}`, text);
+        }
+        partDirs.push(partsDir);
+    }
 
     // assets の画像 (文書からの相対パス)
     const assets = doc.assets && typeof doc.assets === 'object' ? Object.values(doc.assets) : [];
@@ -148,7 +181,7 @@ export async function preloadFiles(doc, filePath, store, engine) {
             break;
         }
     }
-    return { themeDirs };
+    return { themeDirs, partDirs };
 }
 
 // ---------------------------------------------------------------------------
@@ -174,19 +207,26 @@ async function buildDocNow(src, filePath, { previous = null } = {}) {
     } catch (e) {
         return { doc: null, html: null, errors: loadErrors(e), warnings: [], diff: null };
     }
-    const { themeDirs } = await preloadFiles(doc, filePath, store, engine);
+    const { themeDirs, partDirs } = await preloadFiles(doc, filePath, store, engine);
     const baseDir = dirOf(filePath) || undefined;
     let compare = null;
     if (previous) {
         try { compare = engine.parseSource(previous); } catch (_) { compare = null; }
     }
+    // 自作部品を足したカタログ (部品の一覧と、自作部品の中の文字を直すときの対応に使う)
+    let full = catalog;
+    let aliases = new Map();
     try {
-        const r = engine.render(doc, catalog, { baseDir, themeDirs, compare: compare || undefined });
-        return { doc, html: r.html, errors: [], warnings: r.warnings || [], diff: r.diff || null };
+        full = engine.withCustomParts(catalog, partDirs).catalog;
+        aliases = engine.customAliases(doc, full);
+    } catch (_) { /* 自作部品の誤りは検証が知らせる */ }
+    try {
+        const r = engine.render(doc, catalog, { baseDir, themeDirs, partDirs, compare: compare || undefined });
+        return { doc, html: r.html, errors: [], warnings: r.warnings || [], diff: r.diff || null, catalog: full, aliases };
     } catch (e) {
         // 検証の誤り (render は描く前に検証する) と、描画の途中の誤り
         const list = e && Array.isArray(e.errors) ? e.errors : [{ code: 'render', message: String((e && e.message) || e) }];
-        return { doc, html: null, errors: list, warnings: (e && e.warnings) || [], diff: null };
+        return { doc, html: null, errors: list, warnings: (e && e.warnings) || [], diff: null, catalog: full, aliases };
     }
 }
 
@@ -381,8 +421,8 @@ export function moveOp(doc, id, dir, slots) {
  * id のブロックの後ろに置ける部品。{ parts: [{ name, use }], place }
  * (型の規則・最上位だけの部品・親を選ぶ部品で絞る。残りの細かい規則は書き込む前の検証が見る)
  */
-export async function partChoices(doc, id) {
-    const { catalog } = await loadEngine();
+export async function partChoices(doc, id, full = null) {
+    const catalog = full || (await loadEngine()).catalog;
     const place = blockPlace(doc, id, blockSlots(catalog));
     if (!place) return { parts: [], place: null };
     const rules = (catalog.types && catalog.types[doc.type]) || {};
@@ -396,7 +436,7 @@ export async function partChoices(doc, id) {
         if (!top && def.parents && !def.parents.includes(place.parent.part)) continue;
         // 画像のように assets の名前が必ず要る部品は、文書に assets がなければ出さない
         if (!hasAssets && assetKeys(def).required.length) continue;
-        parts.push({ name, use: (def.guide && def.guide.use) || '' });
+        parts.push({ name, use: (def.custom ? `${def.label || name} — ` : '') + ((def.guide && def.guide.use) || '') });
     }
     return { parts, place };
 }
@@ -426,8 +466,19 @@ function allIds(v, out = new Set()) {
  * 図の中の id (レーン・ノード) は図の中だけの名前なので変えない。
  * 入れ子の同じ部品 (章の中の節など) は外して、小さい骨組みにする
  */
-export async function newBlockFor(name, doc) {
-    const { files, catalog } = await loadEngine();
+export async function newBlockFor(name, doc, full = null) {
+    const { files, catalog: builtin } = await loadEngine();
+    const catalog = full || builtin;
+    const def = catalog.parts.get(name);
+    if (def && def.custom) {
+        // 自作部品: 見本はないので、値の名前 (label) を仮の文字にして入れる
+        const used = allIds(doc);
+        let n = 1;
+        while (used.has(`${name.slice(2)}-${n}`)) n++;
+        const block = { id: `${name.slice(2)}-${n}`.slice(0, 40), part: name };
+        for (const [k, p] of Object.entries(def.params || {})) block[k] = `(${(p && p.label) || k})`;
+        return block;
+    }
     const text = files[`catalog/parts/${name}/sample.yaml`];
     let block = null;
     if (text) {
@@ -540,9 +591,9 @@ async function applyOpsNow(src, ops, filePath) {
     const { engine, catalog, store } = await loadEngine();
     let doc = null;
     try { doc = engine.parseSource(src); } catch (_) { /* patchSource が知らせる */ }
-    const { themeDirs } = await preloadFiles(doc, filePath, store, engine);
+    const { themeDirs, partDirs } = await preloadFiles(doc, filePath, store, engine);
     try {
-        const r = engine.patchSource(src, ops, catalog, { baseDir: dirOf(filePath) || undefined, themeDirs });
+        const r = engine.patchSource(src, ops, catalog, { baseDir: dirOf(filePath) || undefined, themeDirs, partDirs });
         return { text: r.text };
     } catch (e) {
         const detail = e && Array.isArray(e.errors) && e.errors.length ? `\n${e.errors.slice(0, 3).map(problemText).join('\n')}` : '';

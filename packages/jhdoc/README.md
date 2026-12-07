@@ -89,6 +89,42 @@ jh-editor は `.jhdoc.yaml` を JH Doc View (`src/modules/views/JhDocView.js`) �
   文書の `theme.base: <id>` で使い、style と tokens は 同梱テーマの既定 → 自作テーマ → 文書の指定 の順に重なる。
   CLI は文書のフォルダから上へたどった各フォルダの `themes/` を探す
 
+## 見た目のカスタマイズ (3 層)
+
+CSS と HTML は書けない。見た目は次の 3 つで変える。
+
+| 層 | 書く場所 | 変えられるもの |
+|---|---|---|
+| トークン・スタイル | `theme.tokens` / `theme.style`、自作テーマ (`themes/<id>.theme.yaml`) | 色・フォント・長さ、見出し・カード・表・余白・角・表紙・章番号・幅 |
+| 部品ごとの既定 | `theme.parts`、自作テーマの `parts` | 部品の `variant` と、スキーマで選択肢 (enum) か真偽 (boolean) のキー。文字の中身は既定にできない |
+| 自作部品 | `parts/<名前>.part.yaml` (文書のフォルダから上へたどって探す) | 同梱の部品を並べた骨組みと、差し込む値。文書からは `part: x-<名前>` |
+
+```yaml
+# themes/acme.theme.yaml
+id: acme
+base: corporate
+parts:
+  card: { variant: accent }      # ブロックに variant を書けば、そちらが優先する
+  callout: { variant: warn }
+```
+
+```yaml
+# parts/decision.part.yaml
+name: decision
+label: 決定事項
+use: 決めたことと理由を対で示す
+params:
+  what: { label: 決めたこと, required: true }
+  why: { label: 理由 }
+template:                        # 同梱の部品だけ。section / slide / toc / revision-history / placeholder と caption は使えない
+  - { id: box, part: card, variant: accent, title: "{{what}}", body: "{{why}}" }
+```
+
+- 文書では `{ id: d1, part: x-decision, what: ..., why: ... }`。描くときに骨組みへ展開し、中のブロックの id は `d1--box` のように使う側の id を頭に付ける
+- 値がまるごと `{{名前}}` の欄は、エディタの「文字を編集」でその値を直せる。文の一部に差し込んだ欄は直接は直さない
+- 展開した骨組みも同梱の部品として検証する (card の題の長さなど)。部品の既定は描画と検証のときだけ当て、元データには書き込まない
+- `validate` / `render` / `patchSource` の `partDirs` に parts/ のフォルダを渡す (CLI は文書から上へたどって探し、MCP は作業フォルダの `parts/`)
+
 ## 頼み (requests)
 
 文書の最上位の `requests` は、人 (と AI) が残す直しの頼み。描画には出ず、書き出す HTML の元データからも外す。

@@ -76,9 +76,9 @@ html[data-type="document"] {
 
 .jh-doc-main { display: flex; flex-direction: column; gap: var(--jh-gap); min-width: 0; max-width: var(--wide-width); padding: 0 0 96px; }
 /* 文章は読みやすい幅に留め、表・図・段組みなど横に広がる部品だけが欄の幅いっぱいを使う */
-.jh-doc-main > *, .jh-section > *, .jh-group > * { max-width: var(--doc-width); }
-.jh-doc-main > :is(.jh-cover, .jh-section, .jh-group),
-:is(.jh-doc-main, .jh-section, .jh-group) > :is(.jh-section, .jh-group, .jh-fig, .jh-revisions,
+.jh-doc-main > *, .jh-section > *, .jh-group > *, .jh-xpart > * { max-width: var(--doc-width); }
+.jh-doc-main > :is(.jh-cover, .jh-section, .jh-group, .jh-xpart),
+:is(.jh-doc-main, .jh-section, .jh-group, .jh-xpart) > :is(.jh-section, .jh-group, .jh-xpart, .jh-fig, .jh-revisions,
   [data-jh-part="table"], [data-jh-part="columns"], [data-jh-part="compare"], [data-jh-part="stats"],
   [data-jh-part="diagram"], [data-jh-part="swimlane"], [data-jh-part="er-diagram"], [data-jh-part="seq-diagram"],
   [data-jh-part="chart"], [data-jh-part="timeline"], [data-jh-part="flow"], [data-jh-part="stack3d"],
@@ -223,7 +223,7 @@ h5.jh-section-title, h6.jh-section-title { font-size: 1em; }
   .jh-doc-bar, .jh-doc-nav, .jh-fig-full, .sl-steps, .dg-flowbtn { display: none !important; }
   .jh-doc-layout { display: block; max-width: none; padding: 0; }
   .jh-doc-main { display: block; max-width: none; padding: 0; }
-  .jh-doc-main > *, .jh-section > *, .jh-group > * { max-width: none; }
+  .jh-doc-main > *, .jh-section > *, .jh-group > *, .jh-xpart > * { max-width: none; }
   .jh-doc-main > *, .jh-section > * { margin-top: var(--jh-gap); }
   .jh-section { display: block; }
   .is-filtered { display: revert !important; }
