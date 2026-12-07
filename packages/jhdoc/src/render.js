@@ -235,17 +235,18 @@ function documentHead(doc, style, logo = '') {
     m.version ? element('span', { class: 'jh-doc-bar-version' }, `版 ${m.version}`) : null,
     status,
   ]);
+  // 版は改訂履歴と揃えるので、ここでは直させない (bump で上げる)
   const facts = [
-    ['文書番号', m.docNo], ['版', m.version], ['日付', m.date], ['作成者', m.author],
+    ['文書番号', m.docNo, 'meta.docNo'], ['版', m.version, null], ['日付', m.date, 'meta.date'], ['作成者', m.author, 'meta.author'],
   ].filter(([, v]) => v);
   const approvals = (m.approvals || []).filter((a) => a.version === m.version);
   const cover = element('header', { class: 'jh-cover', 'data-asset': style.cover === 'image' && style.coverImage ? style.coverImage : null }, [
     element('div', { class: 'jh-cover-inner' }, [
       logo ? element('img', { class: 'jh-cover-logo', src: logo, alt: '' }) : null,
       status,
-      element('h1', { class: 'jh-cover-title' }, m.title),
-      m.subtitle ? element('p', { class: 'jh-cover-subtitle' }, m.subtitle) : null,
-      facts.length ? element('dl', { class: 'jh-cover-facts' }, facts.map(([k, v]) => element('div', {}, [element('dt', {}, k), element('dd', {}, v)]))) : null,
+      element('h1', { class: 'jh-cover-title', docField: 'meta.title' }, m.title),
+      m.subtitle ? element('p', { class: 'jh-cover-subtitle', docField: 'meta.subtitle' }, m.subtitle) : null,
+      facts.length ? element('dl', { class: 'jh-cover-facts' }, facts.map(([k, v, path]) => element('div', {}, [element('dt', {}, k), element('dd', { docField: path }, v)]))) : null,
       approvals.length ? element('dl', { class: ['jh-cover-facts', 'jh-cover-approvals'] }, approvals.map((a) => element('div', {}, [element('dt', {}, a.role), element('dd', {}, `${a.name} (${a.date})`)]))) : null,
     ]),
   ]);

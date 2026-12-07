@@ -275,3 +275,69 @@ body:
         expect(html).toContain("d.type === 'requests'");
     });
 });
+
+/*
+   Values outside the blocks (the cover's title, document number, date and author,
+   and the revision history's date, author and summary) carry data-jh-doc with
+   their path, so Edit text mode can change them with set-doc. The version is
+   left out: it has to agree with the revision history, and bump moves it.
+*/
+describe('editing the cover and the revision history', () => {
+    const DOC = `jhdoc: 1
+type: document
+catalog: 1
+meta:
+  title: 題
+  subtitle: 副題
+  docNo: D-1
+  author: A
+  date: 2026-12-07
+  version: "0.2"
+  revisions:
+    - { version: "0.2", date: 2026-12-07, author: A, summary: 直した }
+    - { version: "0.1", date: 2026-12-01, summary: 初版 }
+body:
+  - { id: history, part: revision-history }
+  - id: t
+    part: table
+    columns: [名前, 数]
+    rows:
+      - [a, 12]
+      - [b, null]
+`;
+
+    it('marks the cover and the revision rows with their paths, but not the version', async () => {
+        const { html } = await buildDoc(DOC, null);
+        for (const p of ['meta.title', 'meta.subtitle', 'meta.docNo', 'meta.date', 'meta.author',
+            'meta.revisions.0.summary', 'meta.revisions.1.date', 'meta.revisions.0.author']) {
+            expect(html).toContain(`data-jh-doc="${p}"`);
+        }
+        expect(html).not.toContain('data-jh-doc="meta.version"');
+        expect(html).not.toMatch(/data-jh-doc="meta\.revisions\.\d+\.version"/);
+        expect(html).toContain('data-jh-field="rows.1.1"');
+    });
+
+    it('rewrites a revision summary and the title in place', async () => {
+        const r = await applyOps(DOC, [
+            { op: 'set-doc', path: 'meta.revisions.1.summary', value: '最初の版' },
+            { op: 'set-doc', path: 'meta.title', value: '新しい題' },
+        ], null);
+        expect(r.error).toBeUndefined();
+        expect(r.text).toBe(DOC.replace('summary: 初版', 'summary: 最初の版').replace('title: 題', 'title: 新しい題'));
+    });
+
+    it('turns a number cell back into a number and fills an empty cell', async () => {
+        const r = await applyOps(DOC, [
+            { op: 'set', id: 't', field: 'rows.0.1', value: 15 },
+            { op: 'set', id: 't', field: 'rows.1.1', value: '未定' },
+        ], null);
+        expect(r.error).toBeUndefined();
+        const doc = web.parseSource(r.text);
+        expect(doc.body[1].rows).toEqual([['a', 15], ['b', '未定']]);
+    });
+
+    it('lets the bridge pick up values outside the blocks', () => {
+        const html = withBridge('<html><body></body></html>');
+        expect(html).toContain("[data-jh-field],[data-jh-doc]");
+    });
+});

@@ -9,6 +9,11 @@ import {
 } from '../utils/JhDocHost.js';
 import { withBridge, BRIDGE_TAG } from '../utils/JhDocBridge.js';
 
+/** 表のセル (rows.行.列) か */
+function isCell(block, field) {
+    return block.part === 'table' && /^rows\.\d+\.\d+$/.test(String(field));
+}
+
 /**
  * JhDocView — JH Doc (.jhdoc.yaml) を描いて表示し、その場で文字を直すビュー。
  *
@@ -290,10 +295,12 @@ export class JhDocView extends BaseView {
                 this.state.slide = d.index || 0;
                 break;
             case 'edit-start':
-                this._editStart(d.id, d.field);
+                if (d.doc) this._docEditStart(d.doc);
+                else this._editStart(d.id, d.field);
                 break;
             case 'edit-commit':
-                this._editCommit(d.id, d.field, d.value);
+                if (d.doc) this._docEditCommit(d.doc, d.value);
+                else this._editCommit(d.id, d.field, d.value);
                 break;
             case 'reveal':
                 this._showSource({ id: d.id });
@@ -337,6 +344,11 @@ export class JhDocView extends BaseView {
             return;
         }
         const value = block ? fieldValue(block, field) : undefined;
+        // 表のセル: 数は文字にして直し、空のセル (null) は空の枠で書き始める
+        if (typeof value === 'number' || (value == null && block && isCell(block, field))) {
+            this._post({ type: 'edit-value', id, field, value: value == null ? '' : String(value) });
+            return;
+        }
         if (typeof value !== 'string') {
             this._post({ type: 'edit-refused' });
             if (window.showToast) window.showToast(t('This text cannot be changed here. Change it in the source.'));
@@ -349,9 +361,15 @@ export class JhDocView extends BaseView {
         const before = this.file.content || '';
         const doc = this.result && this.result.doc;
         const block = doc && findBlock(doc, id);
+        let next = value;
+        const old = block ? fieldValue(block, field) : undefined;
+        // 数だったセルは、数のまま直したら数で書く (12 → 15)。数でない文字になったら文字で書く
+        if (typeof old === 'number' && /^-?\d+(\.\d+)?$/.test(value.trim())) next = Number(value.trim());
+        // 空だったセルに何も書かなかったときは、何もしない
+        if (old == null && value === '') { this._rebuild(); return; }
         const op = block && block.part === 'placeholder' && field === 'intent'
             ? { op: 'replace', id, block: { id, part: 'text', text: value } }
-            : { op: 'set', id, field, value };
+            : { op: 'set', id, field, value: next };
         const r = await applyOps(before, [op], this.file.path || null);
         if (r.error) {
             if (window.showToast) window.showToast(t('Not applied: {reason}', { reason: r.error }));
@@ -477,6 +495,30 @@ export class JhDocView extends BaseView {
             list.append(li);
         }
         this.requestsPanel.replaceChildren(head, list);
+    }
+
+    // -----------------------------------------------------------------
+    // ブロックの外の値 (表紙の題・文書番号・日付・作成者、改訂履歴の日付・作成者・内容)
+    // -----------------------------------------------------------------
+
+    _docEditStart(path) {
+        const doc = this.result && this.result.doc;
+        const value = doc ? fieldValue(doc, path) : undefined;
+        if (typeof value !== 'string' && value != null) {
+            this._post({ type: 'edit-refused' });
+            if (window.showToast) window.showToast(t('This text cannot be changed here. Change it in the source.'));
+            return;
+        }
+        this._post({ type: 'edit-value', doc: path, value: value == null ? '' : value });
+    }
+
+    async _docEditCommit(path, value) {
+        const doc = this.result && this.result.doc;
+        const old = doc ? fieldValue(doc, path) : undefined;
+        if (old == null && value === '') { this._rebuild(); return; }
+        // 空にしたら、そのキーを消す (作成者・副題など書かなくてよい値)。題のように必要な値は検証が止める
+        // 当たらなかったら (検証の誤りなど)、直す前の表示に戻す
+        if (!await this._applyOps([{ op: 'set-doc', path, value: value === '' ? null : value }])) this._rebuild();
     }
 
     /** 原文の書き換えを Undo 履歴に積み、バッファともう一方のペインに反映して描き直す */

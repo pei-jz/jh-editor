@@ -58,6 +58,7 @@ function checkUrl(name, value) {
  * 要素を作る。
  *   attrs.class  文字列か配列 (偽の値は捨てる)
  *   attrs.field  データのキー名。data-jh-id / data-jh-field を付ける (ctx から blockId を受け取る)
+ *   attrs.docField  文書の値の場所 (meta.title など)。data-jh-doc を付ける
  *   on* 属性と style 属性は受け付けない
  */
 export function element(tag, attrs, children, { blockId } = {}) {
@@ -67,6 +68,11 @@ export function element(tag, attrs, children, { blockId } = {}) {
   for (const key of Object.keys(a)) {
     const v = a[key];
     if (v == null || v === false) continue;
+    if (key === 'docField') {
+      // 文書の値 (meta など) の場所。エディタはこれを手がかりに set-doc で直す
+      out += ` data-jh-doc="${escapeHtml(v)}"`;
+      continue;
+    }
     if (key === 'field') {
       if (blockId) out += ` data-jh-id="${escapeHtml(blockId)}"`;
       out += ` data-jh-field="${escapeHtml(v)}"`;

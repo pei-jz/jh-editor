@@ -8,14 +8,15 @@
  *   ready        { kind: 'document' | 'slides' }
  *   scroll       { y }                     文書の読んでいる位置 (描き直したあと戻すため)
  *   slide        { index }                 スライドの今の番号
- *   edit-start   { id, field }             文字を直す枠を選んだ (エディタは edit-value で原文の値を返す)
- *   edit-commit  { id, field, value }      直した文字
+ *   edit-start   { id, field, doc }        文字を直す枠を選んだ (エディタは edit-value で原文の値を返す)。
+ *                                          doc はブロックの外の値 (表紙の meta.title・改訂履歴など) の場所
+ *   edit-commit  { id, field, doc, value } 直した文字
  *   reveal       { id }                    ダブルクリックしたブロック (ソースのその行へ)
  *   key          { key, ctrl, shift, alt } エディタに渡すキー (Ctrl+S・Ctrl+Z など)
  *   block-action { id, action }            ブロックの取っ手 (up / down / add / request / delete)
  * エディタ → プレビュー:
  *   edit         { on }                    文字を直すモードの切り替え
- *   edit-value   { id, field, value, hint? } 枠の原文の値 (インライン記法のまま)。hint は空の枠に薄く出す文
+ *   edit-value   { id, field, doc, value, hint? } 枠の原文の値 (インライン記法のまま)。hint は空の枠に薄く出す文
  *   edit-refused { message }               直せない枠
  *   scroll-to    { y }
  *   goto         { index }                 スライド (エンジンの jhdeck の goto も送る)
@@ -38,8 +39,9 @@ var L = { up: 'Up', down: 'Down', add: 'Add after', request: 'Ask AI', 'delete':
 
 var css = document.createElement('style');
 css.textContent = [
-  'html.jh-host-edit [data-jh-field]{outline:1px dashed rgba(37,99,235,.5);outline-offset:2px;cursor:text}',
-  'html.jh-host-edit [data-jh-field]:hover{outline:2px solid rgba(37,99,235,.85);background:rgba(37,99,235,.07)}',
+  'html.jh-host-edit [data-jh-field],html.jh-host-edit [data-jh-doc]{outline:1px dashed rgba(37,99,235,.5);outline-offset:2px;cursor:text}',
+  'html.jh-host-edit [data-jh-field]:hover,html.jh-host-edit [data-jh-doc]:hover{outline:2px solid rgba(37,99,235,.85);background:rgba(37,99,235,.07)}',
+  'html.jh-host-edit td[data-jh-field]:empty,html.jh-host-edit td[data-jh-doc]:empty{min-width:2em}',
   '[data-jh-host-editing]{outline:2px solid #2563eb !important;outline-offset:2px;background:rgba(255,255,255,.96) !important;color:#111 !important;white-space:pre-wrap !important;cursor:text;min-width:4em;display:inline-block}',
   '[data-jh-host-editing][data-jh-hint]:empty::before{content:attr(data-jh-hint);color:#888}',
   '.jh-host-flash{animation:jhHostFlash 1.6s ease-out}',
@@ -55,7 +57,9 @@ css.textContent = [
 ].join('\\n');
 (document.head || root).appendChild(css);
 
-function fieldEl(t){ return t && t.closest ? t.closest('[data-jh-field]') : null; }
+function fieldEl(t){ return t && t.closest ? t.closest('[data-jh-field],[data-jh-doc]') : null; }
+function where(el){ return { id: el.getAttribute('data-jh-id'), field: el.getAttribute('data-jh-field'), doc: el.getAttribute('data-jh-doc') }; }
+function same(el, d){ var w = where(el); return w.id === (d.id == null ? null : d.id) && w.field === (d.field == null ? null : d.field) && w.doc === (d.doc == null ? null : d.doc); }
 
 // ブロックの取っ手 (文字を直すモードで、マウスを載せたブロックの右上に出す)
 var bar = document.createElement('div');
@@ -107,7 +111,8 @@ window.addEventListener('scroll', function(){ if (hoverEl) hideBar(); }, { passi
 function blockEl(t){ return t && t.closest ? t.closest('[data-jh-part]') : null; }
 
 function start(el, value, hint){
-  cur = { el: el, html: el.innerHTML, value: value, id: el.getAttribute('data-jh-id'), field: el.getAttribute('data-jh-field') };
+  var w = where(el);
+  cur = { el: el, html: el.innerHTML, value: value, id: w.id, field: w.field, doc: w.doc };
   el.setAttribute('data-jh-host-editing', '');
   if (hint) el.setAttribute('data-jh-hint', hint);
   el.textContent = value;
@@ -131,7 +136,7 @@ function commit(){
   var value = (c.el.innerText || c.el.textContent || '').replace(/\\r\\n/g, '\\n').replace(/\\n+$/, '');
   if (value === c.value) { finish(true); return; }
   finish(false);
-  tell({ type: 'edit-commit', id: c.id, field: c.field, value: value });
+  tell({ type: 'edit-commit', id: c.id, field: c.field, doc: c.doc, value: value });
 }
 
 document.addEventListener('click', function(ev){
@@ -140,10 +145,11 @@ document.addEventListener('click', function(ev){
   var el = fieldEl(ev.target);
   if (cur && el === cur.el) return;
   if (cur) commit();
-  if (!el || !el.getAttribute('data-jh-id')) return;
+  if (!el || !(el.getAttribute('data-jh-id') || el.getAttribute('data-jh-doc'))) return;
   ev.preventDefault(); ev.stopPropagation();
   pending = el;
-  tell({ type: 'edit-start', id: el.getAttribute('data-jh-id'), field: el.getAttribute('data-jh-field') });
+  var w = where(el);
+  tell({ type: 'edit-start', id: w.id, field: w.field, doc: w.doc });
 }, true);
 
 document.addEventListener('dblclick', function(ev){
@@ -193,7 +199,7 @@ window.addEventListener('message', function(ev){
     if (!editOn && cur) commit();
     if (!editOn) hideBar();
   } else if (d.type === 'edit-value') {
-    if (pending && pending.getAttribute('data-jh-id') === d.id && pending.getAttribute('data-jh-field') === d.field) start(pending, String(d.value), d.hint ? String(d.hint) : '');
+    if (pending && same(pending, d)) start(pending, String(d.value), d.hint ? String(d.hint) : '');
     pending = null;
   } else if (d.type === 'edit-refused') {
     pending = null;

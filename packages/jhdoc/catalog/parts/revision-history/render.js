@@ -6,11 +6,12 @@ export default function render(b, ctx) {
     ctx.el('div', { class: 'jh-block-title', field: 'title' }, ctx.text(b.title || '改訂履歴')),
     ctx.el('div', { class: 'jh-table-scroll' }, ctx.el('table', { class: 'table' }, [
       ctx.el('thead', {}, ctx.el('tr', {}, ['版', '日付', '作成者', '内容'].map((h) => ctx.el('th', {}, h)))),
-      ctx.el('tbody', {}, revs.map((r) => ctx.el('tr', {}, [
+      // 版は meta.version と揃えるので直させない。日付・作成者・内容は meta.revisions の値として直せる
+      ctx.el('tbody', {}, revs.map((r, i) => ctx.el('tr', {}, [
         ctx.el('td', { class: 'nowrap' }, ctx.text(r.version)),
-        ctx.el('td', { class: 'nowrap' }, ctx.text(r.date)),
-        ctx.el('td', {}, ctx.text(r.author || '')),
-        ctx.el('td', {}, ctx.inline(r.summary)),
+        ctx.el('td', { class: 'nowrap', docField: `meta.revisions.${i}.date` }, ctx.text(r.date)),
+        ctx.el('td', { docField: `meta.revisions.${i}.author` }, ctx.text(r.author || '')),
+        ctx.el('td', { docField: `meta.revisions.${i}.summary` }, ctx.inline(r.summary)),
       ]))),
     ])),
   ]);

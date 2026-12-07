@@ -68,6 +68,10 @@ jh-editor は `.jhdoc.yaml` を JH Doc View (`src/modules/views/JhDocView.js`) �
 - `virtual:jhdoc-bundle`: カタログ・実行部品・テーマ・スキーマ・ひな形の文字と、各部品の `render.js` / `check.js`
 - `virtual:jhdoc-validators`: スキーマの検証関数 (ajv の standalone で前もって作ったコード。eval を使わない)
 
+エディタが文字を直す手がかりは、出力の HTML の印: ブロックの中の値は `data-jh-id` + `data-jh-field` (部品の `ctx.el` の `field`)、
+ブロックの外の値 (文書の頭の題・副題・文書番号・日付・作成者、改訂履歴の日付・作成者・内容) は `data-jh-doc` (値の場所。`meta.revisions.0.summary` など)。
+版 (`meta.version` と改訂履歴の版) は互いに揃える値なので印を付けない (bump で上げる)。
+
 検証・描画・書き換えのモジュールは `src/env.js` の環境だけを通してファイルを読む (node:fs / node:path を直接使わない)。
 どちらの入口でも同じ入力から同じ HTML ができることを、`tests/JhDocHost.test.js` で部品カタログの見本を使って確かめている。
 
