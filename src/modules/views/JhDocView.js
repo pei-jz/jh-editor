@@ -5,7 +5,7 @@ import { isAtSavedState } from '../utils/DirtyState.js';
 import { recordDeckEdit, undoDeckEdit } from '../utils/DeckHost.js';
 import {
     buildDoc, blockRanges, problemRange, problemText, findBlock, fieldValue,
-    minimalChange, applyOps, headVersion,
+    minimalChange, applyOps, headVersion, loadEngine, blockSlots, moveOp, partChoices, newBlockFor,
 } from '../utils/JhDocHost.js';
 import { withBridge, BRIDGE_TAG } from '../utils/JhDocBridge.js';
 
@@ -19,6 +19,8 @@ import { withBridge, BRIDGE_TAG } from '../utils/JhDocBridge.js';
  * 画面: 上に操作バー、中央にプレビュー、下に誤り・注意の一覧。
  * - 「文字を直す」(E): 枠をクリックすると原文の値 (インライン記法のまま) で直せる。Enter で確定、Esc で取り消し。
  *   確定すると patchSource の set で原文の該当範囲だけを書き換え、ソース表示の Undo 履歴に積む
+ * - 文字を直すモードでブロックにマウスを載せると取っ手が出る: 上へ・下へ・後ろに足す (部品を選ぶ)・AI に頼む・消す
+ * - 「頼み」: AI (と人) への頼み (文書の requests) の一覧。ブロックへ飛ぶ・済みにする・消す
  * - ダブルクリック (文字を直すモードでないとき): そのブロックの原文の行へ
  * - 「変更点」: git の HEAD の版と比べ、追加・変更・削除の印と一覧を出す
  * - 「HTML に書き出す」: 同じフォルダに .html を書く
@@ -83,8 +85,10 @@ export class JhDocView extends BaseView {
         const exportBtn = this._button(t('Export HTML'), 'export', () => this._exportHtml(),
             t('Write the rendered HTML next to this file'));
         const sourceBtn = this._button(t('Source'), 'file-code', () => this._showSource(), 'Ctrl+Shift+E');
+        this.requestsBtn = this._button(t('Requests'), 'sparkles', () => this._openRequests(this.requestsPanel.hidden),
+            t('Requests to AI left in this document (not shown in the output)'));
 
-        head.append(this.statusBtn, undoBtn, redoBtn, this.editBtn, this.compareBtn, exportBtn, sourceBtn);
+        head.append(this.statusBtn, undoBtn, redoBtn, this.editBtn, this.requestsBtn, this.compareBtn, exportBtn, sourceBtn);
 
         this.banner = document.createElement('div');
         this.banner.className = 'jhdoc-view-banner';
@@ -105,7 +109,11 @@ export class JhDocView extends BaseView {
         this.problems.className = 'jhdoc-view-problems';
         this.problems.hidden = true;
 
-        this.root.append(head, this.banner, stage, this.problems);
+        this.requestsPanel = document.createElement('div');
+        this.requestsPanel.className = 'jhdoc-view-problems jhdoc-view-requests';
+        this.requestsPanel.hidden = true;
+
+        this.root.append(head, this.banner, stage, this.problems, this.requestsPanel);
         this._syncButtons();
     }
 
@@ -151,9 +159,14 @@ export class JhDocView extends BaseView {
         return file._jhdocHead;
     }
 
+    /** 誤り・注意の一覧に出す注意 (頼みは「頼み」の一覧に出すので除く) */
+    _warnings() {
+        return ((this.result && this.result.warnings) || []).filter((w) => w.code !== 'request');
+    }
+
     _showResult() {
         const r = this.result;
-        const nErr = r.errors.length, nWarn = r.warnings.length;
+        const nErr = r.errors.length, nWarn = this._warnings().length;
         this.statusBtn.replaceChildren(
             iconEl(nErr ? 'error' : nWarn ? 'warning' : 'check', { size: 12 }),
             document.createTextNode(nErr ? t('{n} error(s)', { n: nErr }) + (nWarn ? ' / ' + t('{n} warning(s)', { n: nWarn }) : '')
@@ -176,6 +189,7 @@ export class JhDocView extends BaseView {
             if (nErr) this._openProblems(true);
         }
         this._renderProblems();
+        this._renderRequests();
     }
 
     _load(html) {
@@ -198,7 +212,8 @@ export class JhDocView extends BaseView {
 
     _renderProblems() {
         if (!this.problems || this.problems.hidden || !this.result) return;
-        const { errors, warnings, src } = this.result;
+        const { errors, src } = this.result;
+        const warnings = this._warnings();
         const ranges = blockRanges(src);
         const rows = [];
         const add = (p, severity) => {
@@ -264,6 +279,8 @@ export class JhDocView extends BaseView {
                 }
                 if (this.state.edit) this._post({ type: 'edit', on: true });
                 if (this.state.compare && this.result && this.result.diff) this._post({ type: 'show-changes' });
+                this._post({ type: 'labels', up: t('Move up'), down: t('Move down'), add: t('Add a block after this'), request: t('Ask AI to change this block'), delete: t('Delete this block') });
+                this._postRequests();
                 if (this._pendingHighlight) { this._post({ type: 'highlight', id: this._pendingHighlight }); this._pendingHighlight = null; }
                 break;
             case 'scroll':
@@ -283,6 +300,9 @@ export class JhDocView extends BaseView {
                 break;
             case 'key':
                 this._onFrameKey(d);
+                break;
+            case 'block-action':
+                this._blockAction(d.id, d.action);
                 break;
             default:
                 break;
@@ -341,6 +361,122 @@ export class JhDocView extends BaseView {
         // 書き換えを待つ間にバッファが変わっていたら当てない (古い原文への書き換えになるため)
         if ((this.file.content || '') !== before) { this._rebuild(); return; }
         this._commit(minimalChange(before, r.text));
+    }
+
+    // -----------------------------------------------------------------
+    // ブロックの操作
+    // -----------------------------------------------------------------
+
+    /** patch の操作を当てて、原文の書き換えにする (誤りなら知らせて false) */
+    async _applyOps(ops) {
+        const before = this.file.content || '';
+        const r = await applyOps(before, ops, this.file.path || null);
+        if (r.error) {
+            if (window.showToast) window.showToast(t('Not applied: {reason}', { reason: r.error }));
+            return false;
+        }
+        if ((this.file.content || '') !== before) { this._rebuild(); return false; }
+        this._commit(minimalChange(before, r.text));
+        return true;
+    }
+
+    async _blockAction(id, action) {
+        const doc = this.result && this.result.doc;
+        if (!doc || !id) return;
+        if (action === 'up' || action === 'down') {
+            const { catalog } = await loadEngine();
+            const op = moveOp(doc, id, action === 'up' ? -1 : 1, blockSlots(catalog));
+            if (!op) { if (window.showToast) window.showToast(t('It cannot move further.')); return; }
+            await this._applyOps([op]);
+        } else if (action === 'delete') {
+            if (await this._applyOps([{ op: 'delete', id }]) && window.showToast) window.showToast(t('Deleted {id}. Ctrl+Z brings it back.', { id }));
+        } else if (action === 'add') {
+            const { parts, place } = await partChoices(doc, id);
+            if (!place || !parts.length) { if (window.showToast) window.showToast(t('No part can be added here.')); return; }
+            const { JhDocPartPicker } = await import('../ui/JhDocPartPicker.js');
+            JhDocPartPicker.show({
+                parts,
+                onPick: async (name) => {
+                    const cur = (this.result && this.result.doc) || doc;
+                    const block = await newBlockFor(name, cur);
+                    const where = place.parent ? { parent: place.parent.id, slot: place.slot } : {};
+                    // 描き直したプレビューが ready を返したところで、足したブロックを見せる
+                    this._pendingHighlight = block.id;
+                    if (!await this._applyOps([{ op: 'insert', block, ...where, after: id }])) this._pendingHighlight = null;
+                },
+            });
+        } else if (action === 'request') {
+            const { showPrompt } = await import('../ui/Dialog.js');
+            const text = await showPrompt(t('What should be changed in {id}, and how? AI reads this through MCP and marks it done.', { id }), {
+                title: t('Ask AI'), placeholder: t('e.g. Make this shorter, in three bullet points'), okLabel: t('Add'), cancelLabel: t('Cancel'),
+            });
+            if (text == null || !String(text).trim()) return;
+            if (await this._applyOps([{ op: 'request', target: id, text: String(text).trim() }])) this._openRequests(true);
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // 頼み (requests)
+    // -----------------------------------------------------------------
+
+    _requests() {
+        const doc = this.result && this.result.doc;
+        return doc && Array.isArray(doc.requests) ? doc.requests.filter((q) => q && typeof q === 'object') : [];
+    }
+
+    _postRequests() {
+        const byTarget = new Map();
+        for (const q of this._requests()) {
+            if (q.status !== 'open') continue;
+            const e = byTarget.get(q.target) || { target: q.target, n: 0, text: [] };
+            e.n++;
+            e.text.push(q.text);
+            byTarget.set(q.target, e);
+        }
+        this._post({ type: 'requests', items: [...byTarget.values()].map((e) => ({ ...e, text: e.text.join('\n') })) });
+    }
+
+    _openRequests(on) {
+        this.requestsPanel.hidden = !on;
+        this._renderRequests();
+    }
+
+    _renderRequests() {
+        if (!this.requestsBtn) return;
+        const all = this._requests();
+        const open = all.filter((q) => q.status === 'open').length;
+        this.requestsBtn.lastChild.textContent = open ? `${t('Requests')} (${open})` : t('Requests');
+        this.requestsBtn.classList.toggle('has-warnings', open > 0);
+        if (this.ready) this._postRequests();
+        if (this.requestsPanel.hidden) return;
+        const head = document.createElement('div');
+        head.className = 'jhdoc-problems-head';
+        head.textContent = all.length ? t('Requests to AI') : t('No requests. Hover a block in Edit text mode and press AI to add one.');
+        const close = this._button('', 'close', () => this._openRequests(false), t('Close'));
+        close.classList.add('icon-only');
+        head.append(close);
+        const list = document.createElement('ul');
+        for (const q of all) {
+            const li = document.createElement('li');
+            li.className = `jhdoc-problem jhdoc-request is-${q.status === 'open' ? 'open' : 'done'}`;
+            const msg = document.createElement('span');
+            msg.className = 'jhdoc-problem-msg';
+            msg.textContent = q.text + (q.reply ? `  →  ${q.reply}` : '');
+            const where = document.createElement('span');
+            where.className = 'jhdoc-problem-where';
+            where.textContent = `${q.target}${q.field ? '.' + q.field : ''} · ${q.status === 'open' ? t('open') : t('done')}`;
+            const acts = document.createElement('span');
+            acts.className = 'jhdoc-request-acts';
+            if (q.status === 'open') acts.append(this._button(t('Done'), null, (e) => { e.stopPropagation(); this._applyOps([{ op: 'resolve-request', id: q.id }]); }, t('Mark this request as done')));
+            const del = this._button('', 'close', (e) => { e.stopPropagation(); this._applyOps([{ op: 'delete-request', id: q.id }]); }, t('Delete this request'));
+            del.classList.add('icon-only');
+            acts.append(del);
+            li.append(iconEl(q.status === 'open' ? 'sparkles' : 'check', { size: 12 }), msg, where, acts);
+            li.title = t('Show the block');
+            li.onclick = () => this.highlight(q.target);
+            list.append(li);
+        }
+        this.requestsPanel.replaceChildren(head, list);
     }
 
     /** 原文の書き換えを Undo 履歴に積み、バッファともう一方のペインに反映して描き直す */
@@ -484,6 +620,8 @@ export class JhDocView extends BaseView {
         this.compareBtn = null;
         this.statusBtn = null;
         this.problems = null;
+        this.requestsPanel = null;
+        this.requestsBtn = null;
         this.banner = null;
     }
 }

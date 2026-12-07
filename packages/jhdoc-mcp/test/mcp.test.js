@@ -47,6 +47,22 @@ describe('jhdoc MCP', () => {
     expect(json.details.card.sample).toContain('part: card');
   });
 
+  it('頼み (requests): 人が残した頼みを read_doc で読み、直したら resolve-request で済みにする', async () => {
+    await call('create_doc', { file: 'req.jhdoc.yaml', type: 'document', title: '頼み' });
+    const added = await call('patch_doc', { file: 'req.jhdoc.yaml', ops: [{ op: 'request', target: 'intro', text: '題をもっと具体的に' }] });
+    expect(added.isError).toBeFalsy();
+    const whole = await call('read_doc', { file: 'req.jhdoc.yaml' });
+    expect(whole.json.requests).toEqual([{ id: 'req-1', target: 'intro', text: '題をもっと具体的に', status: 'open' }]);
+    const one = await call('read_doc', { file: 'req.jhdoc.yaml', id: 'intro' });
+    expect(one.json.requests).toHaveLength(1);
+    const done = await call('patch_doc', { file: 'req.jhdoc.yaml', ops: [
+      { op: 'set', id: 'intro', field: 'title', value: '導入の目的' },
+      { op: 'resolve-request', id: 'req-1', reply: '題を「導入の目的」にした' },
+    ] });
+    expect(done.isError).toBeFalsy();
+    expect((await call('read_doc', { file: 'req.jhdoc.yaml' })).json.requests).toBeUndefined();
+  });
+
   it('create_doc → patch_doc → validate_doc → read_doc → render_doc', async () => {
     const created = await call('create_doc', { file: 'docs/plan.jhdoc.yaml', type: 'document', title: '計画', docNo: 'P-1' });
     expect(created.isError).toBeFalsy();

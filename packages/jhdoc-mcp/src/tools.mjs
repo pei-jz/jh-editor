@@ -4,7 +4,7 @@
 //   list_blueprints  資料の種類ごとのひな形の一覧と、それぞれの構成・規則 (仕様 15 章)
 //   create_doc       新しい文書を作る (ひな形、または型・題・テーマ)
 //   read_doc         文書を読む (全体、または id を指定してそのブロックだけ) と、ブロックの木
-//   patch_doc        id を指定してブロックを追加・置き換え・移動・削除、値を書き換える、版を上げる (書き込む前に検証する)
+//   patch_doc        id を指定してブロックを追加・置き換え・移動・削除、値を書き換える、版を上げる、頼み (requests) を足す・済みにする (書き込む前に検証する)
 //   validate_doc     検証 (スキーマ・参照・型の規則・版と承認)
 //   render_doc       HTML (と PDF) を書き出す。前の版と比べた変更点も入れられる
 //   diff_doc         2 つの版の差分 (追加・変更・削除) をデータで返す (仕様 16.3)
@@ -92,6 +92,11 @@ function makeEnv(rootDir) {
 }
 
 /** ブロックの木 (id・部品・題) */
+/** まだ済んでいない頼み (requests の status: open) */
+function openRequests(doc) {
+  return (Array.isArray(doc.requests) ? doc.requests : []).filter((q) => q && q.status === 'open');
+}
+
 function outline(doc, catalog) {
   const slots = ['children', ...new Set([...catalog.parts.values()].flatMap((p) => p.slots || []))];
   const walk = (list) => (Array.isArray(list) ? list.filter((b) => b && typeof b === 'object').map((b) => {
@@ -252,28 +257,33 @@ export function createTools({ root = process.cwd(), getRoot = null } = {}) {
     },
 
     read_doc: {
-      description: '文書を読む。id を渡すとそのブロックだけを返す。outline はブロックの木 (id・部品・題) で、patch_doc の id を探すのに使う。',
+      description: '文書を読む。id を渡すとそのブロックだけを返す。outline はブロックの木 (id・部品・題) で、patch_doc の id を探すのに使う。requests は人が残した頼み (まだ済んでいないもの) で、対象のブロックを直したら patch_doc の resolve-request で済みにする。',
       inputSchema: { file: z.string(), id: z.string().optional().describe('ブロック id。省略すると文書全体') },
       async handler({ file, id }, env) {
         const abs = env.resolve(file, { doc: true });
         const { src, doc } = env.read(abs);
         const catalog = await loadCatalog();
-        if (!id) return result({ file: env.rel(abs), outline: outline(doc, catalog), source: src });
+        const requests = openRequests(doc);
+        if (!id) return result({ file: env.rel(abs), outline: outline(doc, catalog), ...(requests.length ? { requests } : {}), source: src });
         let found = null;
         walkBlocks(doc, catalog, (b, info) => { if (!found && b.id === id) found = { block: b, path: info.path }; });
         if (!found) throw new ToolError(`ブロックがありません: ${id}`, { outline: outline(doc, catalog) });
-        return result({ file: env.rel(abs), id, path: found.path, block: stringify(found.block, STRINGIFY) });
+        const mine = requests.filter((q) => q.target === id);
+        return result({ file: env.rel(abs), id, path: found.path, block: stringify(found.block, STRINGIFY), ...(mine.length ? { requests: mine } : {}) });
       },
     },
 
     patch_doc: {
-      description: 'ブロック id を指定して文書を部分的に書き換える。書き込む前に文書全体を検証し、誤りがあれば書き込まない。原文の該当範囲だけを差し替えるので、ほかの行 (コメント・並び) は変わらない。bump で版を上げる (改訂履歴に 1 行足し、summary を省くと差分から下書きを作る)。final の文書の中身は bump と一緒でなければ変えられない。',
+      description: 'ブロック id を指定して文書を部分的に書き換える。書き込む前に文書全体を検証し、誤りがあれば書き込まない。原文の該当範囲だけを差し替えるので、ほかの行 (コメント・並び) は変わらない。bump で版を上げる (改訂履歴に 1 行足し、summary を省くと差分から下書きを作る)。final の文書の中身は bump と一緒でなければ変えられない。request / resolve-request / delete-request は人と AI の頼み (requests、描画には出ない) を足す・済みにする・消す。',
       inputSchema: {
         file: z.string(),
         ops: z.array(z.object({
-          op: z.enum(['set', 'replace', 'insert', 'move', 'delete', 'set-doc', 'bump']),
-          id: z.string().optional().describe('対象のブロック id (set / replace / move / delete)'),
-          field: z.string().optional().describe('set: ブロックの中のキー (入れ子は . で区切る。例: items.0.text)'),
+          op: z.enum(['set', 'replace', 'insert', 'move', 'delete', 'set-doc', 'bump', 'request', 'resolve-request', 'delete-request']),
+          id: z.string().optional().describe('対象のブロック id (set / replace / move / delete)。resolve-request / delete-request では頼みの id (req-N)'),
+          target: z.string().optional().describe('request: 頼みの対象のブロック id'),
+          text: z.string().optional().describe('request: 頼みの文 (何をどう直してほしいか)'),
+          reply: z.string().optional().describe('resolve-request: 何をしたか (人が読む)'),
+          field: z.string().optional().describe('set: ブロックの中のキー (入れ子は . で区切る。例: items.0.text)。request: 頼みの対象のキー'),
           path: z.string().optional().describe('set-doc: 文書のキー (例: meta.title, theme.style.heading)'),
           value: z.any().optional().describe('set / set-doc: 新しい値 (null でキーを消す)'),
           block: z.record(z.string(), z.any()).optional().describe('replace / insert: ブロック (id と part を含む)'),
@@ -505,4 +515,5 @@ export const GUIDE_RULES = [
   '数値・実行結果は与えられた事実だけを書く。作らない',
   '直すときは patch_doc で id を指定する (文書全体を書き直さない)。書いたら validate_doc → render_doc → audit_doc で確かめる',
   '正式な文書の版を上げるときは patch_doc の bump を使う (改訂履歴の summary は差分から下書きされるので、人に確かめてもらう)',
+  '文書の requests は人が残した頼み。read_doc で読み、target のブロックを直したら resolve-request で済みにし、reply に何をしたかを書く。頼みを消すのは人に任せる',
 ];

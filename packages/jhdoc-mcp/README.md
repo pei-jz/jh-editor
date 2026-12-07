@@ -33,7 +33,7 @@ Claude Code などの MCP クライアントの設定例 (`.mcp.json`):
 | `list_blueprints` | ひな形の一覧と、それぞれの構成・書き方の規則 |
 | `create_doc` | 新しい文書を作る。`blueprint` でひな形から (placeholder 入り)、無ければ型の骨組み |
 | `read_doc` | 文書の原文とブロックの木。`id` を渡すとそのブロックだけ |
-| `patch_doc` | `set` / `set-doc` / `replace` / `insert` / `move` / `delete` / `bump`。原文の該当範囲だけを差し替え、書き込む前に文書全体を検証する。final の文書は bump と一緒でなければ変えられない |
+| `patch_doc` | `set` / `set-doc` / `replace` / `insert` / `move` / `delete` / `bump` / `request` / `resolve-request` / `delete-request`。原文の該当範囲だけを差し替え、書き込む前に文書全体を検証する。final の文書は bump と一緒でなければ変えられない (頼みだけは変えられる) |
 | `validate_doc` | 検証。誤りにはブロック id が付く |
 | `render_doc` | HTML を書き出す。`pdf: true` で PDF も。`compare` に前の版 (ファイルか `HEAD~1:path`) を渡すと変更点の表示を入れる |
 | `diff_doc` | 2 つの版の差分 (追加・変更・削除・移動・文書の設定) と、改訂履歴の summary の下書き |

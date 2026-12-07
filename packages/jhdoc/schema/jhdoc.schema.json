@@ -88,7 +88,24 @@
       "propertyNames": { "pattern": "^[a-z0-9-]+$" },
       "additionalProperties": { "type": "string", "not": { "pattern": "^[a-z]+:" } }
     },
-    "body": { "$ref": "#/$defs/blocks" }
+    "body": { "$ref": "#/$defs/blocks" },
+    "requests": {
+      "description": "AI (と人) への頼み。描画には出ない。target はブロック id、field はその中のキー",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "target", "text", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$" },
+          "target": { "type": "string" },
+          "field": { "type": "string" },
+          "text": { "type": "string", "minLength": 1 },
+          "status": { "enum": ["open", "done"] },
+          "reply": { "type": "string" }
+        }
+      }
+    }
   },
   "$defs": {
     "blocks": {

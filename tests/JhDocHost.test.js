@@ -9,7 +9,7 @@ import { files, modules } from 'virtual:jhdoc-bundle';
 import * as validators from 'virtual:jhdoc-validators';
 import {
     isJhDocFile, blockRanges, pointerRange, problemRange, minimalChange, fieldValue, findBlock,
-    ancestorDirs, bytesToBase64, buildDoc,
+    ancestorDirs, bytesToBase64, buildDoc, applyOps, blockSlots, moveOp, partChoices, newBlockFor,
 } from '../src/modules/utils/JhDocHost.js';
 import { withBridge, BRIDGE_TAG } from '../src/modules/utils/JhDocBridge.js';
 import { viewSwitchTarget, isJhDocName, currentViewLabel } from '../src/modules/utils/ViewSwitch.js';
@@ -188,5 +188,90 @@ describe('builds that overlap', () => {
         const b = buildDoc(SAMPLE.replace('試し', '試し 2'), null).then(() => order.push('b'));
         await Promise.all([a, b]);
         expect(order).toEqual(['a', 'b']);
+    });
+});
+
+/*
+   Block handles in Edit text mode: move up / down inside the same parent, add a
+   part after a block (only parts allowed there), and start the new block from the
+   part's sample with ids that do not collide with the document's.
+*/
+describe('block handles', () => {
+    let catalog;
+    beforeAll(async () => { catalog = await loadCatalog(); });
+    const DOC = `jhdoc: 1
+type: document
+catalog: 1
+meta:
+  title: T
+body:
+  - id: s1
+    part: section
+    title: A
+    children:
+      - { id: t1, part: text, text: one }
+      - { id: t2, part: text, text: two }
+  - id: s2
+    part: section
+    title: B
+    children:
+      - { id: t3, part: text, text: three }
+`;
+
+    it('moves a block within its parent and stops at the ends', () => {
+        const doc = web.parseSource(DOC);
+        const slots = blockSlots(catalog);
+        expect(moveOp(doc, 't2', -1, slots)).toEqual({ op: 'move', id: 't2', parent: 's1', slot: 'children', before: 't1' });
+        expect(moveOp(doc, 't1', 1, slots)).toEqual({ op: 'move', id: 't1', parent: 's1', slot: 'children', after: 't2' });
+        expect(moveOp(doc, 's1', 1, slots)).toEqual({ op: 'move', id: 's1', after: 's2' });
+        expect(moveOp(doc, 't1', -1, slots)).toBeNull();
+        expect(moveOp(doc, 't3', 1, slots)).toBeNull();
+    });
+
+    it('offers only the parts that fit the place', async () => {
+        const doc = web.parseSource(DOC);
+        const inSection = (await partChoices(doc, 't1')).parts.map((p) => p.name);
+        expect(inSection).toContain('card');
+        expect(inSection).toContain('section');
+        expect(inSection).not.toContain('slide');
+        const slides = web.parseSource(['jhdoc: 1', 'type: slides', 'catalog: 1', 'meta: { title: T }', 'body:', '  - { id: c, part: slide, layout: title, title: T }', ''].join(String.fromCharCode(10)));
+        expect((await partChoices(slides, 'c')).parts.map((p) => p.name)).toEqual(['slide']);
+    });
+
+    it('adds a sample block with fresh ids that passes validation', async () => {
+        const doc = web.parseSource(DOC);
+        const a = await newBlockFor('swimlane', doc);
+        expect(a.part).toBe('swimlane');
+        expect(JSON.stringify(a)).not.toContain('sample');
+        const r1 = await applyOps(DOC, [{ op: 'insert', block: a, parent: 's1', slot: 'children', after: 't1' }], null);
+        expect(r1.error).toBeUndefined();
+        // the same part twice: the second copy gets other ids
+        const b = await newBlockFor('swimlane', web.parseSource(r1.text));
+        expect(b.id).not.toBe(a.id);
+        const r2 = await applyOps(r1.text, [{ op: 'insert', block: b, parent: 's1', slot: 'children', after: a.id }], null);
+        expect(r2.error).toBeUndefined();
+        // a section starts without the nested sections of its sample
+        const sec = await newBlockFor('section', doc);
+        expect(sec.children.every((c) => c.part !== 'section')).toBe(true);
+    });
+
+    it('inserts every offered part twice from its sample without errors', async () => {
+        let src = DOC;
+        const failed = [];
+        for (const { name } of (await partChoices(web.parseSource(DOC), 't1')).parts) {
+            for (let n = 0; n < 2; n++) {
+                const block = await newBlockFor(name, web.parseSource(src));
+                const r = await applyOps(src, [{ op: 'insert', block, parent: 's2', slot: 'children', after: 't3' }], null);
+                if (r.error) failed.push(`${name}: ${r.error}`);
+                else src = r.text;
+            }
+        }
+        expect(failed).toEqual([]);
+    });
+
+    it('lets the preview send block actions and receive request marks', () => {
+        const html = withBridge('<html><body></body></html>');
+        expect(html).toContain("type: 'block-action'");
+        expect(html).toContain("d.type === 'requests'");
     });
 });

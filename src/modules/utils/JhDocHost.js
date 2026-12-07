@@ -37,7 +37,7 @@ export function loadEngine() {
         ]).then(([engine, bundle, validators]) => {
             const store = engine.createFileStore();
             const catalog = engine.createWebCatalog({ files: bundle.files, modules: bundle.modules, validators, store });
-            return { engine, catalog, store };
+            return { engine, catalog, store, files: bundle.files };
         });
         enginePromise.catch(() => { enginePromise = null; });
     }
@@ -338,6 +338,157 @@ export function fieldValue(block, field) {
         cur = cur[/^\d+$/.test(k) && Array.isArray(cur) ? Number(k) : k];
     }
     return cur;
+}
+
+// ---------------------------------------------------------------------------
+// ブロックの操作 (上へ・下へ・足す・消す)
+// ---------------------------------------------------------------------------
+
+/** ブロックを入れられるキーの名前 (children と、部品の slots) */
+export function blockSlots(catalog) {
+    return ['children', ...new Set([...catalog.parts.values()].flatMap((p) => p.slots || []))];
+}
+
+/**
+ * ブロックの置き場所。{ parent (ブロック or null), slot, list (同じ場所のブロック), index }。なければ null
+ */
+export function blockPlace(doc, id, slots) {
+    let found = null;
+    const visit = (list, parent, slot) => {
+        if (!Array.isArray(list) || found) return;
+        list.forEach((b, i) => {
+            if (found || !b || typeof b !== 'object') return;
+            if (b.id === id) { found = { parent, slot, list, index: i }; return; }
+            for (const s of slots) visit(b[s], b, s);
+        });
+    };
+    visit(doc && doc.body, null, 'body');
+    return found;
+}
+
+/** 上へ・下へ (同じ場所の中で 1 つずらす) の patch の操作。端なら null */
+export function moveOp(doc, id, dir, slots) {
+    const place = blockPlace(doc, id, slots);
+    if (!place) return null;
+    const j = place.index + (dir < 0 ? -1 : 1);
+    const other = place.list[j];
+    if (!other || !other.id) return null;
+    const where = place.parent ? { parent: place.parent.id, slot: place.slot } : {};
+    return { op: 'move', id, ...where, ...(dir < 0 ? { before: other.id } : { after: other.id }) };
+}
+
+/**
+ * id のブロックの後ろに置ける部品。{ parts: [{ name, use }], place }
+ * (型の規則・最上位だけの部品・親を選ぶ部品で絞る。残りの細かい規則は書き込む前の検証が見る)
+ */
+export async function partChoices(doc, id) {
+    const { catalog } = await loadEngine();
+    const place = blockPlace(doc, id, blockSlots(catalog));
+    if (!place) return { parts: [], place: null };
+    const rules = (catalog.types && catalog.types[doc.type]) || {};
+    const top = !place.parent;
+    const hasAssets = !!(doc.assets && Object.keys(doc.assets).length);
+    const parts = [];
+    for (const [name, def] of catalog.parts) {
+        if (top && rules.top && !rules.top.includes(name)) continue;
+        if ((rules.forbid || []).includes(name)) continue;
+        if (!top && def.topOnly) continue;
+        if (!top && def.parents && !def.parents.includes(place.parent.part)) continue;
+        // 画像のように assets の名前が必ず要る部品は、文書に assets がなければ出さない
+        if (!hasAssets && assetKeys(def).required.length) continue;
+        parts.push({ name, use: (def.guide && def.guide.use) || '' });
+    }
+    return { parts, place };
+}
+
+/** 部品のデータで assets の名前を書くキー (x-jh-asset)。{ all, required } */
+function assetKeys(def) {
+    const props = (def && def.schema && def.schema.properties) || {};
+    const all = Object.keys(props).filter((k) => props[k] && props[k]['x-jh-asset']);
+    const req = (def && def.schema && def.schema.required) || [];
+    return { all, required: all.filter((k) => req.includes(k)) };
+}
+
+/** 文書の中の id (ブロックと項目) をすべて集める */
+function allIds(v, out = new Set()) {
+    if (Array.isArray(v)) v.forEach((x) => allIds(x, out));
+    else if (v && typeof v === 'object') {
+        if (typeof v.id === 'string') out.add(v.id);
+        Object.values(v).forEach((x) => allIds(x, out));
+    }
+    return out;
+}
+
+/**
+ * 部品の見本 (sample.yaml の最初のブロック) から、文書に足すブロックを作る。
+ * 文書全体で一意でなければならない id (ブロックの id と、手順・チェック項目の id = x-jh-id) を、
+ * 文書と重ならない名前に付け直す。文の中の参照 [..](#id) も合わせて直す。
+ * 図の中の id (レーン・ノード) は図の中だけの名前なので変えない。
+ * 入れ子の同じ部品 (章の中の節など) は外して、小さい骨組みにする
+ */
+export async function newBlockFor(name, doc) {
+    const { files, catalog } = await loadEngine();
+    const text = files[`catalog/parts/${name}/sample.yaml`];
+    let block = null;
+    if (text) {
+        try {
+            const list = parseDocument(text).toJS();
+            block = Array.isArray(list) ? list[0] : null;
+        } catch (_) { block = null; }
+    }
+    if (!block || typeof block !== 'object') block = { id: name, part: name };
+    if (Array.isArray(block.children)) {
+        const kids = block.children.filter((c) => !(c && c.part === name));
+        if (kids.length) block.children = kids;
+    }
+    // 見本の assets の名前は文書にないので、文書の最初の assets にする (なければ消す)
+    const firstAsset = doc && doc.assets ? Object.keys(doc.assets)[0] : undefined;
+    for (const k of assetKeys(catalog.parts.get(name)).all) {
+        if (!(k in block)) continue;
+        if (firstAsset) block[k] = firstAsset;
+        else delete block[k];
+    }
+    const used = allIds(doc);
+    const rename = new Map();
+    const fresh = (old) => {
+        const base = (String(old).replace(/^sample-?/, '') || name).slice(0, 34);
+        let n = 1;
+        let id = `${base}-${n}`;
+        while (used.has(id)) { n++; id = `${base}-${n}`; }
+        used.add(id);
+        return id;
+    };
+    // 付け直す id を集める: ブロック (part を持つもの) と、x-jh-id を持つ部品の項目
+    const hasItemIds = (part) => {
+        const def = catalog.parts.get(part);
+        return !!def && JSON.stringify(def.schema || {}).includes('"x-jh-id"');
+    };
+    const collect = (v, inItems) => {
+        if (Array.isArray(v)) { v.forEach((x) => collect(x, inItems)); return; }
+        if (!v || typeof v !== 'object') return;
+        const isBlock = typeof v.part === 'string';
+        if (typeof v.id === 'string' && (isBlock || inItems) && !rename.has(v.id)) rename.set(v.id, fresh(v.id));
+        const items = isBlock ? hasItemIds(v.part) : inItems;
+        for (const x of Object.values(v)) collect(x, items);
+    };
+    collect(block, false);
+    const remap = (v, inItems) => {
+        if (Array.isArray(v)) return v.map((x) => remap(x, inItems));
+        if (v && typeof v === 'object') {
+            const isBlock = typeof v.part === 'string';
+            const items = isBlock ? hasItemIds(v.part) : inItems;
+            const o = {};
+            for (const [k, x] of Object.entries(v)) {
+                o[k] = k === 'id' && typeof x === 'string' && (isBlock || inItems) && rename.has(x) ? rename.get(x) : remap(x, items);
+            }
+            return o;
+        }
+        if (typeof v === 'string' && v.includes('(#')) {
+            return v.replace(/\(#([a-z0-9-]+)\)/g, (m, id) => (rename.has(id) ? `(#${rename.get(id)})` : m));
+        }
+        return v;
+    };
+    return remap(block, false);
 }
 
 // ---------------------------------------------------------------------------

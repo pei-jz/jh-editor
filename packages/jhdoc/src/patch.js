@@ -17,10 +17,14 @@
 //   { op: 'move', id, parent?, slot?, index? | before? | after? }        ブロックを移す
 //   { op: 'delete', id }                               ブロックを消す
 //   { op: 'set-doc', path: 'meta.title', value }       body 以外の値 (meta・theme など) を書き換える
+//   { op: 'request', target, field?, text }           AI (と人) への頼みを足す (requests の末尾。id は req-N を付ける)
+//   { op: 'resolve-request', id, reply? }              頼みを済みにする (reply に何をしたかを書ける)
+//   { op: 'delete-request', id }                       頼みを消す
 //   { op: 'bump', version?, date?, author?, summary? } 版を上げる (仕様 16.1)。ほかの操作のあとに当て、
 //        meta.version を進め、status を draft に戻し、改訂履歴の先頭に 1 行足す (summary を省くと差分から下書きを作る)
 //
-// final の文書の中身を変える patch は、bump を伴わなければ拒否する (仕様 16.2)。状態と承認の記録 (meta.status / meta.approvals) だけは変えてよい。
+// final の文書の中身を変える patch は、bump を伴わなければ拒否する (仕様 16.2)。状態と承認の記録 (meta.status / meta.approvals) と、
+// 頼み (requests) だけは変えてよい。
 import { parseDocument, stringify, isMap, isSeq, isScalar, isPair } from 'yaml';
 import { parseSource } from './load.js';
 import { validate } from './validate.js';
@@ -360,7 +364,14 @@ function spliceYaml(src, op, slots, expected) {
     const last = path[path.length - 1];
     const value = op.value === undefined ? null : op.value;
     if (isSeq(cur)) {
-      if (typeof last !== 'number' || value === null) return null;
+      if (typeof last !== 'number') return null;
+      if (value === null) {
+        // 列の要素を消す (ブロックの書き方の列だけ。その要素の行をまるごと消す)
+        const node = cur.items[last];
+        if (!node || inFlow || !node.range) return null;
+        const span = itemSpan(src, node);
+        return span ? replaceRange(span.start, span.end, '') : null;
+      }
       const node = cur.items[last];
       if (!node || !isScalar(node) || (value !== null && typeof value === 'object')) return null;
       return replaceRange(node.range[0], node.range[1], inFlow ? flowText(value) : valueText(value, column(src, node.range[0]) - 2).slice(1));
@@ -411,6 +422,37 @@ function spliceYaml(src, op, slots, expected) {
     return src.slice(0, at) + prefix + spaces(keyIndent) + last + ':' + valueText(value, keyIndent) + '\n' + src.slice(at);
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// 頼み (requests)
+// ---------------------------------------------------------------------------
+const REQUEST_OPS = new Set(['request', 'resolve-request', 'delete-request']);
+
+/** 頼みの操作を、文書の配列への操作 (seq-insert / set-doc) にする */
+function requestSteps(doc, op, slots, i) {
+  const fail = (m) => { throw new PatchError(`ops[${i}]: ${m}`, { index: i }); };
+  const list = Array.isArray(doc.requests) ? doc.requests : null;
+  if (op.op === 'request') {
+    if (typeof op.target !== 'string' || !findJs(doc, op.target, slots)) fail(`頼みの対象のブロックがありません: ${op.target}`);
+    const text = typeof op.text === 'string' ? op.text.trim() : '';
+    if (!text) fail('頼みの text を書いてください');
+    const used = new Set((list || []).map((q) => q && q.id));
+    let n = (list || []).length + 1;
+    while (used.has(`req-${n}`)) n++;
+    const entry = { id: `req-${n}`, target: op.target, ...(op.field ? { field: String(op.field) } : {}), text, status: 'open' };
+    return list
+      ? [{ op: 'seq-insert', path: 'requests', index: list.length, value: entry }]
+      : [{ op: 'set-doc', path: 'requests', value: [entry] }];
+  }
+  const at = list ? list.findIndex((q) => q && q.id === op.id) : -1;
+  if (at < 0) fail(`頼みがありません: ${op.id}`);
+  if (op.op === 'delete-request') {
+    return list.length === 1 ? [{ op: 'set-doc', path: 'requests', value: null }] : [{ op: 'set-doc', path: `requests.${at}`, value: null }];
+  }
+  const steps = [{ op: 'set-doc', path: `requests.${at}.status`, value: 'done' }];
+  if (typeof op.reply === 'string' && op.reply.trim()) steps.push({ op: 'set-doc', path: `requests.${at}.reply`, value: op.reply.trim() });
+  return steps;
 }
 
 /** Document API で書き直す (差し替えで書けないとき。書式が一部変わる) */
@@ -467,7 +509,7 @@ export function patchSource(src, ops, catalog, { baseDir, themeDirs, validate: c
   const work = ops.map((op, i) => ({ op, i })).filter(({ op }) => !op || op.op !== 'bump');
   // final の文書の中身は、版を上げなければ変えられない (仕様 16.2)。状態と承認の記録だけは変えてよい
   if (original.meta?.status === 'final' && !bumps.length) {
-    const content = work.find(({ op }) => !(op?.op === 'set-doc' && /^meta\.(status|approvals)(\.|$)/.test(String(op.path))));
+    const content = work.find(({ op }) => !(REQUEST_OPS.has(op?.op) || (op?.op === 'set-doc' && /^(meta\.(status|approvals)|requests)(\.|$)/.test(String(op.path)))));
     if (content) throw new PatchError(`ops[${content.i}]: final の文書の中身は、bump (版を上げる) と一緒でなければ変えられません`, { index: content.i });
   }
   if (bumps.length) {
@@ -490,6 +532,10 @@ export function patchSource(src, ops, catalog, { baseDir, themeDirs, validate: c
         Array.isArray(meta.revisions) ? { op: 'seq-insert', path: 'meta.revisions', index: 0, value: entry } : { op: 'set-doc', path: 'meta.revisions', value: [entry] },
       ];
       for (const s of steps) apply(s, i);
+      return;
+    }
+    if (REQUEST_OPS.has(rawOp?.op)) {
+      for (const s of requestSteps(current, rawOp, slots, i)) apply(s, i);
       return;
     }
     apply(rawOp, i);

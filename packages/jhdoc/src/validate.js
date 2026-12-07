@@ -256,6 +256,21 @@ export function validate(doc, catalog, { baseDir, themeDirs = [] } = {}) {
   } else {
     for (const w of placeholders) warn('placeholder', '未記入の場所 (placeholder) が残っています', w);
   }
+  // 6. AI (と人) への頼み (requests)。描画には出ないが、残っている頼みは注意に出す
+  if (Array.isArray(doc.requests)) {
+    const seen = new Set();
+    doc.requests.forEach((q, i) => {
+      if (!q || typeof q !== 'object') return;
+      const p = `/requests/${i}`;
+      if (seen.has(q.id)) err('duplicate-id', `頼みの id が重複しています: ${q.id}`, { path: p });
+      seen.add(q.id);
+      if (typeof q.target === 'string' && !ids.has(q.target)) {
+        warn('request', `頼みの対象のブロックがありません: ${q.target} (${q.id})`, { path: p, request: q.id });
+      } else if (q.status === 'open') {
+        warn('request', `残っている頼み (${q.id}): ${q.text}`, { id: q.target, path: p, request: q.id, ...(q.field ? { field: q.field } : {}) });
+      }
+    });
+  }
   if (doc.type === 'document') structureWarnings(doc, catalog, warn);
   walkBlocks(doc, catalog, (b, { path: p }) => {
     if (b.part === 'revision-history' && !(revs && revs.length)) warn('formal', 'revision-history がありますが meta.revisions が空です', { id: b.id, part: b.part, path: p });

@@ -369,6 +369,13 @@ function printPageCss(doc) {
  * @param {object} [opts.compare] 前の版の元データ。渡すと変更点の印と「変更点を表示」の切り替えを入れる (仕様 16.3)
  * @returns {{ html: string, warnings: object[], diff?: object }}
  */
+/** 出力に埋め込む元データ。頼み (requests) は内輪のやり取りなので外す */
+function sourceForOutput(doc) {
+  if (!('requests' in doc)) return doc;
+  const { requests, ...rest } = doc;
+  return rest;
+}
+
 export function render(doc, catalog, { baseDir, brand = null, source = true, themeDirs = [], compare = null } = {}) {
   const result = validate(doc, catalog, { baseDir, themeDirs });
   if (!result.ok) throw new ValidationError(result.errors, result.warnings);
@@ -466,7 +473,7 @@ ${themeCss(custom ? custom.base : doc.theme?.base || 'default')}
 </style>
 ${tokenCss}</head>`;
 
-  const data = `${source ? `<script type="application/jhdoc+json" id="jhdoc-source">${scriptJson(doc)}</script>\n` : ''}`
+  const data = `${source ? `<script type="application/jhdoc+json" id="jhdoc-source">${scriptJson(sourceForOutput(doc))}</script>\n` : ''}`
     + (isDoc ? '' : `<script type="application/json" id="jh-brand">${scriptJson({ name: brand?.name || '', label: brand?.label || '', logo: brand?.logo || '' })}</script>\n`)
     + `<script type="application/json" id="jh-assets">${scriptJson(assets)}</script>`;
 

@@ -2936,6 +2936,12 @@ body.theme-solarized-light .md-view-mode-toggle {
 .jhdoc-problem.is-warning svg { color: var(--warning-color, #b7791f); }
 .jhdoc-problem-msg { flex: 1; min-width: 0; }
 .jhdoc-problem-where { flex: none; color: var(--text-secondary); font-family: var(--editor-font-family, monospace); }
+/* 頼み (requests) の一覧: 残っているものは注意の色、済んだものは薄く */
+.jhdoc-view-head .has-warnings { color: var(--warning-color, #b7791f); }
+.jhdoc-request.is-open svg { color: var(--warning-color, #b7791f); }
+.jhdoc-request.is-done { opacity: 0.6; }
+.jhdoc-request-acts { flex: none; display: flex; gap: 4px; align-items: center; }
+.jhdoc-request-acts .deck-view-btn { padding: 1px 6px; font-size: 11px; }
 
 /* ============================================================
    File loading panel — "this is taking a moment"

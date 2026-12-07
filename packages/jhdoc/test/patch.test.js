@@ -140,3 +140,72 @@ describe('誤りは書き込まない', () => {
     expect(err([{ op: 'replace', id: 's1', block: { id: 'other', part: 'slide' } }]).message).toMatch(/同じ id/);
   });
 });
+
+// AI (と人) への頼み (requests): 描画には出ない。足す・済みにする・消すは、ほかの行を変えない
+describe('頼み (requests)', () => {
+  const DOC = `jhdoc: 1
+type: document
+catalog: 1
+meta:
+  title: 題
+body:
+  # 本文
+  - id: s1
+    part: section
+    title: 章
+    children:
+      - { id: t1, part: text, text: 本文 }
+`;
+
+  it('足すと末尾に requests ができ、id は req-N になる', () => {
+    let { text } = patchSource(DOC, [{ op: 'request', target: 't1', field: 'text', text: '短くして' }], catalog);
+    expect(text.startsWith(DOC)).toBe(true);
+    ({ text } = patchSource(text, [{ op: 'request', target: 's1', text: '題を変えて' }], catalog));
+    const doc = parseSource(text);
+    expect(doc.requests).toEqual([
+      { id: 'req-1', target: 't1', field: 'text', text: '短くして', status: 'open' },
+      { id: 'req-2', target: 's1', text: '題を変えて', status: 'open' },
+    ]);
+    expect(text).toContain('- { id: t1, part: text, text: 本文 }');
+  });
+
+  it('対象のブロックがない・文が空なら拒否する', () => {
+    expect(() => patchSource(DOC, [{ op: 'request', target: 'nope', text: 'x' }], catalog)).toThrow(PatchError);
+    expect(() => patchSource(DOC, [{ op: 'request', target: 't1', text: '  ' }], catalog)).toThrow(/text/);
+  });
+
+  it('済みにする (reply を添える)・消すは、その行だけを変える', () => {
+    let { text } = patchSource(DOC, [
+      { op: 'request', target: 't1', text: 'a' },
+      { op: 'request', target: 's1', text: 'b' },
+    ], catalog);
+    let r = patchSource(text, [{ op: 'resolve-request', id: 'req-1', reply: '直した' }], catalog);
+    expect(r.reformatted).toEqual([]);
+    expect(parseSource(r.text).requests[0]).toMatchObject({ status: 'done', reply: '直した' });
+    r = patchSource(r.text, [{ op: 'delete-request', id: 'req-1' }], catalog);
+    expect(r.reformatted).toEqual([]);
+    expect(parseSource(r.text).requests.map((q) => q.id)).toEqual(['req-2']);
+    r = patchSource(r.text, [{ op: 'delete-request', id: 'req-2' }], catalog);
+    expect(r.reformatted).toEqual([]);
+    expect(r.text).toBe(DOC);
+    expect(() => patchSource(DOC, [{ op: 'resolve-request', id: 'req-9' }], catalog)).toThrow(/頼みがありません/);
+  });
+
+  it('final の文書でも、頼みだけは版を上げずに足せる', () => {
+    const final = DOC.replace('  title: 題\n', '  title: 題\n  status: final\n  version: "1.0"\n  revisions:\n    - { version: "1.0", date: 2026-12-07, summary: 初版 }\n  approvals:\n    - { role: 承認, name: A, date: 2026-12-07, version: "1.0" }\n');
+    const { text } = patchSource(final, [{ op: 'request', target: 't1', text: '短くして' }], catalog);
+    expect(parseSource(text).requests).toHaveLength(1);
+    expect(() => patchSource(final, [{ op: 'set', id: 't1', field: 'text', value: 'x' }], catalog)).toThrow(/bump/);
+  });
+
+  it('残っている頼みは検証の注意に出て、出力の元データには入らない', async () => {
+    const { validate, render } = await import('../src/index.js');
+    const { text } = patchSource(DOC, [{ op: 'request', target: 't1', text: '短くして' }], catalog);
+    const doc = parseSource(text);
+    const w = validate(doc, catalog).warnings.filter((x) => x.code === 'request');
+    expect(w).toEqual([expect.objectContaining({ id: 't1', request: 'req-1' })]);
+    const html = render(doc, catalog).html;
+    expect(html).not.toContain('短くして');
+    expect(html).not.toContain('"requests"');
+  });
+});

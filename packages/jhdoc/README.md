@@ -85,6 +85,20 @@ jh-editor は `.jhdoc.yaml` を JH Doc View (`src/modules/views/JhDocView.js`) �
   文書の `theme.base: <id>` で使い、style と tokens は 同梱テーマの既定 → 自作テーマ → 文書の指定 の順に重なる。
   CLI は文書のフォルダから上へたどった各フォルダの `themes/` を探す
 
+## 頼み (requests)
+
+文書の最上位の `requests` は、人 (と AI) が残す直しの頼み。描画には出ず、書き出す HTML の元データからも外す。
+
+```yaml
+requests:
+  - { id: req-1, target: scope-body, field: items.2.text, text: 対象外の行を注意書きにして, status: open }
+```
+
+- 残っている頼み (`status: open`) は検証の注意 (`request`) に出る。対象のブロックがなければ、それも注意に出る
+- `patchSource` の `{ op: 'request', target, field?, text }` で足し (id は `req-N`)、`{ op: 'resolve-request', id, reply? }` で済みにし、`{ op: 'delete-request', id }` で消す
+- final の文書でも、頼みだけは bump なしで変えられる
+- エディタの JH Doc View では、「文字を編集」でブロックにマウスを載せて AI を押すと足せる。MCP の read_doc は残っている頼みを返す
+
 ## 構成
 
 | 場所 | 中身 |

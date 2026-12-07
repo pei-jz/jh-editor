@@ -12,6 +12,7 @@
  *   edit-commit  { id, field, value }      直した文字
  *   reveal       { id }                    ダブルクリックしたブロック (ソースのその行へ)
  *   key          { key, ctrl, shift, alt } エディタに渡すキー (Ctrl+S・Ctrl+Z など)
+ *   block-action { id, action }            ブロックの取っ手 (up / down / add / request / delete)
  * エディタ → プレビュー:
  *   edit         { on }                    文字を直すモードの切り替え
  *   edit-value   { id, field, value, hint? } 枠の原文の値 (インライン記法のまま)。hint は空の枠に薄く出す文
@@ -20,6 +21,8 @@
  *   goto         { index }                 スライド (エンジンの jhdeck の goto も送る)
  *   highlight    { id }                    ブロックを目立たせて、見える位置へ
  *   show-changes {}                        変更点の印と一覧を出す (前の版と比べて描いたとき)
+ *   requests     { items: [{ target, n, text }] } 頼み (requests) の残っているブロックに印を付ける
+ *   labels       { up, down, add, request, delete } 取っ手のボタンの説明 (エディタの言語で)
  */
 
 export const BRIDGE_TAG = 'jhdocHost';
@@ -30,7 +33,8 @@ var TAG = '${BRIDGE_TAG}';
 function tell(m){ m[TAG] = 1; try { window.parent.postMessage(m, '*'); } catch (e) {} }
 var root = document.documentElement;
 var kind = document.querySelector('.deck') ? 'slides' : 'document';
-var editOn = false, cur = null, pending = null;
+var editOn = false, cur = null, pending = null, hoverEl = null;
+var L = { up: 'Up', down: 'Down', add: 'Add after', request: 'Ask AI', 'delete': 'Delete' };
 
 var css = document.createElement('style');
 css.textContent = [
@@ -39,12 +43,68 @@ css.textContent = [
   '[data-jh-host-editing]{outline:2px solid #2563eb !important;outline-offset:2px;background:rgba(255,255,255,.96) !important;color:#111 !important;white-space:pre-wrap !important;cursor:text;min-width:4em;display:inline-block}',
   '[data-jh-host-editing][data-jh-hint]:empty::before{content:attr(data-jh-hint);color:#888}',
   '.jh-host-flash{animation:jhHostFlash 1.6s ease-out}',
+  '[data-jh-req]{outline:2px dashed rgba(217,119,6,.85) !important;outline-offset:4px}',
+  '.jh-host-hover{box-shadow:0 0 0 1px rgba(37,99,235,.55)}',
+  '#jh-host-bar{position:fixed;z-index:2147483646;display:none;gap:1px;padding:2px;border-radius:6px;background:#1f2937;box-shadow:0 2px 8px rgba(0,0,0,.25);font:13px/1 system-ui,sans-serif}',
+  '#jh-host-bar button{all:unset;cursor:pointer;color:#e5e7eb;padding:5px 9px;border-radius:4px;white-space:nowrap}',
+  '#jh-host-bar button:hover{background:#374151;color:#fff}',
+  '#jh-host-bar .jh-host-part{color:#9ca3af;padding:4px 6px;font-family:ui-monospace,monospace;cursor:default}',
+  '#jh-host-bar button[data-act=delete]{margin-left:14px}',
+  '#jh-host-bar button[data-act=delete]:hover{background:#b91c1c}',
   '@keyframes jhHostFlash{0%{box-shadow:0 0 0 3px rgba(37,99,235,.9)}100%{box-shadow:0 0 0 3px rgba(37,99,235,0)}}'
 ].join('\\n');
 (document.head || root).appendChild(css);
 
 function fieldEl(t){ return t && t.closest ? t.closest('[data-jh-field]') : null; }
-function blockEl(t){ return t && t.closest ? t.closest('[data-jh-id]') : null; }
+
+// ブロックの取っ手 (文字を直すモードで、マウスを載せたブロックの右上に出す)
+var bar = document.createElement('div');
+bar.id = 'jh-host-bar';
+function barButtons(){
+  bar.innerHTML = '';
+  var tag = document.createElement('span'); tag.className = 'jh-host-part'; bar.appendChild(tag);
+  [['up', '↑'], ['down', '↓'], ['add', '+'], ['request', 'AI'], ['delete', '×']].forEach(function(a){
+    var b = document.createElement('button');
+    b.type = 'button'; b.setAttribute('data-act', a[0]); b.textContent = a[1]; b.title = L[a[0]];
+    bar.appendChild(b);
+  });
+}
+barButtons();
+function hideBar(){
+  bar.style.display = 'none';
+  if (hoverEl) hoverEl.classList.remove('jh-host-hover');
+  hoverEl = null;
+}
+function showBar(el){
+  if (hoverEl === el) return;
+  if (hoverEl) hoverEl.classList.remove('jh-host-hover');
+  hoverEl = el;
+  el.classList.add('jh-host-hover');
+  if (!bar.parentNode) document.body.appendChild(bar);
+  bar.firstChild.textContent = el.getAttribute('data-jh-part') || '';
+  bar.style.display = 'flex';
+  var r = el.getBoundingClientRect(), w = bar.offsetWidth, h = bar.offsetHeight;
+  var top = r.top - h - 2; if (top < 2) top = Math.max(2, r.top + 2);
+  var left = Math.min(window.innerWidth - w - 4, Math.max(4, r.right - w));
+  bar.style.top = top + 'px'; bar.style.left = left + 'px';
+}
+bar.addEventListener('mousedown', function(ev){ ev.preventDefault(); ev.stopPropagation(); }, true);
+bar.addEventListener('click', function(ev){
+  ev.preventDefault(); ev.stopPropagation();
+  var b = ev.target.closest ? ev.target.closest('button[data-act]') : null;
+  if (!b || !hoverEl) return;
+  if (cur) commit();
+  tell({ type: 'block-action', id: hoverEl.getAttribute('data-jh-id'), action: b.getAttribute('data-act') });
+}, true);
+document.addEventListener('mousemove', function(ev){
+  if (!editOn || cur) return;
+  if (bar.contains(ev.target)) return;
+  var el = blockEl(ev.target);
+  if (el) showBar(el);
+}, true);
+document.addEventListener('mouseleave', function(){ if (!cur) hideBar(); });
+window.addEventListener('scroll', function(){ if (hoverEl) hideBar(); }, { passive: true, capture: true });
+function blockEl(t){ return t && t.closest ? t.closest('[data-jh-part]') : null; }
 
 function start(el, value, hint){
   cur = { el: el, html: el.innerHTML, value: value, id: el.getAttribute('data-jh-id'), field: el.getAttribute('data-jh-field') };
@@ -76,6 +136,7 @@ function commit(){
 
 document.addEventListener('click', function(ev){
   if (!editOn) return;
+  if (bar.contains(ev.target)) return;
   var el = fieldEl(ev.target);
   if (cur && el === cur.el) return;
   if (cur) commit();
@@ -130,18 +191,33 @@ window.addEventListener('message', function(ev){
     editOn = !!d.on;
     root.classList.toggle('jh-host-edit', editOn);
     if (!editOn && cur) commit();
+    if (!editOn) hideBar();
   } else if (d.type === 'edit-value') {
     if (pending && pending.getAttribute('data-jh-id') === d.id && pending.getAttribute('data-jh-field') === d.field) start(pending, String(d.value), d.hint ? String(d.hint) : '');
     pending = null;
   } else if (d.type === 'edit-refused') {
     pending = null;
+  } else if (d.type === 'labels') {
+    for (var k in L) if (typeof d[k] === 'string') L[k] = d[k];
+    barButtons();
+  } else if (d.type === 'requests') {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-jh-req]'), function(e){
+      e.removeAttribute('data-jh-req');
+      if (e.hasAttribute('data-jh-req-title')) { e.removeAttribute('title'); e.removeAttribute('data-jh-req-title'); }
+    });
+    (d.items || []).forEach(function(q){
+      var e = document.querySelector('[data-jh-part][data-jh-id="' + String(q.target).replace(/["\\\\]/g, '') + '"]');
+      if (!e) return;
+      e.setAttribute('data-jh-req', String(q.n));
+      if (q.text && !e.hasAttribute('title')) { e.setAttribute('title', String(q.text)); e.setAttribute('data-jh-req-title', ''); }
+    });
   } else if (d.type === 'show-changes') {
     var tg = document.querySelector('.jh-change-toggle');
     if (tg && tg.getAttribute('aria-pressed') !== 'true') tg.click();
   } else if (d.type === 'scroll-to') {
     window.scrollTo(0, d.y || 0);
   } else if (d.type === 'highlight') {
-    var sel = '[data-jh-id="' + String(d.id).replace(/["\\\\]/g, '') + '"]';
+    var sel = '[data-jh-part][data-jh-id="' + String(d.id).replace(/["\\\\]/g, '') + '"]';
     var el = document.querySelector(sel);
     if (el) {
       if (kind === 'document') el.scrollIntoView({ block: 'center' });
