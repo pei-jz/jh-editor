@@ -244,6 +244,77 @@ function flowText(value) {
   return String(value);
 }
 
+/** 流れの書き方の配列・組を書く。padded なら { a } / [ a ] のように内側に空白を入れる */
+function flowCollText(value, padded) {
+  const p = padded ? ' ' : '';
+  if (Array.isArray(value)) return value.length ? `[${p}${value.map((v) => flowCollText(v, padded)).join(', ')}${p}]` : '[]';
+  if (value !== null && typeof value === 'object') {
+    const e = Object.entries(value);
+    return e.length ? `{${p}${e.map(([k, v]) => `${k}: ${flowCollText(v, padded)}`).join(', ')}${p}}` : '{}';
+  }
+  return value === null ? 'null' : flowText(value);
+}
+
+/**
+ * 古い値 a のノードを新しい値 b にする、原文の最小の書き換えを edits に積む ([from, to, text])。
+ * 流れの書き方の配列・組はその範囲だけを書き直し、ブロックの書き方の配列は、前後の同じ要素を残して間の行だけを入れ替える
+ * (表の行を 1 行足す・列を足すなどで、ほかの行の書き方を変えない)。書けなければ false
+ */
+function textEdits(src, node, a, b, edits) {
+  if (same(a, b)) return true;
+  if (!node || !node.range) return false;
+  if ((isSeq(node) || isMap(node)) && node.flow) {
+    if (b === null || typeof b !== 'object') return false;
+    const old = src.slice(node.range[0], node.range[1]);
+    edits.push([node.range[0], node.range[1], flowCollText(b, /^[{[] /.test(old))]);
+    return true;
+  }
+  if (isScalar(node)) {
+    if (b !== null && typeof b === 'object') return false;
+    if (/^[|>]/.test(src.slice(node.range[0], node.range[0] + 1))) return false; // ブロックの文字 (|) は書き直しに任せる
+    edits.push([node.range[0], node.range[1], b === null ? 'null' : flowText(b)]);
+    return true;
+  }
+  if (isSeq(node) && Array.isArray(a) && Array.isArray(b)) {
+    if (a.length === b.length) return a.every((x, i) => textEdits(src, node.items[i], x, b[i], edits));
+    if (!a.length) return false;
+    let head = 0;
+    while (head < a.length && head < b.length && same(a[head], b[head])) head++;
+    let tail = 0;
+    while (tail < a.length - head && tail < b.length - head && same(a[a.length - 1 - tail], b[b.length - 1 - tail])) tail++;
+    const neighbor = node.items[Math.min(head, a.length - 1)];
+    const nspan = itemSpan(src, neighbor);
+    if (!nspan) return false;
+    const flowItem = (isSeq(neighbor) || isMap(neighbor)) && neighbor.flow;
+    const padded = flowItem && /^[{[] /.test(src.slice(neighbor.range[0], neighbor.range[1]));
+    const piece = (v) => (v !== null && typeof v === 'object'
+      ? (flowItem ? `${spaces(nspan.indent)}- ${flowCollText(v, padded)}
+` : blockText(v, nspan.indent))
+      : `${spaces(nspan.indent)}- ${v === null ? 'null' : flowText(v)}
+`);
+    const text = b.slice(head, b.length - tail).map(piece).join('');
+    const gone = node.items.slice(head, a.length - tail);
+    if (gone.length) {
+      const first = itemSpan(src, gone[0]);
+      const last = itemSpan(src, gone[gone.length - 1]);
+      if (!first || !last) return false;
+      edits.push([first.start, last.end, text]);
+    } else {
+      const at = head < a.length ? itemSpan(src, node.items[head]) : itemSpan(src, node.items[a.length - 1]);
+      if (!at) return false;
+      const pos = head < a.length ? at.start : at.end;
+      edits.push([pos, pos, text]);
+    }
+    return true;
+  }
+  if (isMap(node) && a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+    const ka = Object.keys(a), kb = Object.keys(b);
+    if (ka.length !== kb.length || ka.some((k) => !(k in b))) return false;
+    return ka.every((k) => textEdits(src, node.get(k, true), a[k], b[k], edits));
+  }
+  return false;
+}
+
 /** 原文の差し替えを試みる。できなければ null (Document API で書き直す) */
 function spliceYaml(src, op, slots, expected) {
   const doc = parseDocument(src, { version: '1.2', uniqueKeys: true });
@@ -387,6 +458,15 @@ function spliceYaml(src, op, slots, expected) {
       const endNode = pair.value || pair.key;
       return replaceRange(a, lineEndAfter(src, Math.max(endNode.range[1] - 1, endNode.range[0])), '');
     }
+    if (pair && pair.value && pair.key.range && value !== null && typeof value === 'object') {
+      // 配列・組を丸ごと書く: 変わった所だけを書き換える
+      const edits = [];
+      if (textEdits(src, pair.value, pair.value.toJS(doc), value, edits)) {
+        let out = src;
+        for (const [from, to, t] of edits.sort((x, y) => y[0] - x[0])) out = out.slice(0, from) + t + out.slice(to);
+        return out;
+      }
+    }
     if (pair && pair.value && pair.key.range) {
       const v = pair.value;
       if (inFlow) {
@@ -456,17 +536,52 @@ function requestSteps(doc, op, slots, i) {
   return steps;
 }
 
-/** Document API で書き直す (差し替えで書けないとき。書式が一部変わる) */
+/**
+ * Document API で書き直す (差し替えで書けないとき)。
+ * 元の木と新しい値を比べ、変わったノードだけを置き換える (変わっていない所の書式・コメントは保つ)。
+ * 配列の長さが変わったときは、前後の同じ要素を残して、間だけを入れ替える
+ */
 function rewriteYaml(src, expected) {
   const doc = parseDocument(src, { version: '1.2' });
-  // 最上位のキーごとに、変わったものだけを差し替える (変わっていないキーの書式は保つ)
   const before = doc.toJS();
-  for (const key of new Set([...Object.keys(before), ...Object.keys(expected)])) {
-    if (JSON.stringify(before[key]) === JSON.stringify(expected[key])) continue;
-    if (expected[key] === undefined) doc.delete(key);
-    else doc.set(key, doc.createNode(expected[key]));
-  }
-  return doc.toString(STRINGIFY);
+  const isPlain = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  // 新しく作るノードは、隣の要素が流れの書き方 ([a, b] / { }) なら同じ書き方にする
+  const make = (value, neighbor) => {
+    const node = doc.createNode(value);
+    if (neighbor && (isMap(neighbor) || isSeq(neighbor)) && neighbor.flow && (isMap(node) || isSeq(node))) node.flow = true;
+    return node;
+  };
+  const update = (node, a, b, put) => {
+    if (same(a, b)) return;
+    if (isPlain(a) && isPlain(b) && isMap(node)) {
+      for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+        if (b[k] === undefined) { node.delete(k); continue; }
+        const child = node.get(k, true);
+        if (a[k] === undefined || child == null) { node.set(k, make(b[k], node.items.find((p) => p.value && (isMap(p.value) || isSeq(p.value)))?.value)); continue; }
+        update(child, a[k], b[k], (n) => node.set(k, n));
+      }
+      return;
+    }
+    if (Array.isArray(a) && Array.isArray(b) && isSeq(node)) {
+      if (a.length === b.length) {
+        a.forEach((x, i) => update(node.items[i], x, b[i], (n) => { node.items[i] = n; }));
+        return;
+      }
+      let head = 0;
+      while (head < a.length && head < b.length && same(a[head], b[head])) head++;
+      let tail = 0;
+      while (tail < a.length - head && tail < b.length - head && same(a[a.length - 1 - tail], b[b.length - 1 - tail])) tail++;
+      const neighbor = node.items[head] || node.items[head - 1];
+      const fresh = b.slice(head, b.length - tail).map((v) => make(v, neighbor));
+      node.items.splice(head, a.length - head - tail, ...fresh);
+      return;
+    }
+    put(make(b, node));
+  };
+  update(doc.contents, before, expected, (n) => { doc.contents = n; });
+  // 流れの書き方の { a } の内側の空白は、元の原文に合わせる
+  const padded = (src.match(/[{[] [^\s}\]]/g) || []).length >= (src.match(/[{[][^\s}\]]/g) || []).length;
+  return doc.toString({ ...STRINGIFY, flowCollectionPadding: padded });
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

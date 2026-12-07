@@ -6,7 +6,9 @@ import { recordDeckEdit, undoDeckEdit } from '../utils/DeckHost.js';
 import {
     buildDoc, blockRanges, problemRange, problemText, findBlock, fieldValue,
     minimalChange, applyOps, headVersion, loadEngine, blockSlots, moveOp, partChoices, newBlockFor,
+    themeChoices, partDefaultChoices, customThemeText, customPartText,
 } from '../utils/JhDocHost.js';
+import { State } from '../core/Store.js';
 import { withBridge, BRIDGE_TAG } from '../utils/JhDocBridge.js';
 
 /** 表のセル (rows.行.列) か */
@@ -22,10 +24,11 @@ function isCell(block, field) {
  * iframe は allow-scripts だけの sandbox で、やり取りは postMessage だけ (utils/JhDocBridge.js)。
  *
  * 画面: 上に操作バー、中央にプレビュー、下に誤り・注意の一覧。
- * - 「文字を直す」(E): 枠をクリックすると原文の値 (インライン記法のまま) で直せる。Enter で確定、Esc で取り消し。
+ * - 文字を直す (最初からオン。E で切り替え): 文字をクリックすると原文の値 (インライン記法のまま) で直せる。Enter で確定、Esc で取り消し。
  *   確定すると patchSource の set で原文の該当範囲だけを書き換え、ソース表示の Undo 履歴に積む
  * - 文字を直すモードでブロックにマウスを載せると取っ手が出る: 上へ・下へ・後ろに足す (部品を選ぶ)・AI に頼む・消す
  * - 「頼み」: AI (と人) への頼み (文書の requests) の一覧。ブロックへ飛ぶ・済みにする・消す
+ * - 「見た目」: テーマ・スタイルの選択肢・部品ごとの既定を選ぶ (文書の theme に書く)。自作テーマ・自作部品のファイルを作る
  * - ダブルクリック (文字を直すモードでないとき): そのブロックの原文の行へ
  * - 「変更点」: git の HEAD の版と比べ、追加・変更・削除の印と一覧を出す
  * - 「HTML に書き出す」: 同じフォルダに .html を書く
@@ -45,7 +48,8 @@ export class JhDocView extends BaseView {
     render(content, file) {
         this.destroy();
         this.file = file;
-        if (!file._jhdocState) file._jhdocState = { y: 0, slide: 0, edit: false, compare: false };
+        // 文字は最初からクリックで直せる (Markdown 表示と同じ)。E で読むだけの表示に切り替える
+        if (!file._jhdocState) file._jhdocState = { y: 0, slide: 0, edit: true, compare: false };
         this.state = file._jhdocState;
         this.container.innerHTML = '';
         this.root = document.createElement('div');
@@ -93,7 +97,10 @@ export class JhDocView extends BaseView {
         this.requestsBtn = this._button(t('Requests'), 'sparkles', () => this._openRequests(this.requestsPanel.hidden),
             t('Requests to AI left in this document (not shown in the output)'));
 
-        head.append(this.statusBtn, undoBtn, redoBtn, this.editBtn, this.requestsBtn, this.compareBtn, exportBtn, sourceBtn);
+        this.lookBtn = this._button(t('Look'), 'settings', () => this._openLook(this.lookPanel.hidden),
+            t('Theme, style options, part defaults and custom parts'));
+
+        head.append(this.statusBtn, undoBtn, redoBtn, this.editBtn, this.requestsBtn, this.lookBtn, this.compareBtn, exportBtn, sourceBtn);
 
         this.banner = document.createElement('div');
         this.banner.className = 'jhdoc-view-banner';
@@ -118,7 +125,11 @@ export class JhDocView extends BaseView {
         this.requestsPanel.className = 'jhdoc-view-problems jhdoc-view-requests';
         this.requestsPanel.hidden = true;
 
-        this.root.append(head, this.banner, stage, this.problems, this.requestsPanel);
+        this.lookPanel = document.createElement('div');
+        this.lookPanel.className = 'jhdoc-view-problems jhdoc-view-look';
+        this.lookPanel.hidden = true;
+
+        this.root.append(head, this.banner, stage, this.problems, this.requestsPanel, this.lookPanel);
         this._syncButtons();
     }
 
@@ -195,6 +206,7 @@ export class JhDocView extends BaseView {
         }
         this._renderProblems();
         this._renderRequests();
+        if (!this.lookPanel.hidden) this._renderLook();
     }
 
     _load(html) {
@@ -284,7 +296,11 @@ export class JhDocView extends BaseView {
                 }
                 if (this.state.edit) this._post({ type: 'edit', on: true });
                 if (this.state.compare && this.result && this.result.diff) this._post({ type: 'show-changes' });
-                this._post({ type: 'labels', up: t('Move up'), down: t('Move down'), add: t('Add a block after this'), request: t('Ask AI to change this block'), delete: t('Delete this block') });
+                this._post({
+                    type: 'labels', up: t('Move up'), down: t('Move down'), add: t('Add a block after this'), request: t('Ask AI to change this block'), delete: t('Delete this block'),
+                    'row-add': t('Add a row below'), 'row-del': t('Delete this row'), 'col-add': t('Add a column to the right'), 'col-del': t('Delete this column'),
+                    'row-add.s': t('Row+'), 'row-del.s': t('Row−'), 'col-add.s': t('Col+'), 'col-del.s': t('Col−'),
+                });
                 this._postRequests();
                 if (this._pendingHighlight) { this._post({ type: 'highlight', id: this._pendingHighlight }); this._pendingHighlight = null; }
                 break;
@@ -309,7 +325,8 @@ export class JhDocView extends BaseView {
                 this._onFrameKey(d);
                 break;
             case 'block-action':
-                this._blockAction(d.id, d.action);
+                if (/^(row|col)-(add|del)$/.test(d.action)) this._tableAction(d.id, d.action, d.cell);
+                else this._blockAction(d.id, d.action);
                 break;
             default:
                 break;
@@ -468,6 +485,236 @@ export class JhDocView extends BaseView {
             if (text == null || !String(text).trim()) return;
             if (await this._applyOps([{ op: 'request', target: id, text: String(text).trim() }])) this._openRequests(true);
         }
+    }
+
+    /**
+     * 表の行・列を足す・消す。cell はマウスを載せていたセルの欄 (rows.行.列 / columns.列 / columns.列.label)。
+     * セルを指していなければ、行は最後に、列は右端に足す
+     */
+    async _tableAction(id, action, cell) {
+        const block = findBlock((this.result && this.result.doc) || {}, id);
+        if (!block || block.part !== 'table') return;
+        const m = /^rows\.(\d+)\.(\d+)$/.exec(cell || '') || null;
+        const h = /^columns\.(\d+)/.exec(cell || '') || null;
+        const cols = block.columns.slice();
+        const rows = block.rows.map((r) => r.slice());
+        const row = m ? Number(m[1]) : -1;               // -1: 見出しの行
+        const col = m ? Number(m[2]) : h ? Number(h[1]) : cols.length - 1;
+        const ops = [];
+        let accent = Array.isArray(block.accentRows) ? block.accentRows.slice() : null;
+        if (action === 'row-add') {
+            const at = m ? row + 1 : (h ? 0 : rows.length);
+            rows.splice(at, 0, cols.map(() => ''));
+            if (accent) accent = accent.map((n) => (n > at ? n + 1 : n));
+        } else if (action === 'row-del') {
+            if (!m) { if (window.showToast) window.showToast(t('Point at a cell of the row to delete.')); return; }
+            rows.splice(row, 1);
+            if (accent) accent = accent.filter((n) => n !== row + 1).map((n) => (n > row + 1 ? n - 1 : n));
+        } else if (action === 'col-add') {
+            const at = col + 1;
+            const label = t('New column');
+            cols.splice(at, 0, typeof cols[0] === 'string' || !cols.length ? label : { label });
+            rows.forEach((r) => r.splice(at, 0, ''));
+        } else if (action === 'col-del') {
+            if (cols.length <= 1) { if (window.showToast) window.showToast(t('A table needs at least one column.')); return; }
+            cols.splice(col, 1);
+            rows.forEach((r) => r.splice(col, 1));
+        }
+        if (action.startsWith('col')) ops.push({ op: 'set', id, field: 'columns', value: cols });
+        ops.push({ op: 'set', id, field: 'rows', value: rows });
+        if (accent && JSON.stringify(accent) !== JSON.stringify(block.accentRows)) ops.push({ op: 'set', id, field: 'accentRows', value: accent.length ? accent : null });
+        await this._applyOps(ops);
+    }
+
+    // -----------------------------------------------------------------
+    // 見た目 (テーマ・スタイル・部品ごとの既定・自作テーマ・自作部品)
+    // -----------------------------------------------------------------
+
+    _openLook(on) {
+        this.lookPanel.hidden = !on;
+        this.lookBtn.classList.toggle('active', !!on);
+        if (on) this._renderLook();
+    }
+
+    async _renderLook() {
+        const doc = this.result && this.result.doc;
+        if (!doc || !this.lookPanel) return;
+        const seq = (this._lookSeq = (this._lookSeq || 0) + 1);
+        const choices = await themeChoices(this.file.path || null);
+        if (seq !== this._lookSeq || !this.lookPanel) return;
+        const theme = doc.theme || {};
+        const base = theme.base || 'default';
+        const style = theme.style || {};
+        const catalog = this.result.catalog || (await loadEngine()).catalog;
+
+        const select = (value, options, onChange) => {
+            const el = document.createElement('select');
+            el.className = 'jhdoc-look-select';
+            for (const [v, label] of options) {
+                const o = document.createElement('option');
+                o.value = v;
+                o.textContent = label;
+                el.append(o);
+            }
+            el.value = value;
+            el.onchange = () => onChange(el.value);
+            return el;
+        };
+        const row = (label, control, hint) => {
+            const r = document.createElement('label');
+            r.className = 'jhdoc-look-row';
+            const l = document.createElement('span');
+            l.className = 'jhdoc-look-label';
+            l.textContent = label;
+            r.append(l, control);
+            if (hint) { const h = document.createElement('span'); h.className = 'jhdoc-look-hint'; h.textContent = hint; r.append(h); }
+            return r;
+        };
+        const section = (title) => {
+            const sec = document.createElement('div');
+            sec.className = 'jhdoc-look-section';
+            const h = document.createElement('div');
+            h.className = 'jhdoc-look-title';
+            h.textContent = title;
+            sec.append(h);
+            return sec;
+        };
+
+        // テーマ
+        const themeSec = section(t('Theme'));
+        const themeOpts = [...choices.builtin.map((id) => [id, id]), ...choices.custom.map((c) => [c.id, `${c.id} (${t('custom')})`])];
+        if (!themeOpts.some(([v]) => v === base)) themeOpts.push([base, `${base} (${t('not found')})`]);
+        themeSec.append(row(t('Theme'), select(base, themeOpts, (v) => this._applyLook([{ op: 'set-doc', path: 'theme.base', value: v === 'default' && !theme.base ? null : v }]))));
+        const saveTheme = this._button(t('Save this look as a custom theme…'), 'file-plus', () => this._saveCustomTheme(choices));
+        themeSec.append(saveTheme);
+
+        // スタイルの選択肢 (書かなければテーマの既定)
+        const styleSec = section(t('Style options'));
+        const defaults = choices.styleDefaults[choices.builtin.includes(base) ? base : 'default'] || {};
+        const STYLE_LABELS = { heading: t('Headings'), card: t('Cards'), table: t('Tables'), density: t('Spacing'), radius: t('Corners'), cover: t('Cover'), numbering: t('Chapter numbers'), width: t('Width') };
+        for (const [key, values] of Object.entries(choices.styleValues)) {
+            const opts = [['', `${t('Theme default')} (${defaults[key] || '-'})`], ...values.map((v) => [v, v])];
+            styleSec.append(row(STYLE_LABELS[key] || key, select(style[key] || '', opts, (v) => this._applyLook([{ op: 'set-doc', path: `theme.style.${key}`, value: v || null }]))));
+        }
+
+        // 部品ごとの既定
+        const partSec = section(t('Part defaults'));
+        const hint = document.createElement('div');
+        hint.className = 'jhdoc-look-hint';
+        hint.textContent = t('Applied to every block of the part that does not set the value itself.');
+        partSec.append(hint);
+        const own = theme.parts || {};
+        const forbid = (catalog.types && catalog.types[doc.type] && catalog.types[doc.type].forbid) || [];
+        for (const [name, keys] of Object.entries(partDefaultChoices(catalog))) {
+            if (forbid.includes(name)) continue;
+            for (const [key, values] of Object.entries(keys)) {
+                const list = values === 'boolean' ? ['true', 'false'] : values;
+                const cur = own[name] && own[name][key] !== undefined ? String(own[name][key]) : '';
+                const opts = [['', t('(not set)')], ...list.map((v) => [String(v), String(v)])];
+                partSec.append(row(`${name} · ${key}`, select(cur, opts, (v) => {
+                    const value = v === '' ? null : values === 'boolean' ? v === 'true' : v;
+                    this._applyLook([{ op: 'set-doc', path: `theme.parts.${name}.${key}`, value }]);
+                })));
+            }
+        }
+
+        // 自作部品
+        const customSec = section(t('Custom parts'));
+        const mine = [...catalog.parts.values()].filter((p) => p.custom);
+        if (mine.length) {
+            for (const p of mine) {
+                const open = this._button(`${p.name} — ${p.label}`, 'file-code', () => window.app && window.app.openFile && window.app.openFile(p.file), p.file);
+                customSec.append(open);
+            }
+        } else {
+            const none = document.createElement('div');
+            none.className = 'jhdoc-look-hint';
+            none.textContent = t('No custom parts yet. A custom part arranges built-in parts and fills in values; it goes in parts/ next to the document or the workspace.');
+            customSec.append(none);
+        }
+        customSec.append(this._button(t('Create a custom part…'), 'file-plus', () => this._createCustomPart()));
+
+        const head = document.createElement('div');
+        head.className = 'jhdoc-problems-head';
+        head.textContent = t('Look of this document');
+        const close = this._button('', 'close', () => this._openLook(false), t('Close'));
+        close.classList.add('icon-only');
+        head.append(close);
+        const body = document.createElement('div');
+        body.className = 'jhdoc-look-body';
+        body.append(themeSec, styleSec, partSec, customSec);
+        this.lookPanel.replaceChildren(head, body);
+    }
+
+    async _applyLook(ops) {
+        await this._applyOps(ops);
+    }
+
+    /** 自作テーマ・自作部品を置くフォルダ (開いているワークスペース、なければ文書のフォルダ) */
+    _customRoot() {
+        const p = this.file && this.file.path;
+        if (!p) return null;
+        const dir = String(p).replace(/[\\/][^\\/]*$/, '');
+        const ws = State && State.currentDir ? String(State.currentDir) : null;
+        const norm = (x) => x.replace(/\\/g, '/').toLowerCase();
+        return ws && norm(dir).startsWith(norm(ws)) ? ws : dir;
+    }
+
+    async _saveCustomTheme(choices) {
+        const root = this._customRoot();
+        if (!root) { if (window.showToast) window.showToast(t('Save the file first.')); return; }
+        const { showPrompt, showConfirm } = await import('../ui/Dialog.js');
+        const id = await showPrompt(t('Name of the custom theme (lowercase letters, digits and -). The current theme, style options and part defaults go into it.'), {
+            title: t('Save as a custom theme'), placeholder: 'acme', okLabel: t('Save'), cancelLabel: t('Cancel'),
+        });
+        if (id == null) return;
+        const name = String(id).trim();
+        if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name) || choices.builtin.includes(name)) {
+            if (window.showToast) window.showToast(t('Use lowercase letters, digits and - (not a built-in theme name).'));
+            return;
+        }
+        const file = `${root}/themes/${name}.theme.yaml`;
+        const { exists, writeFile, createDirectory } = await import('../utils/FileSystem.js');
+        if (await exists(file) && !(await showConfirm(t('{name} already exists. Overwrite it?', { name: `${name}.theme.yaml` }), { title: t('Save as a custom theme'), okLabel: t('Overwrite'), cancelLabel: t('Cancel') }))) return;
+        try {
+            await createDirectory(`${root}/themes`);
+            await writeFile(file, await customThemeText(name, name, this.result.doc, choices.builtin));
+        } catch (err) {
+            if (window.showToast) window.showToast(String((err && err.message) || err));
+            return;
+        }
+        // 文書はそのテーマを使い、文書に書いていた style と parts はテーマに移す
+        await this._applyOps([
+            { op: 'set-doc', path: 'theme.base', value: name },
+            { op: 'set-doc', path: 'theme.style', value: null },
+            { op: 'set-doc', path: 'theme.parts', value: null },
+        ]);
+        if (window.showToast) window.showToast(t('Saved {name}. This document now uses it.', { name: `themes/${name}.theme.yaml` }));
+    }
+
+    async _createCustomPart() {
+        const root = this._customRoot();
+        if (!root) { if (window.showToast) window.showToast(t('Save the file first.')); return; }
+        const { showPrompt } = await import('../ui/Dialog.js');
+        const id = await showPrompt(t('Name of the custom part (lowercase letters, digits and -). Documents use it as x-<name>.'), {
+            title: t('Create a custom part'), placeholder: 'decision', okLabel: t('Create'), cancelLabel: t('Cancel'),
+        });
+        if (id == null) return;
+        const name = String(id).trim();
+        if (!/^[a-z0-9][a-z0-9-]{0,30}$/.test(name)) { if (window.showToast) window.showToast(t('Use lowercase letters, digits and -.')); return; }
+        const file = `${root}/parts/${name}.part.yaml`;
+        const { exists, writeFile, createDirectory } = await import('../utils/FileSystem.js');
+        try {
+            if (!(await exists(file))) {
+                await createDirectory(`${root}/parts`);
+                await writeFile(file, customPartText(name, name));
+            }
+        } catch (err) {
+            if (window.showToast) window.showToast(String((err && err.message) || err));
+            return;
+        }
+        if (window.app && window.app.openFile) await window.app.openFile(file);
+        if (window.showToast) window.showToast(t('Created {name}. Edit the template, then add it from + on a block.', { name: `parts/${name}.part.yaml` }));
     }
 
     // -----------------------------------------------------------------
@@ -701,6 +948,8 @@ export class JhDocView extends BaseView {
         this.problems = null;
         this.requestsPanel = null;
         this.requestsBtn = null;
+        this.lookPanel = null;
+        this.lookBtn = null;
         this.banner = null;
     }
 }

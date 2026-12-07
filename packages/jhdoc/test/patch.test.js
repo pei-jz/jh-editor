@@ -209,3 +209,44 @@ body:
     expect(html).not.toContain('"requests"');
   });
 });
+
+// 配列を丸ごと書く set (表の行・列を足す・消す): 変わった所だけを書き換え、ほかの行の書き方を変えない
+describe('配列を丸ごと書く set', () => {
+  const DOC = `jhdoc: 1
+type: document
+catalog: 1
+meta:
+  title: 題
+body:
+  - { id: a, part: text, text: 前 }   # 行末のコメント
+  - id: t
+    part: table
+    columns: [名前, 数, 備考]
+    rows:
+      - [a, 12, "x"]
+      - [b, null, y]
+  - { id: z, part: text, text: 後 }
+`;
+
+  it('行を 1 行足すと、その行だけが増える', () => {
+    const r = patchSource(DOC, [{ op: 'set', id: 't', field: 'rows', value: [['a', 12, 'x'], ['', '', ''], ['b', null, 'y']] }], catalog);
+    expect(r.reformatted).toEqual([]);
+    expect(r.text).toBe(DOC.replace('      - [b, null, y]\n', '      - ["", "", ""]\n      - [b, null, y]\n'));
+  });
+
+  it('行を消すと、その行だけが消える', () => {
+    const r = patchSource(DOC, [{ op: 'set', id: 't', field: 'rows', value: [['b', null, 'y']] }], catalog);
+    expect(r.text).toBe(DOC.replace('      - [a, 12, "x"]\n', ''));
+  });
+
+  it('列を足すと、見出しと各行の流れの書き方の中だけが変わる', () => {
+    const r = patchSource(DOC, [
+      { op: 'set', id: 't', field: 'columns', value: ['名前', '数', '新しい列', '備考'] },
+      { op: 'set', id: 't', field: 'rows', value: [['a', 12, '', 'x'], ['b', null, '', 'y']] },
+    ], catalog);
+    expect(r.reformatted).toEqual([]);
+    expect(r.text).toContain('  - { id: a, part: text, text: 前 }   # 行末のコメント');
+    expect(r.text).toContain('    columns: [名前, 数, 新しい列, 備考]');
+    expect(r.text).toContain('      - [b, null, "", y]');
+  });
+});

@@ -68,7 +68,7 @@ export function checkTokens(tokens) {
 //   { id, label, base, style?, tokens?, parts?, logo?, assets? }  (parts: 部品ごとの既定。中身は検証で調べる)
 // ---------------------------------------------------------------------------
 const CUSTOM_KEYS = ['id', 'label', 'base', 'style', 'tokens', 'parts', 'logo', 'assets'];
-const STYLE_VALUES = {
+export const STYLE_VALUES = {
   heading: ['plain', 'underline', 'band', 'bar', 'numbered-box'], card: ['flat', 'shadow', 'outline', 'tint'],
   table: ['lined', 'striped', 'grid', 'minimal'], density: ['compact', 'normal', 'relaxed'], radius: ['none', 'small', 'large'],
   cover: ['classic', 'band', 'split', 'image', 'minimal'], numbering: ['decimal', 'chapter', 'none'], width: ['narrow', 'normal', 'wide'],

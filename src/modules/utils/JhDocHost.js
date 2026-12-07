@@ -543,6 +543,81 @@ export async function newBlockFor(name, doc, full = null) {
 }
 
 // ---------------------------------------------------------------------------
+// 見た目 (テーマ・スタイル・部品ごとの既定・自作部品)
+// ---------------------------------------------------------------------------
+
+/**
+ * 選べるテーマ: 同梱のものと、文書から上へたどった themes/ の自作テーマ
+ * @returns {Promise<{ builtin: string[], custom: Array<{ id: string, dir: string }>, styleValues: object, styleDefaults: object }>}
+ */
+export async function themeChoices(filePath) {
+    const { engine } = await loadEngine();
+    const custom = [];
+    if (filePath) {
+        for (const dir of ancestorDirs(filePath)) {
+            const names = await listDirCached(`${dir}/themes`);
+            for (const n of names || []) {
+                const m = /^([a-z0-9][a-z0-9-]*)\.theme\.ya?ml$/.exec(n);
+                if (m && !custom.some((c) => c.id === m[1])) custom.push({ id: m[1], dir: `${dir}/themes` });
+            }
+        }
+    }
+    return { builtin: engine.builtinThemes(), custom, styleValues: engine.STYLE_VALUES, styleDefaults: engine.THEME_STYLE_DEFAULTS };
+}
+
+/** 部品ごとの既定にできるキー ({ 部品: { キー: 値の一覧 | 'boolean' } })。既定にできるキーのない部品は除く */
+export function partDefaultChoices(catalog) {
+    const out = {};
+    for (const [name, def] of catalog.parts) {
+        if (def.custom) continue;
+        const keys = {};
+        if (def.variants && def.variants.length) keys.variant = def.variants;
+        const props = (def.schema && def.schema.properties) || {};
+        for (const [k, s] of Object.entries(props)) {
+            if (s && Array.isArray(s.enum)) keys[k] = s.enum;
+            else if (s && s.type === 'boolean') keys[k] = 'boolean';
+        }
+        if (Object.keys(keys).length) out[name] = keys;
+    }
+    return out;
+}
+
+/** 自作テーマのファイルの中身 (今の文書の見た目から) */
+export function customThemeText(id, label, doc, builtin) {
+    const theme = doc && doc.theme ? doc.theme : {};
+    const base = builtin.includes(theme.base) ? theme.base : 'default';
+    const t = { id, label: label || id, base };
+    if (theme.style && Object.keys(theme.style).length) t.style = theme.style;
+    if (theme.tokens && Object.keys(theme.tokens).length) t.tokens = theme.tokens;
+    if (theme.parts && Object.keys(theme.parts).length) t.parts = theme.parts;
+    return import('yaml').then(({ stringify }) => `# JH Doc の自作テーマ。CSS は書けない。文書からは theme.base: ${id} で使う
+`
+        + `# style: 見出し・カード・表・余白・角・表紙・章番号・幅 / tokens: 色・フォント・長さ / parts: 部品ごとの既定 (variant など)
+`
+        + stringify(t, { lineWidth: 0, flowCollectionPadding: true }));
+}
+
+/** 自作部品のひな形のファイルの中身 */
+export function customPartText(name, label) {
+    return `# JH Doc の自作部品。文書からは part: x-${name} で使う。HTML / CSS は書けない
+# params: 文書の側で書く値 (文字だけ)。template: 同梱の部品の並び。文字の中の {{値の名前}} に値が入る
+# template に使えない部品: section / slide / toc / revision-history / placeholder。caption (番号付きの題) も使えない
+name: ${name}
+label: ${label || name}
+use: (使いどころを 1 行で。AI も読む)
+params:
+  title: { label: 題, required: true }
+  body: { label: 説明 }
+template:
+  - id: box
+    part: card
+    variant: accent
+    title: "{{title}}"
+    body: "{{body}}"
+`;
+}
+
+// ---------------------------------------------------------------------------
 // 前の版 (git)
 // ---------------------------------------------------------------------------
 

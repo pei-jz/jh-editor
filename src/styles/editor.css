@@ -3036,3 +3036,14 @@ body.theme-solarized-light .md-view-mode-toggle {
         opacity: 0.5;
     }
 }
+
+/* JH Doc View の「見た目」パネル: テーマ・スタイルの選択肢・部品ごとの既定・自作部品 */
+.jhdoc-view-look { max-height: 45%; }
+.jhdoc-look-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px 24px; padding: 4px 12px 12px; }
+.jhdoc-look-section { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.jhdoc-look-title { margin: 6px 0 2px; font-weight: 600; color: var(--text-secondary); }
+.jhdoc-look-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.jhdoc-look-label { flex: 0 0 9.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-color); font-family: var(--editor-font-family, monospace); font-size: 11px; }
+.jhdoc-look-select { flex: 1; min-width: 0; padding: 2px 4px; font: inherit; font-size: 12px; color: var(--text-color); background: var(--bg-color); border: 1px solid var(--border-color); border-radius: 4px; }
+.jhdoc-look-hint { font-size: 11px; color: var(--text-secondary); }
+.jhdoc-look-section > .deck-view-btn { align-self: flex-start; margin-top: 4px; }

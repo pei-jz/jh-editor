@@ -13,7 +13,8 @@
  *   edit-commit  { id, field, doc, value } 直した文字
  *   reveal       { id }                    ダブルクリックしたブロック (ソースのその行へ)
  *   key          { key, ctrl, shift, alt } エディタに渡すキー (Ctrl+S・Ctrl+Z など)
- *   block-action { id, action }            ブロックの取っ手 (up / down / add / request / delete)
+ *   block-action { id, action, cell? }     ブロックの取っ手 (up / down / add / request / delete)。
+ *                                          表は row-add / row-del / col-add / col-del も (cell: マウスを載せていたセルの欄)
  * エディタ → プレビュー:
  *   edit         { on }                    文字を直すモードの切り替え
  *   edit-value   { id, field, doc, value, hint? } 枠の原文の値 (インライン記法のまま)。hint は空の枠に薄く出す文
@@ -23,7 +24,7 @@
  *   highlight    { id }                    ブロックを目立たせて、見える位置へ
  *   show-changes {}                        変更点の印と一覧を出す (前の版と比べて描いたとき)
  *   requests     { items: [{ target, n, text }] } 頼み (requests) の残っているブロックに印を付ける
- *   labels       { up, down, add, request, delete } 取っ手のボタンの説明 (エディタの言語で)
+ *   labels       { up, down, add, request, delete, ... } 取っ手のボタンの説明 (エディタの言語で)
  */
 
 export const BRIDGE_TAG = 'jhdocHost';
@@ -34,13 +35,15 @@ var TAG = '${BRIDGE_TAG}';
 function tell(m){ m[TAG] = 1; try { window.parent.postMessage(m, '*'); } catch (e) {} }
 var root = document.documentElement;
 var kind = document.querySelector('.deck') ? 'slides' : 'document';
-var editOn = false, cur = null, pending = null, hoverEl = null;
-var L = { up: 'Up', down: 'Down', add: 'Add after', request: 'Ask AI', 'delete': 'Delete' };
+var editOn = false, cur = null, pending = null, hoverEl = null, lastCell = null, barKind = '';
+var L = { up: 'Up', down: 'Down', add: 'Add after', request: 'Ask AI', 'delete': 'Delete',
+  'row-add': 'Add a row below', 'row-del': 'Delete this row', 'col-add': 'Add a column to the right', 'col-del': 'Delete this column' };
 
 var css = document.createElement('style');
 css.textContent = [
-  'html.jh-host-edit [data-jh-field],html.jh-host-edit [data-jh-doc]{outline:1px dashed rgba(37,99,235,.5);outline-offset:2px;cursor:text}',
-  'html.jh-host-edit [data-jh-field]:hover,html.jh-host-edit [data-jh-doc]:hover{outline:2px solid rgba(37,99,235,.85);background:rgba(37,99,235,.07)}',
+  // 直せる文字は、マウスを載せたときだけ枠を出す (Markdown 表示と同じく、クリックで直す)
+  'html.jh-host-edit [data-jh-field],html.jh-host-edit [data-jh-doc]{cursor:text}',
+  'html.jh-host-edit [data-jh-field]:hover,html.jh-host-edit [data-jh-doc]:hover{outline:1px dashed rgba(37,99,235,.75);outline-offset:2px;background:rgba(37,99,235,.06)}',
   'html.jh-host-edit td[data-jh-field]:empty,html.jh-host-edit td[data-jh-doc]:empty{min-width:2em}',
   '[data-jh-host-editing]{outline:2px solid #2563eb !important;outline-offset:2px;background:rgba(255,255,255,.96) !important;color:#111 !important;white-space:pre-wrap !important;cursor:text;min-width:4em;display:inline-block}',
   '[data-jh-host-editing][data-jh-hint]:empty::before{content:attr(data-jh-hint);color:#888}',
@@ -52,6 +55,8 @@ css.textContent = [
   '#jh-host-bar button:hover{background:#374151;color:#fff}',
   '#jh-host-bar .jh-host-part{color:#9ca3af;padding:4px 6px;font-family:ui-monospace,monospace;cursor:default}',
   '#jh-host-bar button[data-act=delete]{margin-left:14px}',
+  '#jh-host-bar .jh-host-sep{width:1px;margin:3px 4px;background:#4b5563}',
+  '#jh-host-bar button[data-act^=row],#jh-host-bar button[data-act^=col]{font-size:12px;color:#cbd5e1}',
   '#jh-host-bar button[data-act=delete]:hover{background:#b91c1c}',
   '@keyframes jhHostFlash{0%{box-shadow:0 0 0 3px rgba(37,99,235,.9)}100%{box-shadow:0 0 0 3px rgba(37,99,235,0)}}'
 ].join('\\n');
@@ -64,16 +69,22 @@ function same(el, d){ var w = where(el); return w.id === (d.id == null ? null : 
 // ブロックの取っ手 (文字を直すモードで、マウスを載せたブロックの右上に出す)
 var bar = document.createElement('div');
 bar.id = 'jh-host-bar';
-function barButtons(){
+function barButtons(kind){
+  barKind = kind || '';
   bar.innerHTML = '';
   var tag = document.createElement('span'); tag.className = 'jh-host-part'; bar.appendChild(tag);
-  [['up', '↑'], ['down', '↓'], ['add', '+'], ['request', 'AI'], ['delete', '×']].forEach(function(a){
+  var list = [['up', '↑'], ['down', '↓'], ['add', '+'], ['request', 'AI']];
+  // 表: マウスを載せているセルを基準に、行・列を足す・消す
+  if (barKind === 'table') list = list.concat([['|'], ['row-add', 'Row+'], ['row-del', 'Row−'], ['col-add', 'Col+'], ['col-del', 'Col−']]);
+  list.push(['delete', '×']);
+  list.forEach(function(a){
+    if (a[0] === '|') { var sep = document.createElement('span'); sep.className = 'jh-host-sep'; bar.appendChild(sep); return; }
     var b = document.createElement('button');
-    b.type = 'button'; b.setAttribute('data-act', a[0]); b.textContent = a[1]; b.title = L[a[0]];
+    b.type = 'button'; b.setAttribute('data-act', a[0]); b.textContent = L[a[0] + '.s'] || a[1]; b.title = L[a[0]];
     bar.appendChild(b);
   });
 }
-barButtons();
+barButtons('');
 function hideBar(){
   bar.style.display = 'none';
   if (hoverEl) hoverEl.classList.remove('jh-host-hover');
@@ -83,9 +94,12 @@ function showBar(el){
   if (hoverEl === el) return;
   if (hoverEl) hoverEl.classList.remove('jh-host-hover');
   hoverEl = el;
+  lastCell = null;
   el.classList.add('jh-host-hover');
   if (!bar.parentNode) document.body.appendChild(bar);
-  bar.firstChild.textContent = el.getAttribute('data-jh-part') || '';
+  var part = el.getAttribute('data-jh-part') || '';
+  if ((part === 'table' ? 'table' : '') !== barKind) barButtons(part === 'table' ? 'table' : '');
+  bar.firstChild.textContent = part;
   bar.style.display = 'flex';
   var r = el.getBoundingClientRect(), w = bar.offsetWidth, h = bar.offsetHeight;
   var top = r.top - h - 2; if (top < 2) top = Math.max(2, r.top + 2);
@@ -98,13 +112,16 @@ bar.addEventListener('click', function(ev){
   var b = ev.target.closest ? ev.target.closest('button[data-act]') : null;
   if (!b || !hoverEl) return;
   if (cur) commit();
-  tell({ type: 'block-action', id: hoverEl.getAttribute('data-jh-id'), action: b.getAttribute('data-act') });
+  tell({ type: 'block-action', id: hoverEl.getAttribute('data-jh-id'), action: b.getAttribute('data-act'), cell: lastCell });
 }, true);
 document.addEventListener('mousemove', function(ev){
   if (!editOn || cur) return;
   if (bar.contains(ev.target)) return;
   var el = blockEl(ev.target);
   if (el) showBar(el);
+  // 表のセル (rows.行.列 / columns.列) を覚えておく (取っ手の行・列のボタンの基準)
+  var cell = ev.target.closest ? ev.target.closest('td[data-jh-field],th[data-jh-field]') : null;
+  if (cell && hoverEl && hoverEl.contains(cell)) lastCell = cell.getAttribute('data-jh-field');
 }, true);
 document.addEventListener('mouseleave', function(){ if (!cur) hideBar(); });
 window.addEventListener('scroll', function(){ if (hoverEl) hideBar(); }, { passive: true, capture: true });
@@ -153,7 +170,7 @@ document.addEventListener('click', function(ev){
 }, true);
 
 document.addEventListener('dblclick', function(ev){
-  if (editOn) return;
+  if (fieldEl(ev.target) && editOn) return;
   var el = blockEl(ev.target);
   if (el) tell({ type: 'reveal', id: el.getAttribute('data-jh-id') });
 }, true);
@@ -204,8 +221,8 @@ window.addEventListener('message', function(ev){
   } else if (d.type === 'edit-refused') {
     pending = null;
   } else if (d.type === 'labels') {
-    for (var k in L) if (typeof d[k] === 'string') L[k] = d[k];
-    barButtons();
+    for (var k in d) if (k !== 'type' && k !== TAG && typeof d[k] === 'string') L[k] = d[k];
+    barButtons(barKind);
   } else if (d.type === 'requests') {
     Array.prototype.forEach.call(document.querySelectorAll('[data-jh-req]'), function(e){
       e.removeAttribute('data-jh-req');

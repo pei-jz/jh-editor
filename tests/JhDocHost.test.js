@@ -341,3 +341,13 @@ body:
         expect(html).toContain("[data-jh-field],[data-jh-doc]");
     });
 });
+
+describe('editing without a mode', () => {
+    it('shows the edit outline only on hover and offers row / column buttons for tables', () => {
+        const html = withBridge('<html><body></body></html>');
+        expect(html).toContain("html.jh-host-edit [data-jh-field]:hover");
+        expect(html).not.toContain('html.jh-host-edit [data-jh-field],html.jh-host-edit [data-jh-doc]{outline');
+        expect(html).toContain("['row-add', 'Row+']");
+        expect(html).toContain('cell: lastCell');
+    });
+});

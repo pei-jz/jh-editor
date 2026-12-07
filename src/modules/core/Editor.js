@@ -1193,10 +1193,11 @@ export function addViewUsageHint(container, file, options = {}) {
     } else if (file.viewMode === 'jhdoc') {
         title = 'JH Doc View';
         lines = [
-            ['E', 'edit text on / off'],
-            ['Click (edit mode)', 'change the text'],
+            ['Click', 'change the text'],
             ['Enter / Esc', 'apply / cancel'],
-            ['Double-click', 'go to the source line'],
+            ['Hover a block', 'move / add / ask AI / delete'],
+            ['E', 'read only on / off'],
+            ['Double-click (outside text)', 'go to the source line'],
             ['Ctrl+Z / Ctrl+Y', 'undo / redo'],
             ['Ctrl+S', 'save'],
             ['Ctrl+Shift+E', 'switch to source']
