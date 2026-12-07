@@ -71,7 +71,7 @@ const CUSTOM_KEYS = ['id', 'label', 'base', 'style', 'tokens', 'logo', 'assets']
 const STYLE_VALUES = {
   heading: ['plain', 'underline', 'band', 'bar', 'numbered-box'], card: ['flat', 'shadow', 'outline', 'tint'],
   table: ['lined', 'striped', 'grid', 'minimal'], density: ['compact', 'normal', 'relaxed'], radius: ['none', 'small', 'large'],
-  cover: ['classic', 'band', 'split', 'image', 'minimal'], numbering: ['decimal', 'chapter', 'none'],
+  cover: ['classic', 'band', 'split', 'image', 'minimal'], numbering: ['decimal', 'chapter', 'none'], width: ['narrow', 'normal', 'wide'],
 };
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const LOGO_TYPES = { '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };

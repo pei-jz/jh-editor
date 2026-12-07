@@ -3,9 +3,9 @@
 //
 // テーマは自分の既定の選択肢を持ち、文書の theme.style がそれを上書きする。
 
-export const STYLE_KEYS = ['heading', 'card', 'table', 'density', 'radius', 'cover', 'numbering'];
+export const STYLE_KEYS = ['heading', 'card', 'table', 'density', 'radius', 'cover', 'numbering', 'width'];
 
-const BASE = { heading: 'underline', card: 'flat', table: 'lined', density: 'normal', radius: 'large', cover: 'classic', numbering: 'decimal' };
+const BASE = { heading: 'underline', card: 'flat', table: 'lined', density: 'normal', radius: 'large', cover: 'classic', numbering: 'decimal', width: 'normal' };
 
 /** 同梱テーマの既定 (今のテーマの見た目に近いものを選んである) */
 export const THEME_STYLE_DEFAULTS = {

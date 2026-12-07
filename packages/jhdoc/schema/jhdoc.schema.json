@@ -69,7 +69,8 @@
             "radius": { "enum": ["none", "small", "large"] },
             "cover": { "enum": ["classic", "band", "split", "image", "minimal"] },
             "coverImage": { "type": "string", "pattern": "^[a-z0-9-]+$" },
-            "numbering": { "enum": ["decimal", "chapter", "none"] }
+            "numbering": { "enum": ["decimal", "chapter", "none"] },
+            "width": { "enum": ["narrow", "normal", "wide"] }
           }
         },
         "tokens": {

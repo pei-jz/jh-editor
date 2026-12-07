@@ -10,6 +10,11 @@ html[data-style-radius="small"] { --radius: 6px; }
 html[data-style-radius="large"] { --radius: 16px; }
 html[data-type="document"][data-style-radius="large"] { --radius: 10px; }
 
+/* ---- 幅 (文書だけ) -----------------------------------------------------------
+ * narrow: 表・図も文章と同じ幅 / normal: 表・図は広く / wide: 文章も少し広く、表・図はさらに広く */
+html[data-type="document"][data-style-width="narrow"] { --wide-width: var(--doc-width); }
+html[data-type="document"][data-style-width="wide"] { --doc-width: 52em; --wide-width: 84em; }
+
 /* ---- 余白の量 ---------------------------------------------------------------- */
 html[data-type="document"][data-style-density="compact"] { --doc-fs: 15px; --doc-line: 1.6; --jh-gap: 12px; }
 html[data-type="document"][data-style-density="relaxed"] { --doc-fs: 17px; --doc-line: 1.9; --jh-gap: 30px; }

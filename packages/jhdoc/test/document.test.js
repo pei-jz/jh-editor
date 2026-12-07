@@ -246,3 +246,27 @@ describe('章の組み立ての注意 (仕様 14.4 の structure / long)', () =>
     expect(w).toEqual(expect.arrayContaining(['structure:a', 'structure:b', 'long:long']));
   });
 });
+
+describe('幅 (theme.style.width)', () => {
+  const body = () => [sec('a', '章', [
+    { id: 't', part: 'text', text: '本文' },
+    { id: 'tbl', part: 'table', columns: ['a'], rows: [['1']] },
+  ])];
+
+  it('既定は normal で、選んだ値が <html> に付く', () => {
+    expect(dom(doc(body())).documentElement.getAttribute('data-style-width')).toBe('normal');
+    expect(dom(doc(body(), { theme: { style: { width: 'wide' } } })).documentElement.getAttribute('data-style-width')).toBe('wide');
+    expect(resolveStyle(doc(body())).width).toBe('normal');
+  });
+
+  it('決まった値のほかは誤りにする', () => {
+    expect(errorsOf(doc(body(), { theme: { style: { width: 'full' } } })).map((e) => e.code)).toEqual(['schema']);
+  });
+
+  it('文章は読みやすい幅に留め、表・図は欄の幅を使う CSS が入る', () => {
+    const out = html(doc(body()));
+    expect(out).toContain('--wide-width: 64em');
+    expect(out).toMatch(/\[data-jh-part="table"\][^{]*\{ max-width: none; \}/s);
+    expect(out).toContain('[data-style-width="narrow"] { --wide-width: var(--doc-width); }');
+  });
+});

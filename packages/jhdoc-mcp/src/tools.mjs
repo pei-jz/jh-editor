@@ -48,7 +48,7 @@ const isInside = (child, parent) => {
 const brief = (issues) => issues.map((e) => ({ code: e.code, id: e.id, message: e.message }));
 const STYLE_VALUES = {
   heading: ['plain', 'underline', 'band', 'bar', 'numbered-box'], card: ['flat', 'shadow', 'outline', 'tint'], table: ['lined', 'striped', 'grid', 'minimal'],
-  density: ['compact', 'normal', 'relaxed'], radius: ['none', 'small', 'large'], cover: ['classic', 'band', 'split', 'image', 'minimal'], numbering: ['decimal', 'chapter', 'none'],
+  density: ['compact', 'normal', 'relaxed'], radius: ['none', 'small', 'large'], cover: ['classic', 'band', 'split', 'image', 'minimal'], numbering: ['decimal', 'chapter', 'none'], width: ['narrow', 'normal', 'wide'],
 };
 
 /** 1 回の呼び出しの作業フォルダと、その中のパスの扱い */
@@ -421,7 +421,7 @@ export function createTools({ root = process.cwd(), getRoot = null } = {}) {
         id: z.string().describe('テーマの id (英小文字・数字・-)'),
         label: z.string().optional().describe('テーマの名前 (例: ACME 社内標準)'),
         base: z.string().describe('土台にする同梱テーマ (default / corporate / dark / mono / pop)'),
-        style: z.record(z.string(), z.string()).optional().describe('スタイルの選択肢 (heading / card / table / density / radius / cover / numbering)'),
+        style: z.record(z.string(), z.string()).optional().describe('スタイルの選択肢 (heading / card / table / density / radius / cover / numbering / width)'),
         tokens: z.record(z.string(), z.string()).optional().describe('トークン (accent / accent-2 / bg / fg / font-heading など)'),
         overwrite: z.boolean().optional(),
       },
