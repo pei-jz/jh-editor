@@ -46,6 +46,22 @@ function partValidator(part) {
   return getAjv().part(part);
 }
 
+/**
+ * 形式 (pattern) の誤りを、正規表現ではなく書き方の例で伝える。
+ * 知らない形式だけ、正規表現をそのまま出す
+ */
+const PATTERN_HINTS = {
+  '^\\d{4}-\\d{2}-\\d{2}$': '年-月-日 で書いてください (例: 2026-04-01)',
+  '^\\d+(\\.\\d+){0,2}$': '数字と点で書いてください (例: 1 / 1.2 / 1.2.3)',
+  '^[a-z0-9][a-z0-9-]{0,39}$': '英小文字・数字・ハイフンで 40 文字まで、先頭はハイフン以外にしてください (例: intro-2)',
+  '^[a-z0-9-]+$': '英小文字・数字・ハイフンだけで書いてください (例: my-theme)',
+  '^(x-)?[a-z0-9-]+$': '英小文字・数字・ハイフンだけで書いてください。自作部品は x- で始めます (例: x-decision)',
+  '^\\d{1,4}(px|%)?$': '数字に px か % を付けて書いてください (例: 120px / 30%)',
+  '^\\d+(-\\d+)?(,\\d+(-\\d+)?)*$': '行の番号を , と - で書いてください (例: 3 / 2-4 / 1,5-7)',
+  '^\\d+(-\\d+)?(,\\d+(-\\d+)?)*(\\|\\d+(-\\d+)?(,\\d+(-\\d+)?)*)*$': '行の番号を , と - で書き、組ごとに | で区切ってください (例: 2-3|6)',
+  '^[^|]+(\\|[^|]+)*$': '空でない文字を | で区切って書いてください (例: 入力|検証)',
+};
+
 /** ajv の誤りを日本語の一文にする */
 function ajvMessage(e) {
   const where = e.instancePath || '(最上位)';
@@ -56,7 +72,7 @@ function ajvMessage(e) {
     case 'enum': return `${where}: 値は次のどれかにしてください: ${p.allowedValues.join(' / ')}`;
     case 'const': return `${where}: 値は ${JSON.stringify(p.allowedValue)} にしてください`;
     case 'type': return `${where}: 型が違います (${p.type} にしてください)`;
-    case 'pattern': return `${where}: 形式が違います (${p.pattern})`;
+    case 'pattern': return `${where}: 形式が違います。${PATTERN_HINTS[p.pattern] || `(${p.pattern})`}`;
     case 'not': return `${where}: 使えない値です`;
     case 'minimum': case 'maximum': return `${where}: ${e.keyword === 'minimum' ? '下限' : '上限'}は ${p.limit} です`;
     case 'minItems': return `${where}: ${p.limit} 個以上にしてください`;

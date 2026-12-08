@@ -340,6 +340,33 @@ body:
         const html = withBridge('<html><body></body></html>');
         expect(html).toContain("[data-jh-field],[data-jh-doc]");
     });
+
+    it('adds cover values the document did not have yet', async () => {
+        const SRC = 'jhdoc: 1\ntype: document\ncatalog: 1\nmeta:\n  title: 題\nbody:\n  - { id: p, part: text, text: x }\n';
+        const r = await applyOps(SRC, [
+            { op: 'set-doc', path: 'meta.subtitle', value: '副題' },
+            { op: 'set-doc', path: 'meta.date', value: '2026-12-08' },
+        ], null);
+        expect(r.error).toBeUndefined();
+        expect(web.parseSource(r.text).meta).toEqual({ title: '題', subtitle: '副題', date: '2026-12-08' });
+        expect(r.text.startsWith('jhdoc: 1\ntype: document\ncatalog: 1\nmeta:\n  title: 題\n')).toBe(true);
+        const { html } = await buildDoc(r.text, null);
+        expect(html).toContain('data-jh-doc="meta.subtitle"');
+        expect(html).toContain('data-jh-doc="meta.date"');
+    });
+
+    it('explains a wrong date with an example instead of the pattern', async () => {
+        const r = await applyOps('jhdoc: 1\ntype: document\ncatalog: 1\nmeta:\n  title: 題\nbody: []\n', [{ op: 'set-doc', path: 'meta.date', value: '2026/12/8' }], null);
+        expect(r.error).toContain('年-月-日');
+        expect(r.error).not.toContain('\\d');
+    });
+
+    it('offers the missing cover values on the cover', () => {
+        const html = withBridge('<html><body></body></html>');
+        expect(html).toContain("var COVER = ['meta.subtitle', 'meta.docNo', 'meta.date', 'meta.author'];");
+        expect(html).toContain("closest('.jh-cover')");
+        expect(html).toContain('dropTemp(pending)');
+    });
 });
 
 describe('editing without a mode', () => {

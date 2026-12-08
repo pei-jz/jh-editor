@@ -6,7 +6,7 @@ import { recordDeckEdit, undoDeckEdit } from '../utils/DeckHost.js';
 import {
     buildDoc, blockRanges, problemRange, problemText, findBlock, fieldValue,
     minimalChange, applyOps, headVersion, loadEngine, blockSlots, moveOp, partChoices, newBlockFor,
-    themeChoices, partDefaultChoices, customThemeText, customPartText,
+    themeChoices, partDefaultChoices, customThemeText, customPartText, localDate,
 } from '../utils/JhDocHost.js';
 import { State } from '../core/Store.js';
 import { withBridge, BRIDGE_TAG } from '../utils/JhDocBridge.js';
@@ -300,6 +300,8 @@ export class JhDocView extends BaseView {
                     type: 'labels', up: t('Move up'), down: t('Move down'), add: t('Add a block after this'), request: t('Ask AI to change this block'), delete: t('Delete this block'),
                     'row-add': t('Add a row below'), 'row-del': t('Delete this row'), 'col-add': t('Add a column to the right'), 'col-del': t('Delete this column'),
                     'row-add.s': t('Row+'), 'row-del.s': t('Row−'), 'col-add.s': t('Col+'), 'col-del.s': t('Col−'),
+                    'cover-add': t('Add this to the cover'),
+                    'meta.subtitle': t('+ Subtitle'), 'meta.docNo': t('+ Document number'), 'meta.date': t('+ Cover date'), 'meta.author': t('+ Cover author'),
                 });
                 this._postRequests();
                 if (this._pendingHighlight) { this._post({ type: 'highlight', id: this._pendingHighlight }); this._pendingHighlight = null; }
@@ -793,7 +795,9 @@ export class JhDocView extends BaseView {
             if (window.showToast) window.showToast(t('This text cannot be changed here. Change it in the source.'));
             return;
         }
-        this._post({ type: 'edit-value', doc: path, value: value == null ? '' : value });
+        // 日付は書き方を空の枠に薄く出す (今日の日付を例に)
+        const hint = /(^|\.)date$/.test(path) ? `YYYY-MM-DD (${localDate()})` : '';
+        this._post({ type: 'edit-value', doc: path, value: value == null ? '' : value, hint });
     }
 
     async _docEditCommit(path, value) {

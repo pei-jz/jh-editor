@@ -15,6 +15,8 @@
  *   key          { key, ctrl, shift, alt } エディタに渡すキー (Ctrl+S・Ctrl+Z など)
  *   block-action { id, action, cell? }     ブロックの取っ手 (up / down / add / request / delete)。
  *                                          表は row-add / row-del / col-add / col-del も (cell: マウスを載せていたセルの欄)
+ *                                          表紙の書かれていない値 (副題・文書番号・日付・作成者) は、表紙に
+ *                                          マウスを載せると取っ手に出る。押すと空の枠を作って edit-start を送る
  * エディタ → プレビュー:
  *   edit         { on }                    文字を直すモードの切り替え
  *   edit-value   { id, field, doc, value, hint? } 枠の原文の値 (インライン記法のまま)。hint は空の枠に薄く出す文
@@ -37,7 +39,11 @@ var root = document.documentElement;
 var kind = document.querySelector('.deck') ? 'slides' : 'document';
 var editOn = false, cur = null, pending = null, hoverEl = null, lastCell = null, barKind = '';
 var L = { up: 'Up', down: 'Down', add: 'Add after', request: 'Ask AI', 'delete': 'Delete',
-  'row-add': 'Add a row below', 'row-del': 'Delete this row', 'col-add': 'Add a column to the right', 'col-del': 'Delete this column' };
+  'row-add': 'Add a row below', 'row-del': 'Delete this row', 'col-add': 'Add a column to the right', 'col-del': 'Delete this column',
+  'cover-add': 'Add this to the cover', 'meta.subtitle': '+ Subtitle', 'meta.docNo': '+ Document number', 'meta.date': '+ Date', 'meta.author': '+ Author' };
+// 表紙に足せる値 (エンジンの表紙の並び: 副題、文書番号・版・日付・作成者)
+var COVER = ['meta.subtitle', 'meta.docNo', 'meta.date', 'meta.author'];
+var FACTS = { 'meta.docNo': '文書番号', 'meta.date': '日付', 'meta.author': '作成者' };
 
 var css = document.createElement('style');
 css.textContent = [
@@ -69,10 +75,19 @@ function same(el, d){ var w = where(el); return w.id === (d.id == null ? null : 
 // ブロックの取っ手 (文字を直すモードで、マウスを載せたブロックの右上に出す)
 var bar = document.createElement('div');
 bar.id = 'jh-host-bar';
+function coverMissing(){ return COVER.filter(function(p){ return !document.querySelector('.jh-cover [data-jh-doc="' + p + '"]'); }); }
 function barButtons(kind){
   barKind = kind || '';
   bar.innerHTML = '';
   var tag = document.createElement('span'); tag.className = 'jh-host-part'; bar.appendChild(tag);
+  if (barKind === 'cover') {
+    coverMissing().forEach(function(p){
+      var b = document.createElement('button');
+      b.type = 'button'; b.setAttribute('data-act', 'cover-add'); b.setAttribute('data-path', p); b.textContent = L[p]; b.title = L['cover-add'];
+      bar.appendChild(b);
+    });
+    return;
+  }
   var list = [['up', '↑'], ['down', '↓'], ['add', '+'], ['request', 'AI']];
   // 表: マウスを載せているセルを基準に、行・列を足す・消す
   if (barKind === 'table') list = list.concat([['|'], ['row-add', 'Row+'], ['row-del', 'Row−'], ['col-add', 'Col+'], ['col-del', 'Col−']]);
@@ -98,8 +113,10 @@ function showBar(el){
   el.classList.add('jh-host-hover');
   if (!bar.parentNode) document.body.appendChild(bar);
   var part = el.getAttribute('data-jh-part') || '';
-  if ((part === 'table' ? 'table' : '') !== barKind) barButtons(part === 'table' ? 'table' : '');
-  bar.firstChild.textContent = part;
+  var k = el.classList.contains('jh-cover') ? 'cover' : part === 'table' ? 'table' : '';
+  if (k !== barKind || k === 'cover') barButtons(k);
+  if (k === 'cover' && bar.children.length < 2) { el.classList.remove('jh-host-hover'); bar.style.display = 'none'; return; }
+  bar.firstChild.textContent = k === 'cover' ? 'meta' : part;
   bar.style.display = 'flex';
   var r = el.getBoundingClientRect(), w = bar.offsetWidth, h = bar.offsetHeight;
   var top = r.top - h - 2; if (top < 2) top = Math.max(2, r.top + 2);
@@ -112,12 +129,13 @@ bar.addEventListener('click', function(ev){
   var b = ev.target.closest ? ev.target.closest('button[data-act]') : null;
   if (!b || !hoverEl) return;
   if (cur) commit();
+  if (b.getAttribute('data-act') === 'cover-add') { coverAdd(b.getAttribute('data-path')); return; }
   tell({ type: 'block-action', id: hoverEl.getAttribute('data-jh-id'), action: b.getAttribute('data-act'), cell: lastCell });
 }, true);
 document.addEventListener('mousemove', function(ev){
   if (!editOn || cur) return;
   if (bar.contains(ev.target)) return;
-  var el = blockEl(ev.target);
+  var el = blockEl(ev.target) || (ev.target.closest ? ev.target.closest('.jh-cover') : null);
   if (el) showBar(el);
   // 表のセル (rows.行.列 / columns.列) を覚えておく (取っ手の行・列のボタンの基準)
   var cell = ev.target.closest ? ev.target.closest('td[data-jh-field],th[data-jh-field]') : null;
@@ -126,6 +144,36 @@ document.addEventListener('mousemove', function(ev){
 document.addEventListener('mouseleave', function(){ if (!cur) hideBar(); });
 window.addEventListener('scroll', function(){ if (hoverEl) hideBar(); }, { passive: true, capture: true });
 function blockEl(t){ return t && t.closest ? t.closest('[data-jh-part]') : null; }
+
+// 表紙に書かれていない値を足す: 表紙に空の枠を作り、そこで直し始める (確定するまで原文は変えない)
+function coverAdd(path){
+  var inner = document.querySelector('.jh-cover-inner');
+  if (!inner) return;
+  var el, temp;
+  if (path === 'meta.subtitle') {
+    el = temp = document.createElement('p'); el.className = 'jh-cover-subtitle';
+    var title = inner.querySelector('.jh-cover-title');
+    inner.insertBefore(el, title ? title.nextSibling : null);
+  } else {
+    var dl = inner.querySelector('dl.jh-cover-facts:not(.jh-cover-approvals)');
+    var row = document.createElement('div'), dt = document.createElement('dt');
+    dt.textContent = FACTS[path] || path;
+    el = document.createElement('dd');
+    row.appendChild(dt); row.appendChild(el);
+    if (dl) { dl.appendChild(row); temp = row; }
+    else {
+      dl = temp = document.createElement('dl'); dl.className = 'jh-cover-facts'; dl.appendChild(row);
+      var after = inner.querySelector('.jh-cover-subtitle') || inner.querySelector('.jh-cover-title');
+      inner.insertBefore(dl, after ? after.nextSibling : null);
+    }
+  }
+  el.setAttribute('data-jh-doc', path);
+  el._jhTemp = temp;
+  hideBar();
+  pending = el;
+  tell({ type: 'edit-start', id: null, field: null, doc: path });
+}
+function dropTemp(el){ if (el && el._jhTemp && el._jhTemp.parentNode) el._jhTemp.parentNode.removeChild(el._jhTemp); }
 
 function start(el, value, hint){
   var w = where(el);
@@ -146,6 +194,7 @@ function finish(restore){
   c.el.removeAttribute('data-jh-host-editing');
   c.el.removeAttribute('data-jh-hint');
   if (restore) c.el.innerHTML = c.html;
+  if (restore) dropTemp(c.el);
 }
 function commit(){
   if (!cur) return;
@@ -219,6 +268,7 @@ window.addEventListener('message', function(ev){
     if (pending && same(pending, d)) start(pending, String(d.value), d.hint ? String(d.hint) : '');
     pending = null;
   } else if (d.type === 'edit-refused') {
+    dropTemp(pending);
     pending = null;
   } else if (d.type === 'labels') {
     for (var k in d) if (k !== 'type' && k !== TAG && typeof d[k] === 'string') L[k] = d[k];

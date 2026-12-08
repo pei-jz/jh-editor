@@ -292,3 +292,13 @@ describe('型の見直し (読む資料)', () => {
     expect(out).toContain('.deck-outline {');
   });
 });
+
+describe('形式の誤りの文', () => {
+  it('正規表現ではなく書き方の例で伝える', () => {
+    const msgs = errorsOf(doc([{ id: 'c', part: 'code', code: 'x', mark: '1..3' }], { meta: { title: '文書', date: '2026/4/1', version: 'v1' } })).map((e) => e.message);
+    expect(msgs).toContain('/meta/date: 形式が違います。年-月-日 で書いてください (例: 2026-04-01)');
+    expect(msgs.some((m) => m.includes('/meta/version') && m.includes('1.2.3'))).toBe(true);
+    expect(msgs.some((m) => m.includes('/body/0/mark') && m.includes('2-4'))).toBe(true);
+    expect(msgs.join('\n')).not.toContain(String.fromCharCode(92) + 'd');
+  });
+});
