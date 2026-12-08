@@ -20,7 +20,6 @@ export const THEME_STYLE_DEFAULTS = {
   'jh-paper': { ...BASE, heading: 'underline', card: 'outline', table: 'grid', radius: 'none', cover: 'minimal' },
   'jh-old-paper': { ...BASE, heading: 'underline', card: 'outline', radius: 'small', cover: 'minimal' },
   'jh-washi': { ...BASE, heading: 'plain', card: 'flat', table: 'minimal', radius: 'small', cover: 'minimal' },
-  'jh-bamboo': { ...BASE, heading: 'bar', card: 'outline', radius: 'small' },
   'jh-kakejiku': { ...BASE, heading: 'bar', card: 'outline', radius: 'none', cover: 'band' },
 };
 

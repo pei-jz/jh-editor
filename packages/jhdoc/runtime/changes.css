@@ -38,4 +38,12 @@ html.jh-show-changes .jh-nav-link[data-change="added"]::after { background: var(
 .jh-change-fields code { font-size: 12px; }
 .jh-change-panel del { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
 .jh-change-panel ins { color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); text-decoration: none; }
+/* 押せる行 (その場所へ移って光らせる) */
+.jh-change-go { cursor: pointer; border-radius: 4px; }
+.jh-change-go:hover:not(:has(.jh-change-go:hover)) { background: var(--surface); }
+.jh-change-flash { animation: jh-change-flash 2.4s ease-out; border-radius: 3px; }
+@keyframes jh-change-flash {
+  0%, 55% { outline: 3px solid var(--accent-3); outline-offset: 3px; background-color: var(--emph-bg); }
+  100% { outline: 3px solid transparent; outline-offset: 3px; background-color: transparent; }
+}
 @media print { .jh-change-toggle, .jh-change-panel { display: none !important; } }

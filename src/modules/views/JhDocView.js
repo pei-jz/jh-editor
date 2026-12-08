@@ -10,7 +10,7 @@ import {
 } from '../utils/JhDocHost.js';
 import { State } from '../core/Store.js';
 import { withBridge, BRIDGE_TAG } from '../utils/JhDocBridge.js';
-import { hasDataPanel, itemShapes, itemList, itemOp, figureLabel, freshCopy } from '../utils/JhDocData.js';
+import { hasDataPanel, itemShapes, itemList, itemOp, figureLabel, freshCopy, remapAccentRows } from '../utils/JhDocData.js';
 import { renderDataPanel } from '../ui/JhDocDataPanel.js';
 
 /** 表のセル (rows.行.列) か */
@@ -618,6 +618,7 @@ export class JhDocView extends BaseView {
             const { JhDocPartPicker } = await import('../ui/JhDocPartPicker.js');
             JhDocPartPicker.show({
                 parts,
+                preview: (name) => this._partPreview(name),
                 onPick: async (name) => {
                     const cur = (this.result && this.result.doc) || doc;
                     const block = await newBlockFor(name, cur, (this.result && this.result.catalog) || null);
@@ -638,6 +639,35 @@ export class JhDocView extends BaseView {
             if (text == null) return;
             if (await this._applyOps([{ op: 'request', target: id, text: String(text).trim() }])) this._openRequests(true);
         }
+    }
+
+    /**
+     * 部品を選ぶ枠の見本: その部品の見本のブロックだけの文書を、今の文書のテーマで描く。
+     * 表紙・目次・上の帯は隠し、縮めて見せる。描けなければ null
+     */
+    async _partPreview(name) {
+        const cur = this.result && this.result.doc;
+        if (!cur) return null;
+        const key = `${name}|${JSON.stringify(cur.theme || {})}`;
+        this._pvCache = this._pvCache || new Map();
+        if (this._pvCache.has(key)) return this._pvCache.get(key);
+        let html = null;
+        try {
+            const catalog = (this.result && this.result.catalog) || null;
+            const block = await newBlockFor(name, cur, catalog);
+            const doc = { jhdoc: 1, type: 'document', catalog: 1, meta: { title: t('Preview') }, theme: cur.theme || { base: 'default' }, body: [block] };
+            if (cur.assets) doc.assets = cur.assets;
+            const { stringify } = await import('yaml');
+            const r = await buildDoc(stringify(doc, { lineWidth: 0 }), this.file.path || this.file.name || null, {});
+            if (r && r.html) {
+                const css = '<style>.jh-doc-bar,.jh-doc-nav,.jh-cover,.jh-change-toggle,.jh-fig-full{display:none!important}'
+                    + '.jh-doc-layout{display:block!important;padding:14px 18px!important;max-width:none!important}.jh-doc-main{padding:0!important;max-width:none!important}'
+                    + 'html{zoom:.72;overflow-x:hidden}</style>';
+                html = /<\/head>/i.test(r.html) ? r.html.replace(/<\/head>/i, `${css}</head>`) : css + r.html;
+            }
+        } catch (_) { html = null; }
+        this._pvCache.set(key, html);
+        return html;
     }
 
     /** ブロックの写しを id のブロックの後ろに入れる (中のブロックの id は、かぶらない名前にする) */
@@ -720,7 +750,14 @@ export class JhDocView extends BaseView {
         if (!l) return;
         const op = itemOp(id, l, action, Number(index), { block, label: t('New item'), to: to == null ? null : Number(to), key });
         if (!op) { if (window.showToast) window.showToast(t('It cannot move further.')); return; }
-        await this._applyOps([op]);
+        const ops = [op];
+        // 表の行: 強調する行 (accentRows) の番号も、行と一緒に動かす
+        if (l.table && Array.isArray(block.accentRows)) {
+            const after = action === 'del' ? block.rows.filter((_, i) => i !== Number(index)) : op.value;
+            const accent = remapAccentRows(block.accentRows, block.rows, after);
+            if (accent) ops.push({ op: 'set', id, field: 'accentRows', value: accent.length ? accent : null });
+        }
+        await this._applyOps(ops);
     }
 
     /** 選んだ文言について AI に頼む (頼みに field と quote を残す) */

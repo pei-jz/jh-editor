@@ -228,7 +228,7 @@ export function createTools({ root = process.cwd(), getRoot = null } = {}) {
         type: z.enum(['slides', 'document']).optional().describe('ひな形を使わないときの型'),
         title: z.string().min(1),
         subtitle: z.string().optional(),
-        theme: z.string().optional().describe('テーマ (同梱: default / corporate / dark / mono / pop、J.H のアプリと同じ色の jh-light / jh-dark / jh-paper (白黒) / jh-old-paper / jh-washi / jh-bamboo / jh-kakejiku、または themes/ の自作テーマ)'),
+        theme: z.string().optional().describe('テーマ (同梱: default / corporate / dark / mono / pop、J.H のアプリと同じ色の jh-light / jh-dark / jh-paper (白黒) / jh-old-paper / jh-washi / jh-kakejiku、または themes/ の自作テーマ)'),
         docNo: z.string().optional().describe('document の文書番号'),
         author: z.string().optional(),
         overwrite: z.boolean().optional().describe('既にあるファイルを上書きする (既定 false)'),
@@ -436,7 +436,7 @@ export function createTools({ root = process.cwd(), getRoot = null } = {}) {
       inputSchema: {
         id: z.string().describe('テーマの id (英小文字・数字・-)'),
         label: z.string().optional().describe('テーマの名前 (例: ACME 社内標準)'),
-        base: z.string().describe('土台にする同梱テーマ (default / corporate / dark / mono / pop / jh-light / jh-dark / jh-paper / jh-old-paper / jh-washi / jh-bamboo / jh-kakejiku)'),
+        base: z.string().describe('土台にする同梱テーマ (default / corporate / dark / mono / pop / jh-light / jh-dark / jh-paper / jh-old-paper / jh-washi / jh-kakejiku)'),
         style: z.record(z.string(), z.string()).optional().describe('スタイルの選択肢 (heading / card / table / density / radius / cover / numbering / width)'),
         tokens: z.record(z.string(), z.string()).optional().describe('トークン (accent / accent-2 / bg / fg / font-heading など)'),
         parts: z.record(z.string(), z.record(z.string(), z.union([z.string(), z.boolean()]))).optional()

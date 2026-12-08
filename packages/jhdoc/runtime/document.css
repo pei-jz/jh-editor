@@ -159,6 +159,24 @@ h5.jh-section-title, h6.jh-section-title { font-size: 1em; }
 .jh-doc .jh-fig { position: relative; }
 .jh-doc .jh-fig > :is(.dg, .dg-stack, .compare, .swimlane, .terminal) { flex: none; height: var(--fig-h); }
 .jh-doc .jh-fig > img { max-width: 100%; height: auto; flex: none; }
+/* スクロールバー (本文と目次): ブラウザの既定のままだと暗いテーマで白く太いバーになるので、
+   テーマの文字色を薄くした細いつまみにする。地は透明 */
+html[data-type="document"]::-webkit-scrollbar,
+html[data-type="document"] ::-webkit-scrollbar { width: 10px; height: 10px; }
+html[data-type="document"]::-webkit-scrollbar-track,
+html[data-type="document"] ::-webkit-scrollbar-track,
+html[data-type="document"]::-webkit-scrollbar-corner,
+html[data-type="document"] ::-webkit-scrollbar-corner { background: transparent; }
+html[data-type="document"]::-webkit-scrollbar-thumb,
+html[data-type="document"] ::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--fg) 30%, transparent);
+  border: 2px solid transparent; border-radius: 6px; background-clip: content-box;
+}
+html[data-type="document"]::-webkit-scrollbar-thumb:hover,
+html[data-type="document"] ::-webkit-scrollbar-thumb:hover,
+html[data-type="document"]::-webkit-scrollbar-thumb:active,
+html[data-type="document"] ::-webkit-scrollbar-thumb:active { background-color: color-mix(in srgb, var(--fg) 50%, transparent); }
+html[data-type="document"] ::-webkit-scrollbar-button { display: none; height: 0; width: 0; }
 /* 3D 分解図: スライド向けの大きさ (幅 860px・文字 40px・層の間 190px) のままだと図の高さからはみ出して
    本文に重なるので、文書では図の枠に収まる大きさにする */
 .jh-doc .dg-stack { --gap-closed: 14px; --gap-open: 92px; overflow: hidden; }

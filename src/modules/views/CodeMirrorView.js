@@ -136,10 +136,11 @@ const jhTheme = EditorView.theme({
         transition: "background-color 0.18s ease"
     },
     ".cm-scroller.is-scrolling::-webkit-scrollbar-thumb": {
-        backgroundColor: "color-mix(in srgb, var(--scrollbar-thumb, rgba(0,0,0,0.26)) 40%, transparent)"
+        // Same strength as base.css: the theme's colour leaned towards the text colour.
+        backgroundColor: "color-mix(in srgb, var(--scrollbar-thumb, rgba(0,0,0,0.26)) 78%, var(--text-color, #000))"
     },
     ".cm-scroller::-webkit-scrollbar-thumb:hover, .cm-scroller::-webkit-scrollbar-thumb:active": {
-        backgroundColor: "var(--scrollbar-thumb, rgba(0,0,0,0.26))"
+        backgroundColor: "color-mix(in srgb, var(--scrollbar-thumb, rgba(0,0,0,0.26)) 58%, var(--text-color, #000))"
     },
     ".cm-content": {
         caretColor: "var(--accent-spark, var(--text-color))",

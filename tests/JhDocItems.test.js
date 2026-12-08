@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { loadEngine, applyOps, buildDoc } from '../src/modules/utils/JhDocHost.js';
-import { itemOf, listShape, itemShapes, itemList, itemOp, figureLabel, freshCopy } from '../src/modules/utils/JhDocData.js';
+import { itemOf, listShape, itemShapes, itemList, itemOp, figureLabel, freshCopy, remapAccentRows } from '../src/modules/utils/JhDocData.js';
 import { withBridge } from '../src/modules/utils/JhDocBridge.js';
 
 /*
@@ -39,10 +39,10 @@ describe('items inside a part', () => {
         expect(listShape('items.0.items')).toBe('items.items');
     });
 
-    it('offers item lists for list-like parts, with their on/off fields, but not tables or figures', () => {
+    it('offers item lists for list-like parts, with their on/off fields, the rows of a table, but not figures', () => {
         expect(itemShapes(def('checklist'))).toEqual({ items: ['required'] });
         expect(Object.keys(itemShapes(def('stats')))).toEqual(['items']);
-        expect(itemShapes(def('table'))).toEqual({});
+        expect(itemShapes(def('table'))).toEqual({ rows: [] });
         expect(itemShapes(def('diagram'))).toEqual({});
     });
 
@@ -207,5 +207,22 @@ describe('items of a bulleted list (text or { text, items })', () => {
         const inner = itemList(def('list'), objs, 'items.0.items');
         expect(itemOp('l2', inner, 'add', 0, { block: objs, label: 'a2' }).value).toEqual(['a1', 'a2']);
         expect(itemOp('l2', l2, 'down', 0, { block: objs }).value.map((x) => x.text)).toEqual(['b', 'a']);
+    });
+});
+
+describe('rows of a table', () => {
+    const t1 = { id: 't1', part: 'table', columns: ['決めたこと', '理由'], rows: [['a', '1'], ['b', '2'], ['c', '3']], accentRows: [1] };
+    it('move, add (empty cells) and delete as items', () => {
+        const l = itemList(def('table'), t1, 'rows');
+        expect(itemOp('t1', l, 'move', 0, { block: t1, to: 2 }).value.map((r) => r[0])).toEqual(['b', 'c', 'a']);
+        expect(itemOp('t1', l, 'add', 0, { block: t1 }).value[1]).toEqual(['', '']);
+        expect(itemOp('t1', l, 'del', 1, { block: t1 })).toEqual({ op: 'set', id: 't1', field: 'rows.1', value: null });
+    });
+    it('keep the accented row marked where it went', () => {
+        const l = itemList(def('table'), t1, 'rows');
+        const after = itemOp('t1', l, 'move', 0, { block: t1, to: 2 }).value;
+        expect(remapAccentRows(t1.accentRows, t1.rows, after)).toEqual([3]);
+        expect(remapAccentRows(t1.accentRows, t1.rows, t1.rows.slice(1))).toEqual([]);
+        expect(remapAccentRows(t1.accentRows, t1.rows, t1.rows)).toBeNull();
     });
 });

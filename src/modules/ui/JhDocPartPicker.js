@@ -3,11 +3,39 @@ import { t } from '../utils/I18n.js';
 /**
  * JhDocPartPicker.js — JH Doc View で、ブロックの後ろに足す部品を選ぶ。
  *
- * その場所に置ける部品だけを並べる (JhDocHost の partChoices)。上の欄で名前と用途を絞り込み、
- * ↑/↓ で選んで Enter で足す。Esc で閉じる。足したブロックは部品の見本のデータで始まる。
+ * その場所に置ける部品だけを並べる (JhDocHost の partChoices)。左で分類を選び、上の欄で名前と用途を絞り込み、
+ * ↑/↓ で選んで Enter で足す。←/→ で分類を変える。Esc で閉じる。
+ * 右には選んでいる部品の見本 (足したときに入る中身) を、今の文書のテーマで描いて出す。
+ * 足したブロックは部品の見本のデータで始まる。
  */
 
 const STYLE_ID = 'jhdoc-part-picker-styles';
+
+/** 部品の分類 (並べる順)。ここにない部品は「その他」、自作部品 (x-) は「自作部品」 */
+const CATEGORIES = [
+    ['text', ['text', 'heading', 'list', 'callout', 'quote', 'code']],
+    ['layout', ['columns', 'group', 'card', 'compare', 'stack3d']],
+    ['numbers', ['stat', 'stats', 'table', 'deflist', 'glossary', 'chart']],
+    ['figures', ['flow', 'timeline', 'diagram', 'er-diagram', 'seq-diagram', 'swimlane', 'terminal']],
+    ['work', ['procedure', 'checklist', 'image']],
+    ['frame', ['section', 'toc', 'revision-history', 'slide', 'placeholder']],
+];
+
+/** 分類の名前 (エディタの言語で。開くたびに引く) */
+function categoryLabels() {
+    return {
+        text: t('Text and lists'), layout: t('Side by side'), numbers: t('Numbers and tables'),
+        figures: t('Flows and figures'), work: t('Work'), frame: t('Document frame'),
+        custom: t('Custom parts'), other: t('Other'),
+    };
+}
+
+/** 部品の分類の id */
+export function partCategory(name) {
+    if (String(name).startsWith('x-')) return 'custom';
+    const c = CATEGORIES.find(([, names]) => names.includes(name));
+    return c ? c[0] : 'other';
+}
 
 function injectStyles() {
     if (document.getElementById(STYLE_ID)) return;
@@ -21,16 +49,32 @@ function injectStyles() {
         background: var(--bg-color); color: var(--text-color);
         border: 1px solid var(--border-color); border-radius: 4px;
     }
-    #jhdoc-part-overlay .jp-list { display: flex; flex-direction: column; gap: 2px; max-height: 52vh; overflow-y: auto; }
+    #jhdoc-part-overlay .jp-main { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) minmax(0, 1.25fr); gap: 10px; min-height: 0; }
+    #jhdoc-part-overlay .jp-cats { display: flex; flex-direction: column; gap: 1px; }
+    #jhdoc-part-overlay .jp-cat {
+        display: flex; justify-content: space-between; gap: 6px; padding: 5px 8px; text-align: left; cursor: pointer;
+        font: inherit; font-size: 12px; color: var(--text-color); background: none; border: 0; border-left: 2px solid transparent; border-radius: 0;
+    }
+    #jhdoc-part-overlay .jp-cat:hover { background: var(--hover-color); }
+    #jhdoc-part-overlay .jp-cat.sel { border-left-color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 12%, transparent); font-weight: 600; }
+    #jhdoc-part-overlay .jp-cat-n { opacity: 0.55; font-size: 11px; font-weight: normal; }
+    #jhdoc-part-overlay .jp-list { display: flex; flex-direction: column; gap: 2px; max-height: 56vh; overflow-y: auto; }
+    #jhdoc-part-overlay .jp-group { margin: 6px 4px 2px; font-size: 10.5px; font-weight: 600; opacity: 0.6; }
+    #jhdoc-part-overlay .jp-group:first-child { margin-top: 0; }
     #jhdoc-part-overlay .jp-item {
-        display: grid; grid-template-columns: 9em 1fr; gap: 8px; padding: 5px 10px; align-items: baseline;
+        display: flex; flex-direction: column; gap: 1px; padding: 5px 9px;
         text-align: left; cursor: pointer; font: inherit; color: var(--text-color);
         background: none; border: 1px solid transparent; border-radius: 4px;
     }
     #jhdoc-part-overlay .jp-item:hover { background: var(--hover-color); }
     #jhdoc-part-overlay .jp-item.sel { border-color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 10%, transparent); }
-    #jhdoc-part-overlay .jp-name { font-size: 13px; font-weight: 600; font-family: var(--font-mono, monospace); }
-    #jhdoc-part-overlay .jp-use { font-size: 11px; opacity: 0.75; }
+    #jhdoc-part-overlay .jp-name { font-size: 12.5px; font-weight: 600; font-family: var(--font-mono, monospace); }
+    #jhdoc-part-overlay .jp-use { font-size: 11px; opacity: 0.75; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    #jhdoc-part-overlay .jp-preview { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    #jhdoc-part-overlay .jp-preview-head { font-size: 11px; opacity: 0.7; }
+    #jhdoc-part-overlay .jp-frame { width: 100%; height: 300px; border: 1px solid var(--border-color); border-radius: 4px; background: #fff; }
+    #jhdoc-part-overlay .jp-preview-msg { font-size: 11px; opacity: 0.7; padding: 6px 2px; }
+    #jhdoc-part-overlay .jp-preview-msg:empty { display: none; }
     #jhdoc-part-overlay .jp-foot { font-size: 11px; opacity: 0.55; }
     #jhdoc-part-overlay .jp-msg { font-size: 12px; opacity: 0.75; padding: 8px 2px; }
     `;
@@ -39,9 +83,11 @@ function injectStyles() {
 
 export const JhDocPartPicker = {
     /**
-     * @param {{ parts: Array<{ name: string, use: string }>, onPick: (name: string) => void }} opts
+     * @param {{ parts: Array<{ name: string, use: string }>, onPick: (name: string) => void,
+     *           preview?: (name: string) => Promise<string|null> }} opts
+     *   preview は部品の見本を描いた HTML (描けなければ null)
      */
-    show({ parts = [], onPick } = {}) {
+    show({ parts = [], onPick, preview = null } = {}) {
         injectStyles();
         document.getElementById('jhdoc-part-overlay')?.remove();
 
@@ -50,7 +96,7 @@ export const JhDocPartPicker = {
         overlay.className = 'tab-search-overlay';
         const box = document.createElement('div');
         box.className = 'tab-search-container';
-        box.style.cssText = 'width: 520px; max-width: 92vw; align-self: flex-start; height: auto; max-height: none; display: flex; flex-direction: column; gap: 10px; padding: 16px;';
+        box.style.cssText = 'width: 900px; max-width: 96vw; align-self: flex-start; height: auto; max-height: none; display: flex; flex-direction: column; gap: 10px; padding: 16px;';
 
         const head = document.createElement('div');
         const title = document.createElement('div');
@@ -66,25 +112,70 @@ export const JhDocPartPicker = {
         input.className = 'jp-input';
         input.placeholder = t('Filter parts');
 
+        const main = document.createElement('div');
+        main.className = 'jp-main';
+        const cats = document.createElement('div');
+        cats.className = 'jp-cats';
+        cats.setAttribute('role', 'tablist');
         const list = document.createElement('div');
         list.className = 'jp-list';
         list.setAttribute('role', 'listbox');
+        const pv = document.createElement('div');
+        pv.className = 'jp-preview';
+        const pvHead = document.createElement('div');
+        pvHead.className = 'jp-preview-head';
+        const frame = document.createElement('iframe');
+        frame.className = 'jp-frame';
+        frame.setAttribute('sandbox', 'allow-scripts');
+        frame.title = t('Preview');
+        const pvMsg = document.createElement('div');
+        pvMsg.className = 'jp-preview-msg';
+        pv.append(pvHead, frame, pvMsg);
+        if (!preview) pv.style.display = 'none';
+        main.append(cats, list, pv);
 
         const foot = document.createElement('div');
         foot.className = 'jp-foot';
-        foot.textContent = t('↑ ↓ part · Enter add · Esc cancel');
+        foot.textContent = t('← → category · ↑ ↓ part · Enter add · Esc cancel');
 
-        box.append(head, input, list, foot);
+        box.append(head, input, main, foot);
         overlay.appendChild(box);
         document.body.appendChild(overlay);
         input.focus();
 
+        // 分類: すべて + 部品のある分類だけ
+        const LABELS = categoryLabels();
+        const present = [['all', t('All'), parts.length]];
+        for (const id of [...CATEGORIES.map((c) => c[0]), 'custom', 'other']) {
+            const n = parts.filter((p) => partCategory(p.name) === id).length;
+            if (n) present.push([id, LABELS[id], n]);
+        }
+        const labelOf = (id) => (present.find((c) => c[0] === id) || [])[1] || id;
+        let cat = 'all';
         let shown = [];
         let index = 0;
+        let pvSeq = 0;
+        let pvTimer = 0;
 
         const close = () => {
+            clearTimeout(pvTimer);
             overlay.remove();
             document.removeEventListener('keydown', onKey, true);
+        };
+        const showPreview = (p) => {
+            if (!preview || !p) return;
+            pvHead.textContent = `${p.name} — ${t('what is added')}`;
+            clearTimeout(pvTimer);
+            const seq = ++pvSeq;
+            // ↑↓ で続けて動かしている間は描かない
+            pvTimer = setTimeout(async () => {
+                let html = null;
+                try { html = await preview(p.name); } catch (_) { html = null; }
+                if (seq !== pvSeq || !overlay.isConnected) return;
+                pvMsg.textContent = html ? '' : t('No preview for this part.');
+                frame.style.visibility = html ? 'visible' : 'hidden';
+                if (html) frame.srcdoc = html;
+            }, 120);
         };
         const setSel = (i) => {
             if (!shown.length) return;
@@ -93,6 +184,7 @@ export const JhDocPartPicker = {
             els.forEach((el, n) => el.classList.toggle('sel', n === index));
             const el = els[index];
             if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' });
+            showPreview(shown[index]);
         };
         const pick = () => {
             const p = shown[index];
@@ -100,9 +192,38 @@ export const JhDocPartPicker = {
             close();
             if (typeof onPick === 'function') onPick(p.name);
         };
+        const fillCats = () => {
+            cats.replaceChildren(...present.map(([id, label, n], k) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = `jp-cat${id === cat ? ' sel' : ''}`;
+                b.setAttribute('role', 'tab');
+                b.setAttribute('aria-selected', String(id === cat));
+                const l = document.createElement('span');
+                l.textContent = label;
+                const c = document.createElement('span');
+                c.className = 'jp-cat-n';
+                c.textContent = String(n);
+                b.append(l, c);
+                b.onclick = () => { setCat(k); input.focus(); };
+                return b;
+            }));
+        };
+        const setCat = (k) => {
+            const i = ((k % present.length) + present.length) % present.length;
+            cat = present[i][0];
+            fillCats();
+            fill();
+        };
         const fill = () => {
             const q = input.value.trim().toLowerCase();
-            shown = q ? parts.filter((p) => p.name.includes(q) || p.use.toLowerCase().includes(q)) : parts.slice();
+            // 絞り込み中は分類をまたいで探す
+            const inCat = (p) => q || cat === 'all' || partCategory(p.name) === cat;
+            const order = [...CATEGORIES.map((c) => c[0]), 'custom', 'other'];
+            shown = parts.filter((p) => inCat(p) && (!q || p.name.includes(q) || p.use.toLowerCase().includes(q)))
+                .map((p, n) => ({ p, n }))
+                .sort((a, b) => (order.indexOf(partCategory(a.p.name)) - order.indexOf(partCategory(b.p.name))) || (a.n - b.n))
+                .map((x) => x.p);
             if (!shown.length) {
                 const msg = document.createElement('div');
                 msg.className = 'jp-msg';
@@ -110,7 +231,17 @@ export const JhDocPartPicker = {
                 list.replaceChildren(msg);
                 return;
             }
-            list.replaceChildren(...shown.map((p, n) => {
+            const rows = [];
+            let group = null;
+            shown.forEach((p, n) => {
+                const g = partCategory(p.name);
+                if ((cat === 'all' || q) && g !== group) {
+                    group = g;
+                    const h = document.createElement('div');
+                    h.className = 'jp-group';
+                    h.textContent = labelOf(g);
+                    rows.push(h);
+                }
                 const item = document.createElement('button');
                 item.type = 'button';
                 item.className = 'jp-item';
@@ -121,11 +252,13 @@ export const JhDocPartPicker = {
                 const use = document.createElement('span');
                 use.className = 'jp-use';
                 use.textContent = p.use;
+                item.title = p.use;
                 item.append(nameEl, use);
                 item.onmouseenter = () => setSel(n);
                 item.onclick = () => { setSel(n); pick(); };
-                return item;
-            }));
+                rows.push(item);
+            });
+            list.replaceChildren(...rows);
             setSel(0);
         };
 
@@ -134,11 +267,18 @@ export const JhDocPartPicker = {
             if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); pick(); return; }
             if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); setSel(index + 1); return; }
             if (e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); setSel(index - 1); return; }
+            // ←/→ は、絞り込みの欄が空のときだけ分類を変える (文字があるときはカーソルを動かす)
+            if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !input.value) {
+                e.preventDefault(); e.stopPropagation();
+                setCat(present.findIndex((c) => c[0] === cat) + (e.key === 'ArrowRight' ? 1 : -1));
+                return;
+            }
             if (e.target !== input) e.stopPropagation();
         };
         document.addEventListener('keydown', onKey, true);
         overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
         input.addEventListener('input', fill);
+        fillCats();
         fill();
     },
 };

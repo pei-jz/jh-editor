@@ -313,17 +313,27 @@ function changesPanel(diff, doc, catalog) {
     return blockLabel(found) || id;
   };
   const link = (id) => element('a', { href: '#' + id, class: 'jh-ref' }, label(id));
+  // 一覧の行を押すと、その場所へ移って光らせる (runtime/changes.js)。欄があれば欄を、なければブロックを
+  const go = (id, field = null) => (id ? { class: 'jh-change-go', 'data-target': id, 'data-field': field || null, title: 'クリックでその場所へ' } : {});
+  const metaGo = (path) => {
+    const r = /^requests\.(\d+)(\.|$)/.exec(path);
+    if (r) {
+      const q = Array.isArray(doc.requests) ? doc.requests[Number(r[1])] : null;
+      return q && q.target ? go(q.target, q.field) : {};
+    }
+    return /^meta\.(title|subtitle|docNo|date|author)$/.test(path) ? { class: 'jh-change-go', 'data-doc': path, title: 'クリックでその場所へ' } : {};
+  };
   const group = (title, cls, items) => (items.length ? element('section', { class: ['jh-change-group', cls] }, [
     element('h3', {}, `${title} ${items.length} 件`),
     element('ul', {}, items),
   ]) : null);
   const panel = element('aside', { class: 'jh-change-panel', id: 'jh-change-panel', hidden: true, 'aria-label': '変更点' }, [
     element('div', { class: 'jh-change-head' }, total ? `前の版からの変更 ${total} 件` : '前の版からの変更はありません'),
-    group('追加', 'is-added', diff.added.map((a) => element('li', {}, [link(a.id), element('span', { class: 'jh-change-part' }, a.part)]))),
-    group('変更', 'is-changed', diff.changed.map((c) => element('li', {}, [
+    group('追加', 'is-added', diff.added.map((a) => element('li', go(a.id), [link(a.id), element('span', { class: 'jh-change-part' }, a.part)]))),
+    group('変更', 'is-changed', diff.changed.map((c) => element('li', go(c.id), [
       link(c.id),
       element('span', { class: 'jh-change-part' }, c.part),
-      element('ul', { class: 'jh-change-fields' }, c.fields.slice(0, 6).map((f) => element('li', {}, [
+      element('ul', { class: 'jh-change-fields' }, c.fields.slice(0, 6).map((f) => element('li', go(c.id, f.field), [
         element('code', {}, f.field),
         ' ',
         f.words ? wordsHtml(f.words) : [element('del', {}, shortValue(f.before)), ' → ', element('ins', {}, shortValue(f.after))],
@@ -338,7 +348,7 @@ function changesPanel(diff, doc, catalog) {
         const name = m.path === 'meta.revisions' ? '改訂履歴' : '承認';
         return element('li', {}, m.after === undefined ? [`${name}から削除: `, element('del', {}, row(m.before))] : [`${name}に追加: `, element('ins', {}, row(m.after))]);
       }
-      return element('li', {}, [element('code', {}, m.path), ' ', element('del', {}, row(m.before)), ' → ', element('ins', {}, row(m.after))]);
+      return element('li', metaGo(m.path), [element('code', {}, m.path), ' ', element('del', {}, row(m.before)), ' → ', element('ins', {}, row(m.after))]);
     })),
   ]);
   const toggle = element('button', { type: 'button', class: 'jh-change-toggle', 'aria-pressed': 'false', 'aria-controls': 'jh-change-panel' }, `変更点を表示 (${total})`);

@@ -668,7 +668,7 @@
 }
 
 .tnp-tabs.is-scrolling::-webkit-scrollbar-thumb {
-    background-color: color-mix(in srgb, var(--scrollbar-thumb, rgba(0, 0, 0, 0.26)) 40%, transparent);
+    background-color: color-mix(in srgb, var(--scrollbar-thumb, rgba(0, 0, 0, 0.26)) 78%, var(--text-color, #000));
 }
 
 .tnp-tab-item {

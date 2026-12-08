@@ -98,16 +98,18 @@ body.display-mode-compact p {
     transition: background-color 0.18s ease;
 }
 
-/* Only while actually scrolling, and barely there. The themes' colours are
-   for the thumb in hand, so they are thinned here rather than in each theme. */
+/* Only while actually scrolling. It used to be thinned to 40% of the theme's
+   colour, which on the paper-like themes left the thumb hard to find at all;
+   now it is the theme's colour leaned a little towards the text colour, so it
+   reads on every background without being heavy. */
 .is-scrolling::-webkit-scrollbar-thumb {
-    background-color: color-mix(in srgb, var(--scrollbar-thumb, rgba(0, 0, 0, 0.28)) 40%, transparent);
+    background-color: color-mix(in srgb, var(--scrollbar-thumb, rgba(0, 0, 0, 0.28)) 78%, var(--text-color, #000));
 }
 
-/* The thumb can still be found and grabbed where it was. */
+/* The thumb can still be found and grabbed where it was — darker in hand. */
 ::-webkit-scrollbar-thumb:hover,
 ::-webkit-scrollbar-thumb:active {
-    background-color: var(--scrollbar-thumb, rgba(0, 0, 0, 0.28));
+    background-color: color-mix(in srgb, var(--scrollbar-thumb, rgba(0, 0, 0, 0.28)) 58%, var(--text-color, #000));
 }
 
 /* Only where ::-webkit-scrollbar does not exist. Chromium drops every

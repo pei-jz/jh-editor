@@ -227,6 +227,8 @@ export function newRow(list, data, label = 'New') {
         while (used.has(`${base}-${n}`)) n++;
         return `${base}-${n}`;
     };
+    // 表の行は、列の数だけ空のセル
+    if (list.table) return Array.isArray(data && data.columns) ? data.columns.map(() => '') : [''];
     // 文字でも書ける並びは、今の項目がみな文字なら文字で足す
     if (list.mixed && list.rows.every((r) => typeof r === 'string')) return label;
     if (list.strings) {
@@ -311,12 +313,13 @@ export function listShape(path) {
 
 /**
  * 部品の中で、項目として足す・消す・動かせる並び。{ 形 (items.items): [真偽の欄 (required など)] }。
- * 表 (行と列は表の取っ手で直す) と、図・グラフ (データの表で直す) は含めない
+ * 表は行 (rows) だけ (列は表の取っ手で足す・消す)。図・グラフ (データの表で直す) は含めない
  */
 export function itemShapes(def) {
     const root = def && def.schema;
     const out = {};
-    if (!root || !root.properties || def.name === 'table') return out;
+    if (def && def.name === 'table') return { rows: [] };
+    if (!root || !root.properties) return out;
     const walk = (props, prefix, depth) => {
         for (const [k, p0] of Object.entries(props || {})) {
             const p = resolve(p0, root);
@@ -337,6 +340,10 @@ export function itemShapes(def) {
 
 /** ブロックの中の並びを、表の形 (newRow に渡せる形) にする。なければ null */
 export function itemList(def, block, path) {
+    // 表の行はセルの並び (名前のない配列) なので、行をそのまま項目にする
+    if (def && def.name === 'table' && path === 'rows') {
+        return Array.isArray(block && block.rows) ? { key: 'rows', strings: false, table: true, columns: [], rows: block.rows, starts: [], refs: {} } : null;
+    }
     const s = schemaAt(def, path);
     if (!s || s.type !== 'array') return null;
     const l = buildList(path, s, valueAt(block, path), def.schema, { mixed: true });
@@ -439,4 +446,14 @@ export function freshCopy(block, doc) {
     };
     rename(copy);
     return copy;
+}
+
+/**
+ * 表の行を動かした・足した・消したあとの accentRows (1 から数える行番号)。
+ * before / after は行の並び (同じ行は同じもの)。消えた行の印は外す。変わらなければ null
+ */
+export function remapAccentRows(accent, before, after) {
+    if (!Array.isArray(accent) || !accent.length) return null;
+    const next = accent.map((n) => after.indexOf(before[n - 1]) + 1).filter((n) => n > 0).sort((a, b) => a - b);
+    return JSON.stringify(next) === JSON.stringify(accent) ? null : next;
 }
