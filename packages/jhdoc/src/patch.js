@@ -17,7 +17,8 @@
 //   { op: 'move', id, parent?, slot?, index? | before? | after? }        ブロックを移す
 //   { op: 'delete', id }                               ブロックを消す
 //   { op: 'set-doc', path: 'meta.title', value }       body 以外の値 (meta・theme など) を書き換える
-//   { op: 'request', target, field?, text }           AI (と人) への頼みを足す (requests の末尾。id は req-N を付ける)
+//   { op: 'request', target, field?, quote?, text }   AI (と人) への頼みを足す (requests の末尾。id は req-N を付ける)。
+//        quote はその欄の中で選んだ文言 (原文のまま)
 //   { op: 'resolve-request', id, reply? }              頼みを済みにする (reply に何をしたかを書ける)
 //   { op: 'delete-request', id }                       頼みを消す
 //   { op: 'bump', version?, date?, author?, summary? } 版を上げる (仕様 16.1)。ほかの操作のあとに当て、
@@ -521,7 +522,8 @@ function requestSteps(doc, op, slots, i) {
     const used = new Set((list || []).map((q) => q && q.id));
     let n = (list || []).length + 1;
     while (used.has(`req-${n}`)) n++;
-    const entry = { id: `req-${n}`, target: op.target, ...(op.field ? { field: String(op.field) } : {}), text, status: 'open' };
+    const entry = { id: `req-${n}`, target: op.target, ...(op.field ? { field: String(op.field) } : {}),
+      ...(op.field && typeof op.quote === 'string' && op.quote.trim() ? { quote: op.quote.trim() } : {}), text, status: 'open' };
     return list
       ? [{ op: 'seq-insert', path: 'requests', index: list.length, value: entry }]
       : [{ op: 'set-doc', path: 'requests', value: [entry] }];

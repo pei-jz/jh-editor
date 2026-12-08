@@ -5,12 +5,12 @@ import { isAtSavedState } from '../utils/DirtyState.js';
 import { recordDeckEdit, undoDeckEdit } from '../utils/DeckHost.js';
 import {
     buildDoc, blockRanges, problemRange, problemText, findBlock, fieldValue,
-    minimalChange, applyOps, headVersion, loadEngine, blockSlots, moveOp, partChoices, newBlockFor,
+    minimalChange, applyOps, headVersion, loadEngine, blockSlots, blockPlace, moveOp, partChoices, newBlockFor,
     themeChoices, partDefaultChoices, customThemeText, customPartText, localDate,
 } from '../utils/JhDocHost.js';
 import { State } from '../core/Store.js';
 import { withBridge, BRIDGE_TAG } from '../utils/JhDocBridge.js';
-import { hasDataPanel } from '../utils/JhDocData.js';
+import { hasDataPanel, itemShapes, itemList, itemOp } from '../utils/JhDocData.js';
 import { renderDataPanel } from '../ui/JhDocDataPanel.js';
 
 /** 表のセル (rows.行.列) か */
@@ -310,6 +310,11 @@ export class JhDocView extends BaseView {
                     'cover-add': t('Add this to the cover'),
                 data: t('Edit the data of this figure in a table'), 'data.s': t('Data'),
                 dataParts: this._dataParts(),
+                    items: this._itemShapes(),
+                    grip: t('Drag to move this block'), igrip: t('Drag to move within this part. Click for more.'),
+                    'item-add': t('Add an item below'), 'item-del': t('Delete this item'), flag: t('Turn on / off'),
+                    'flag.required': t('Required'), 'flag.accent': t('Accent'),
+                    ask: t('Ask AI about the selected words'), 'ask.s': t('Ask AI about this'),
                     'meta.subtitle': t('+ Subtitle'), 'meta.docNo': t('+ Document number'), 'meta.date': t('+ Cover date'), 'meta.author': t('+ Cover author'),
                 });
                 this._postRequests();
@@ -337,7 +342,14 @@ export class JhDocView extends BaseView {
                 break;
             case 'block-action':
                 if (/^(row|col)-(add|del)$/.test(d.action)) this._tableAction(d.id, d.action, d.cell);
+                else if (d.action === 'move-to') this._moveTo(d.id, d.target, d.pos);
                 else this._blockAction(d.id, d.action);
+                break;
+            case 'item-action':
+                this._itemAction(d);
+                break;
+            case 'ask-ai':
+                this._askAi(d.id, d.field, d.quote);
                 break;
             default:
                 break;
@@ -500,6 +512,66 @@ export class JhDocView extends BaseView {
             if (text == null || !String(text).trim()) return;
             if (await this._applyOps([{ op: 'request', target: id, text: String(text).trim() }])) this._openRequests(true);
         }
+    }
+
+    /** 左の取っ手のドラッグ: target のブロックの前 (before) か後 (after) へ移す。置けない所なら検証が理由を知らせる */
+    async _moveTo(id, target, pos) {
+        const doc = this.result && this.result.doc;
+        if (!doc || !id || !target) return;
+        id = this._realBlockId(id);
+        target = this._realBlockId(target);
+        if (id === target) return;
+        const { catalog } = await loadEngine();
+        const place = blockPlace(doc, target, blockSlots(catalog));
+        if (!place) return;
+        const where = place.parent ? { parent: place.parent.id, slot: place.slot } : {};
+        await this._applyOps([{ op: 'move', id, ...where, [pos === 'after' ? 'after' : 'before']: target }]);
+    }
+
+    /** 部品の中の項目 (チェックリストの行・数字・箇条書きの項目など) を、その並びの中で足す・消す・動かす */
+    async _itemAction({ id, list, index, action, to = null, key = null }) {
+        const doc = this.result && this.result.doc;
+        const catalog = this.result && this.result.catalog;
+        if (!doc || !catalog || !id || typeof list !== 'string') return;
+        if (this._realBlockId(id) !== id) {
+            if (window.showToast) window.showToast(t('This text is part of a custom part. Change it in the part file.'));
+            return;
+        }
+        const block = findBlock(doc, id);
+        const def = block && catalog.parts.get(block.part);
+        const l = def && itemList(def, block, list);
+        if (!l) return;
+        const op = itemOp(id, l, action, Number(index), { block, label: t('New item'), to: to == null ? null : Number(to), key });
+        if (!op) { if (window.showToast) window.showToast(t('It cannot move further.')); return; }
+        await this._applyOps([op]);
+    }
+
+    /** 選んだ文言について AI に頼む (頼みに field と quote を残す) */
+    async _askAi(id, field, quote) {
+        if (!id) return;
+        const alias = this._alias(id, field);
+        if (alias) { id = alias.id; field = alias.field; } else if (this._realBlockId(id) !== id) { id = this._realBlockId(id); field = null; }
+        const q = String(quote || '').trim();
+        const shown = q.length > 40 ? `${q.slice(0, 40)}…` : q;
+        const { showPrompt } = await import('../ui/Dialog.js');
+        const text = await showPrompt(t('What should AI do with "{quote}"? AI reads this through MCP and marks it done.', { quote: shown }), {
+            title: t('Ask AI'), placeholder: t('e.g. Say this more plainly'), okLabel: t('Add'), cancelLabel: t('Cancel'),
+        });
+        if (text == null || !String(text).trim()) return;
+        const op = { op: 'request', target: id, text: String(text).trim(), ...(field ? { field, ...(q ? { quote: q } : {}) } : {}) };
+        if (await this._applyOps([op])) this._openRequests(true);
+    }
+
+    /** 項目として動かせる並び。プレビューへは「部品/並びの形/真偽の欄,…」を ; でつないで渡す */
+    _itemShapes() {
+        const catalog = this.result && this.result.catalog;
+        if (!catalog || !catalog.parts) return '';
+        const out = [];
+        for (const p of catalog.parts.values()) {
+            if (p.custom) continue;
+            for (const [shape, flags] of Object.entries(itemShapes(p))) out.push(`${p.name}/${shape}/${flags.join(',')}`);
+        }
+        return out.join(';');
     }
 
     /**
@@ -790,14 +862,17 @@ export class JhDocView extends BaseView {
 
     _postRequests() {
         const byTarget = new Map();
+        const fields = [];
         for (const q of this._requests()) {
             if (q.status !== 'open') continue;
+            // 欄への頼み (選んだ文言への頼み) は、その欄・その文言に印を付ける
+            if (q.field) { fields.push({ target: q.target, field: q.field, quote: q.quote || null, n: 1, text: q.text }); continue; }
             const e = byTarget.get(q.target) || { target: q.target, n: 0, text: [] };
             e.n++;
             e.text.push(q.text);
             byTarget.set(q.target, e);
         }
-        this._post({ type: 'requests', items: [...byTarget.values()].map((e) => ({ ...e, text: e.text.join('\n') })) });
+        this._post({ type: 'requests', items: [...byTarget.values()].map((e) => ({ ...e, text: e.text.join('\n') })).concat(fields) });
     }
 
     _openRequests(on) {
@@ -815,7 +890,7 @@ export class JhDocView extends BaseView {
         if (this.requestsPanel.hidden) return;
         const head = document.createElement('div');
         head.className = 'jhdoc-problems-head';
-        head.textContent = all.length ? t('Requests to AI') : t('No requests. Hover a block in Edit text mode and press AI to add one.');
+        head.textContent = all.length ? t('Requests to AI') : t('No requests. Select words and press Ask AI, or press AI on a block handle.');
         const close = this._button('', 'close', () => this._openRequests(false), t('Close'));
         close.classList.add('icon-only');
         head.append(close);
@@ -825,7 +900,7 @@ export class JhDocView extends BaseView {
             li.className = `jhdoc-problem jhdoc-request is-${q.status === 'open' ? 'open' : 'done'}`;
             const msg = document.createElement('span');
             msg.className = 'jhdoc-problem-msg';
-            msg.textContent = q.text + (q.reply ? `  →  ${q.reply}` : '');
+            msg.textContent = (q.quote ? `「${q.quote}」 ` : '') + q.text + (q.reply ? `  →  ${q.reply}` : '');
             const where = document.createElement('span');
             where.className = 'jhdoc-problem-where';
             where.textContent = `${q.target}${q.field ? '.' + q.field : ''} · ${q.status === 'open' ? t('open') : t('done')}`;

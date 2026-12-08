@@ -298,7 +298,7 @@ export function validate(doc, catalog, { baseDir, themeDirs = [], partDirs = [] 
       if (typeof q.target === 'string' && !ids.has(q.target)) {
         warn('request', `頼みの対象のブロックがありません: ${q.target} (${q.id})`, { path: p, request: q.id });
       } else if (q.status === 'open') {
-        warn('request', `残っている頼み (${q.id}): ${q.text}`, { id: q.target, path: p, request: q.id, ...(q.field ? { field: q.field } : {}) });
+        warn('request', `残っている頼み (${q.id}): ${q.quote ? `「${q.quote}」について: ` : ''}${q.text}`, { id: q.target, path: p, request: q.id, ...(q.field ? { field: q.field } : {}) });
       }
     });
   }

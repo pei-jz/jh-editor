@@ -299,6 +299,7 @@ export function createTools({ root = process.cwd(), getRoot = null } = {}) {
           text: z.string().optional().describe('request: 頼みの文 (何をどう直してほしいか)'),
           reply: z.string().optional().describe('resolve-request: 何をしたか (人が読む)'),
           field: z.string().optional().describe('set: ブロックの中のキー (入れ子は . で区切る。例: items.0.text)。request: 頼みの対象のキー'),
+          quote: z.string().optional().describe('request: field の中で頼みの対象にする文言 (原文のまま)'),
           path: z.string().optional().describe('set-doc: 文書のキー (例: meta.title, theme.style.heading)'),
           value: z.any().optional().describe('set / set-doc: 新しい値 (null でキーを消す)'),
           block: z.record(z.string(), z.any()).optional().describe('replace / insert: ブロック (id と part を含む)'),
@@ -558,5 +559,5 @@ export const GUIDE_RULES = [
   '正式な文書の版を上げるときは patch_doc の bump を使う (改訂履歴の summary は差分から下書きされるので、人に確かめてもらう)',
   '組織の決まった形 (決定事項・リスクなど) は、ワークスペースの parts/ に自作部品 (x-名前) があればそれを使う。get_guide の customParts を見る',
   '部品の見た目の既定 (いつも accent のカードなど) は theme.parts か自作テーマの parts で決める。ブロックごとに同じ variant を書き並べない',
-  '文書の requests は人が残した頼み。read_doc で読み、target のブロックを直したら resolve-request で済みにし、reply に何をしたかを書く。頼みを消すのは人に任せる',
+  '文書の requests は人が残した頼み。read_doc で読み、target のブロックを直したら resolve-request で済みにし、reply に何をしたかを書く。field と quote があれば、そのブロックの欄の中のその文言についての頼み。頼みを消すのは人に任せる',
 ];

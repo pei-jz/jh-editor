@@ -60,6 +60,33 @@ const REF_LISTS = { lane: ['lanes'] };
 const ENTITY_LISTS = ['nodes', 'participants', 'tables'];
 
 /**
+ * 配列の schema と値から、表の形 (lists の 1 つ) を作る。直せない形なら null。
+ * 形が何通りかあるオブジェクト (端末の行: cmd の行と out の行) は、欄を合わせた 1 つの表にする。
+ * どの欄も必須にはせず、足す行は最初の形の必須の欄で始める
+ */
+function buildList(key, p, value, root) {
+    const it = resolve(p.items, root);
+    const rows = Array.isArray(value) ? value : [];
+    if (it.type === 'string' || it.type === 'number' || it.type === 'integer' || Array.isArray(it.enum)) {
+        const k = kindOf(it, root);
+        return k ? { key, strings: true, columns: [{ key: '', ...k, required: true }], rows, starts: [] } : null;
+    }
+    const branches = Array.isArray(it.anyOf) ? it.anyOf.map((b) => resolve(b, root)) : [it];
+    if (!branches.every((b) => b.type === 'object' && b.properties)) return null;
+    const req = branches.length === 1 ? (it.required || []) : [];
+    const columns = [];
+    for (const b of branches) {
+        for (const [ck, cs] of Object.entries(b.properties)) {
+            if (columns.some((c) => c.key === ck)) continue;
+            const k = kindOf(cs, root);
+            if (k) columns.push({ key: ck, ...k, required: req.includes(ck) });
+        }
+    }
+    const starts = branches.length > 1 ? (branches[0].required || []) : [];
+    return columns.length ? { key, strings: false, columns, rows, starts } : null;
+}
+
+/**
  * data を表の形にする。
  * @returns {{ scalars: object[], lists: object[] } | null}
  *   lists[i] = { key, strings, item?, columns: [{ key, kind, values?, item?, mixed?, required }], rows, refs }
@@ -78,28 +105,8 @@ export function dataModel(def, data) {
             if (k) scalars.push({ key, ...k, value: d[key] });
             continue;
         }
-        const it = resolve(p.items, root);
-        const rows = Array.isArray(d[key]) ? d[key] : [];
-        if (it.type === 'string' || it.type === 'number' || it.type === 'integer' || Array.isArray(it.enum)) {
-            const k = kindOf(it, root);
-            lists.push({ key, strings: true, columns: [{ key: '', ...k, required: true }], rows });
-            continue;
-        }
-        // 形が何通りかあるオブジェクト (端末の行: cmd の行と out の行) は、欄を合わせた 1 つの表にする。
-        // どの欄も必須にはせず、足す行は最初の形の必須の欄で始める
-        const branches = Array.isArray(it.anyOf) ? it.anyOf.map((b) => resolve(b, root)) : [it];
-        if (!branches.every((b) => b.type === 'object' && b.properties)) continue;
-        const req = branches.length === 1 ? (it.required || []) : [];
-        const columns = [];
-        for (const b of branches) {
-            for (const [ck, cs] of Object.entries(b.properties)) {
-                if (columns.some((c) => c.key === ck)) continue;
-                const k = kindOf(cs, root);
-                if (k) columns.push({ key: ck, ...k, required: req.includes(ck) });
-            }
-        }
-        const starts = branches.length > 1 ? (branches[0].required || []) : [];
-        if (columns.length) lists.push({ key, strings: false, columns, rows, starts });
+        const l = buildList(key, p, d[key], root);
+        if (l) lists.push(l);
     }
     // 指す欄 (from / to / lane) に出す候補
     const idsOf = (name) => {
@@ -200,13 +207,13 @@ function usedIds(v, out = new Set()) {
     return out;
 }
 
-const SINGULAR = { nodes: 'node', lanes: 'lane', tables: 'table', participants: 'actor', edges: 'edge', messages: 'message', relations: 'rel' };
+const SINGULAR = { nodes: 'node', lanes: 'lane', tables: 'table', participants: 'actor', edges: 'edge', messages: 'message', relations: 'rel', items: 'item', steps: 'step', layers: 'layer' };
 
 /** 足す行。必須の欄は埋め、名前は data の中でかぶらないものにする */
 export function newRow(list, data, label = 'New') {
     const used = usedIds(data);
     const fresh = () => {
-        const base = SINGULAR[list.key] || 'item';
+        const base = SINGULAR[String(list.key).split('.').pop()] || 'item';
         let n = list.rows.length + 1;
         while (used.has(`${base}-${n}`)) n++;
         return `${base}-${n}`;
@@ -250,4 +257,97 @@ export function rowOp(id, list, action, index, data, label) {
         [rows[index], rows[j]] = [rows[j], rows[index]];
     }
     return { op: 'set', id, field: dataPath(list.key), value: rows };
+}
+
+// ---------------------------------------------------------------------------
+// 部品の中の項目 (チェックリストの行・数字の並び・箇条書きの項目など)
+// ブロックの欄の道筋 (items.3.text) から、項目の並び (items) と番号 (3) を読み、
+// その並びの中だけで足す・消す・動かす。並びの外へは動かさない
+// ---------------------------------------------------------------------------
+
+/** ブロックの中の道筋 (items.0.items) の schema */
+function schemaAt(def, path) {
+    const root = def && def.schema;
+    let s = root;
+    for (const seg of String(path).split('.')) {
+        s = resolve(s, root);
+        if (/^\d+$/.test(seg)) s = s.type === 'array' ? s.items : null;
+        else s = s.properties ? s.properties[seg] : null;
+        if (!s) return null;
+    }
+    return resolve(s, root);
+}
+
+/** 道筋の値 */
+function valueAt(block, path) {
+    let v = block;
+    for (const seg of String(path).split('.')) v = v == null ? undefined : v[seg];
+    return v;
+}
+
+/** 欄の道筋 (items.0.items.1.text) → 項目の並びと番号 ({ list: 'items.0.items', index: 1 })。項目でなければ null */
+export function itemOf(field) {
+    const m = /^(.*[A-Za-z_][\w-]*)\.(\d+)(?:\.|$)/.exec(String(field || ''));
+    return m ? { list: m[1], index: Number(m[2]) } : null;
+}
+
+/** 並びの道筋から番号を除いた形 (items.0.items → items.items)。プレビューに渡す名前 */
+export function listShape(path) {
+    return String(path).split('.').filter((x) => !/^\d+$/.test(x)).join('.');
+}
+
+/**
+ * 部品の中で、項目として足す・消す・動かせる並び。{ 形 (items.items): [真偽の欄 (required など)] }。
+ * 表 (行と列は表の取っ手で直す) と、図・グラフ (データの表で直す) は含めない
+ */
+export function itemShapes(def) {
+    const root = def && def.schema;
+    const out = {};
+    if (!root || !root.properties || def.name === 'table') return out;
+    const walk = (props, prefix, depth) => {
+        for (const [k, p0] of Object.entries(props || {})) {
+            const p = resolve(p0, root);
+            if (p.type !== 'array' || k === 'data' || depth > 3) continue;
+            const it = resolve(p.items, root);
+            const path = prefix ? `${prefix}.${k}` : k;
+            if (it.type === 'string') { out[path] = []; continue; }
+            if (it.type !== 'object' || !it.properties) continue;
+            out[path] = Object.entries(it.properties).filter(([, v]) => resolve(v, root).type === 'boolean').map(([n]) => n);
+            walk(it.properties, path, depth + 1);
+        }
+    };
+    walk(root.properties, '', 0);
+    return out;
+}
+
+/** ブロックの中の並びを、表の形 (newRow に渡せる形) にする。なければ null */
+export function itemList(def, block, path) {
+    const s = schemaAt(def, path);
+    if (!s || s.type !== 'array') return null;
+    const l = buildList(path, s, valueAt(block, path), def.schema);
+    if (l) l.refs = {};
+    return l;
+}
+
+/**
+ * 項目の操作の set。action: up / down / add / del / move (to: 動かす先の番号) / flag (key: 真偽の欄を切り替える)。
+ * 動かせないときは null
+ */
+export function itemOp(id, list, action, index, { block = null, label = 'New', to = null, key = null } = {}) {
+    const rows = list.rows.slice();
+    if (action === 'del') return { op: 'set', id, field: `${list.key}.${index}`, value: null };
+    if (action === 'flag') {
+        const row = rows[index];
+        if (!row || typeof row !== 'object' || !key) return null;
+        return { op: 'set', id, field: `${list.key}.${index}.${key}`, value: row[key] ? null : true };
+    }
+    if (action === 'add') {
+        rows.splice(index == null ? rows.length : index + 1, 0, newRow(list, block || {}, label));
+    } else {
+        const j = action === 'move' ? to : index + (action === 'up' ? -1 : 1);
+        if (j == null || j < 0 || j >= rows.length || j === index) return null;
+        const [it] = rows.splice(index, 1);
+        rows.splice(j, 0, it);
+    }
+    return { op: 'set', id, field: list.key, value: rows };
 }

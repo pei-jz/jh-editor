@@ -97,7 +97,7 @@
     },
     "body": { "$ref": "#/$defs/blocks" },
     "requests": {
-      "description": "AI (と人) への頼み。描画には出ない。target はブロック id、field はその中のキー",
+      "description": "AI (と人) への頼み。描画には出ない。target はブロック id、field はその中のキー、quote はその欄の中で選んだ文言",
       "type": "array",
       "items": {
         "type": "object",
@@ -107,6 +107,7 @@
           "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$" },
           "target": { "type": "string" },
           "field": { "type": "string" },
+          "quote": { "type": "string" },
           "text": { "type": "string", "minLength": 1 },
           "status": { "enum": ["open", "done"] },
           "reply": { "type": "string" }
