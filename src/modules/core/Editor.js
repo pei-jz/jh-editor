@@ -57,7 +57,7 @@ import { showAlert, showConfirm, showDialog } from '../ui/Dialog.js';
 import { largeFileThresholdBytes } from '../utils/LargeFileSetting.js';
 import { isDeckFile, slideIndexAt } from '../utils/DeckHost.js';
 import { isMarkdownFile, hasStructureView, viewSwitchTarget, currentViewLabel, isJhDocName } from '../utils/ViewSwitch.js';
-import { blockRanges } from '../utils/JhDocHost.js';
+import { blockRanges, hasJhDocSource } from '../utils/JhDocHost.js';
 
 // Initialize Plugins
 initDefaultPlugins();
@@ -1039,6 +1039,10 @@ export function renderEditor(targetPane = null) {
             else if (isCsv || isMarkdown) file.viewMode = 'structure';
             else if (isHtml && isDeckFile(file)) file.viewMode = 'deck';
             else file.viewMode = 'text';
+            // JH Doc から書き出した HTML は、元データ (YAML) に戻して直せることを一度だけ知らせる
+            if (isHtml && hasJhDocSource(file.content) && window.showToast) {
+                window.showToast(t('This HTML was written by JH Doc. To edit it, run "Edit This HTML as JH Doc (YAML)" from the + menu or the command palette.'));
+            }
         }
 
         if (file.viewMode === 'deck') {

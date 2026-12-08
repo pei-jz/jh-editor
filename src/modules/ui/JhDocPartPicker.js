@@ -3,8 +3,9 @@ import { t } from '../utils/I18n.js';
 /**
  * JhDocPartPicker.js — JH Doc View で、ブロックの後ろに足す部品を選ぶ。
  *
- * その場所に置ける部品だけを並べる (JhDocHost の partChoices)。左で分類を選び、上の欄で名前と用途を絞り込み、
- * ↑/↓ で選んで Enter で足す。←/→ で分類を変える。Esc で閉じる。
+ * その場所に置ける部品だけを並べる (JhDocHost の partChoices)。左で分類を選び、上の欄で名前と用途を絞り込む。
+ * クリックや ↑/↓ では選ぶだけ (右の見本が変わる)。足すのは Enter・ダブルクリック・「足す」のボタン。
+ * ←/→ で分類を変える。Esc で閉じる。
  * 右には選んでいる部品の見本 (足したときに入る中身) を、今の文書のテーマで描いて出す。
  * 足したブロックは部品の見本のデータで始まる。
  */
@@ -75,6 +76,13 @@ function injectStyles() {
     #jhdoc-part-overlay .jp-frame { width: 100%; height: 300px; border: 1px solid var(--border-color); border-radius: 4px; background: #fff; }
     #jhdoc-part-overlay .jp-preview-msg { font-size: 11px; opacity: 0.7; padding: 6px 2px; }
     #jhdoc-part-overlay .jp-preview-msg:empty { display: none; }
+    #jhdoc-part-overlay .jp-preview-foot { display: flex; justify-content: flex-end; gap: 8px; align-items: center; }
+    #jhdoc-part-overlay .jp-add {
+        padding: 6px 16px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+        color: var(--text-on-primary, #fff); background: var(--primary-color); border: 1px solid var(--primary-color); border-radius: 4px;
+    }
+    #jhdoc-part-overlay .jp-add:hover { filter: brightness(1.1); }
+    #jhdoc-part-overlay .jp-add:disabled { opacity: 0.5; cursor: default; }
     #jhdoc-part-overlay .jp-foot { font-size: 11px; opacity: 0.55; }
     #jhdoc-part-overlay .jp-msg { font-size: 12px; opacity: 0.75; padding: 8px 2px; }
     `;
@@ -130,13 +138,21 @@ export const JhDocPartPicker = {
         frame.title = t('Preview');
         const pvMsg = document.createElement('div');
         pvMsg.className = 'jp-preview-msg';
-        pv.append(pvHead, frame, pvMsg);
-        if (!preview) pv.style.display = 'none';
+        const pvFoot = document.createElement('div');
+        pvFoot.className = 'jp-preview-foot';
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.className = 'jp-add';
+        addBtn.textContent = t('Add');
+        addBtn.onclick = () => pick();
+        pvFoot.append(addBtn);
+        pv.append(pvHead, frame, pvMsg, pvFoot);
+        if (!preview) { frame.style.display = 'none'; pvHead.style.display = 'none'; }
         main.append(cats, list, pv);
 
         const foot = document.createElement('div');
         foot.className = 'jp-foot';
-        foot.textContent = t('← → category · ↑ ↓ part · Enter add · Esc cancel');
+        foot.textContent = t('Click to look · ← → category · ↑ ↓ part · Enter or double-click to add · Esc cancel');
 
         box.append(head, input, main, foot);
         overlay.appendChild(box);
@@ -224,6 +240,7 @@ export const JhDocPartPicker = {
                 .map((p, n) => ({ p, n }))
                 .sort((a, b) => (order.indexOf(partCategory(a.p.name)) - order.indexOf(partCategory(b.p.name))) || (a.n - b.n))
                 .map((x) => x.p);
+            addBtn.disabled = !shown.length;
             if (!shown.length) {
                 const msg = document.createElement('div');
                 msg.className = 'jp-msg';
@@ -254,8 +271,9 @@ export const JhDocPartPicker = {
                 use.textContent = p.use;
                 item.title = p.use;
                 item.append(nameEl, use);
-                item.onmouseenter = () => setSel(n);
-                item.onclick = () => { setSel(n); pick(); };
+                // クリックは選ぶだけ (見本を見る)。足すのはダブルクリック・Enter・「足す」
+                item.onclick = () => { setSel(n); input.focus(); };
+                item.ondblclick = () => { setSel(n); pick(); };
                 rows.push(item);
             });
             list.replaceChildren(...rows);

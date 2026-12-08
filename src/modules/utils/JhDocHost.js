@@ -12,6 +12,50 @@
 import { invoke } from '@tauri-apps/api/core';
 import { parseDocument, isMap, isSeq, isScalar } from 'yaml';
 
+// ---------------------------------------------------------------------------
+// 書き出した HTML から、元の文書 (YAML) に戻す
+// ---------------------------------------------------------------------------
+
+const SOURCE_RE = /<script type="application\/jhdoc\+json" id="jhdoc-source">([\s\S]*?)<\/script>/;
+
+/** JH Doc から書き出した HTML で、元データ (script#jhdoc-source) を埋め込んでいるか */
+export function hasJhDocSource(html) {
+    return SOURCE_RE.test(String(html || ''));
+}
+
+/**
+ * HTML に埋め込んだ元データを、.jhdoc.yaml の原文にする。元データがない・読めないときは null。
+ * 埋め込んであるのはデータだけなので、元の原文のコメントと書き方 (流れの [a, b] など) は戻らない。
+ * 頼み (requests) は書き出すときに外しているので入らない
+ */
+export async function yamlFromHtml(html, name = '') {
+    const m = SOURCE_RE.exec(String(html || ''));
+    if (!m) return null;
+    let doc;
+    try { doc = JSON.parse(m[1]); } catch (_) { return null; }
+    if (!doc || typeof doc !== 'object' || Array.isArray(doc) || doc.jhdoc == null) return null;
+    const { Document, visit, isSeq: seqNode, isScalar: scalarNode } = await import('yaml');
+    const ydoc = new Document(doc);
+    // 手で書く JH Doc と同じく、短い値の並び ([a, 1]) と、並びの中の小さな組 ({ id: a, text: … }) は 1 行で書く
+    const short = (node) => JSON.stringify(node.toJSON()).length <= 100;
+    visit(ydoc, {
+        Seq(_, node) { if (node.items.length && node.items.every((i) => scalarNode(i)) && short(node)) node.flow = true; },
+        Map(_, node, path) {
+            const parent = path[path.length - 1];
+            if (seqNode(parent) && node.items.every((p) => scalarNode(p.value) || (seqNode(p.value) && p.value.flow)) && short(node)) node.flow = true;
+        },
+    });
+    const from = name ? ` ${name}` : '';
+    const head = `# JH Doc (${doc.type || 'document'})。書き出した HTML${from} に埋め込まれた元データから作成。データだけを書く (HTML / CSS は書けない)\n`;
+    return head + ydoc.toString({ lineWidth: 0, flowCollectionPadding: false });
+}
+
+/** HTML の名前から、戻した文書の名前 (report.html → report.jhdoc.yaml) */
+export function jhdocNameForHtml(name) {
+    const base = String(name || 'document').replace(/^.*[\\/]/, '').replace(/\.html?$/i, '');
+    return `${base || 'document'}.jhdoc.yaml`;
+}
+
 /** .jhdoc.yaml / .jhdoc.yml / .jhdoc.json か (名前で決める) */
 export function isJhDocFile(file) {
     const name = ((file && (file.path || file.name)) || '').toLowerCase();

@@ -558,6 +558,7 @@ async function bootstrap() {
                 { icon: 'file-plus', label: t('New File'), hint: shortcuts.bindingFor('app:new-file'), action: () => createNewFileAction() },
                 { icon: 'note', label: t('New Note'), hint: shortcuts.bindingFor('app:new-note'), action: () => NotesPanel.open({ create: true }) },
                 { icon: 'file-plus', label: t('New JH Doc from Blueprint…'), action: () => newJhDoc() },
+                { icon: 'file-code', label: t('Edit This HTML as JH Doc (YAML)'), action: () => jhdocFromHtml() },
                 { type: 'separator' },
                 { icon: 'compare', label: t('Compare Scratch Text'), hint: shortcuts.bindingFor('app:open-compare'), action: () => openCompareEditor() },
             ]);
@@ -700,6 +701,7 @@ async function bootstrap() {
         'app:tab-forward': () => window.app.goTabHistory(1),
         'app:new-file': createNewFileAction,
         'app:new-jhdoc': () => newJhDoc(),
+        'app:jhdoc-from-html': () => jhdocFromHtml(),
         // Ctrl+W closes the tab in the FOCUSED pane (split-aware). In an unsplit
         // editor activePane() is always 'left', so this is a plain close-tab.
         'app:close-tab': () => {
@@ -1196,6 +1198,32 @@ function setupCloseListener() {
     } catch (e) {
         console.error('Failed to setup close listener', e);
     }
+}
+
+/**
+ * 今のタブの HTML (JH Doc から書き出したもの) に埋め込まれた元データを、新しいタブの .jhdoc.yaml にして開く。
+ * 保存先は HTML と同じフォルダの「名前.jhdoc.yaml」(すでにあれば「名前-2.jhdoc.yaml」…)。保存するまで書き込まない
+ */
+async function jhdocFromHtml(file = null) {
+    const f = file || getActiveFile();
+    const { hasJhDocSource, yamlFromHtml, jhdocNameForHtml } = await import('../utils/JhDocHost.js');
+    if (!f || typeof f.content !== 'string' || !hasJhDocSource(f.content)) {
+        if (window.showToast) window.showToast(t('This HTML has no JH Doc data in it (it was not written by JH Doc, or was written without the source).'));
+        return;
+    }
+    const htmlName = (f.path || f.name || '').replace(/^.*[\\/]/, '');
+    const text = await yamlFromHtml(f.content, htmlName);
+    if (!text) { if (window.showToast) window.showToast(t('The JH Doc data in this HTML could not be read.')); return; }
+    let target = jhdocNameForHtml(htmlName);
+    if (f.path) {
+        const dir = f.path.replace(/[\\/][^\\/]*$/, '');
+        const { exists } = await import('../utils/FileSystem.js');
+        const base = target.replace(/\.jhdoc\.yaml$/, '');
+        target = `${dir}/${base}.jhdoc.yaml`;
+        for (let n = 2; await exists(target).catch(() => false); n++) target = `${dir}/${base}-${n}.jhdoc.yaml`;
+    }
+    window.app.createNewTab(target, text);
+    if (window.showToast) window.showToast(t('Opened the JH Doc data of {name}. Save to write {file}.', { name: htmlName || 'HTML', file: target.replace(/^.*[\\/]/, '') }));
 }
 
 /**
