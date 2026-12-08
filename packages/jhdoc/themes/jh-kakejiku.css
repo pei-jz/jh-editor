@@ -1,0 +1,20 @@
+/* @theme jh-kakejiku
+ * @label JH 掛け軸
+ * @description 表装の生成りと藍。改まった報告・説明向け
+ * @tags JH, 和, フォーマル
+ */
+
+/* J.H のアプリ (J.H AI Agent・jh-atlas) のテーマと同じ色。default.css の後に重ねて読み込む */
+:root {
+  --bg: #ece4d2; --fg: #23262d; --muted: #55575e;
+  --surface: #e3dac6; --surface-2: #d8ceb6; --border: #c6b799;
+  --accent: #2f4f7a; --accent-2: #8a2f2f; --accent-3: #a07a2c;
+  --accent-soft: rgba(47, 79, 122, .10); --on-accent: #ffffff; --emph-bg: rgba(160, 122, 44, .22);
+  --jh-texture:
+    repeating-linear-gradient(45deg, rgba(108, 86, 52, .06) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(-45deg, rgba(108, 86, 52, .045) 0 1px, transparent 1px 5px);
+}
+
+/* 文書の地の模様 (古紙・掛け軸)。印刷では消す */
+body { background-image: var(--jh-texture, none); background-size: 180px 180px; }
+@media print { body { background-image: none; } }

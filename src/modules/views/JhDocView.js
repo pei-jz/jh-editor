@@ -10,7 +10,7 @@ import {
 } from '../utils/JhDocHost.js';
 import { State } from '../core/Store.js';
 import { withBridge, BRIDGE_TAG } from '../utils/JhDocBridge.js';
-import { hasDataPanel, itemShapes, itemList, itemOp } from '../utils/JhDocData.js';
+import { hasDataPanel, itemShapes, itemList, itemOp, figureLabel, freshCopy } from '../utils/JhDocData.js';
 import { renderDataPanel } from '../ui/JhDocDataPanel.js';
 
 /** 表のセル (rows.行.列) か */
@@ -427,6 +427,10 @@ export class JhDocView extends BaseView {
                     ask: t('Ask AI about the selected words'), 'ask.s': t('Ask AI about this'),
                     'req.open': t('Requests to AI (edit / done / delete)'), 'req.edit': t('Edit'), 'req.done': t('Done'), 'req.del': t('Delete'),
                     'req.nav': t('{n} request(s) to AI', { n: '{n}' }),
+                    'm.ask-words': t('Ask AI about the selected words'), 'm.copy': t('Copy'), 'm.edit-text': t('Edit this text'), 'm.edit-mode': t('Turn on text editing'),
+                    'm.edit-label': t('Edit this label'), 'm.data': t('Edit the data in a table'), 'm.item-up': t('Move the item up'), 'm.item-down': t('Move the item down'),
+                    'm.item-add': t('Add an item below'), 'm.item-del': t('Delete the item'), 'm.toggle': t('on / off'), 'm.ask-block': t('Ask AI about this block'),
+                    'm.duplicate': t('Duplicate the block'), 'm.copy-block': t('Copy the block'), 'm.paste-block': t('Paste a block below'), 'm.source': t('Show in the source'),
                     'meta.subtitle': t('+ Subtitle'), 'meta.docNo': t('+ Document number'), 'meta.date': t('+ Cover date'), 'meta.author': t('+ Cover author'),
                 });
                 this._postRequests();
@@ -465,6 +469,12 @@ export class JhDocView extends BaseView {
                 break;
             case 'request-act':
                 this._requestAct(d.id, d.action);
+                break;
+            case 'figure-edit':
+                this._figureEdit(d);
+                break;
+            case 'figure-commit':
+                this._figureCommit(d);
                 break;
             default:
                 break;
@@ -619,11 +629,66 @@ export class JhDocView extends BaseView {
             });
         } else if (action === 'data') {
             this._openData(id);
+        } else if (action === 'duplicate' || action === 'paste') {
+            await this._insertCopy(id, action === 'duplicate' ? findBlock(doc, id) : await this._clipBlock());
+        } else if (action === 'copy') {
+            await this._copyBlock(findBlock(doc, id));
         } else if (action === 'request') {
             const text = await this._requestDialog({ about: id, placeholder: t('e.g. Make this shorter, in three bullet points') });
             if (text == null) return;
             if (await this._applyOps([{ op: 'request', target: id, text: String(text).trim() }])) this._openRequests(true);
         }
+    }
+
+    /** ブロックの写しを id のブロックの後ろに入れる (中のブロックの id は、かぶらない名前にする) */
+    async _insertCopy(id, block) {
+        const doc = this.result && this.result.doc;
+        if (!doc || !block) {
+            if (!block && window.showToast) window.showToast(t('Nothing to paste. Copy a block first.'));
+            return;
+        }
+        const { catalog } = await loadEngine();
+        const place = blockPlace(doc, id, blockSlots(catalog));
+        if (!place) return;
+        const copy = freshCopy(block, doc);
+        const where = place.parent ? { parent: place.parent.id, slot: place.slot } : {};
+        this._pendingHighlight = copy.id;
+        if (!await this._applyOps([{ op: 'insert', block: copy, ...where, after: id }])) this._pendingHighlight = null;
+    }
+
+    /** ブロックをコピーする (エディタの中で覚え、クリップボードにも YAML で入れる。ほかの文書にも貼れる) */
+    async _copyBlock(block) {
+        if (!block) return;
+        JhDocView._clip = JSON.parse(JSON.stringify(block));
+        try {
+            const { stringify } = await import('yaml');
+            await navigator.clipboard.writeText(stringify(block, { lineWidth: 0 }));
+        } catch { /* クリップボードに書けなくても、エディタの中では貼れる */ }
+        if (window.showToast) window.showToast(t('Copied {id}. Paste it from the right-click menu of another block.', { id: block.id }));
+    }
+
+    async _clipBlock() {
+        return JhDocView._clip ? JSON.parse(JSON.stringify(JhDocView._clip)) : null;
+    }
+
+    /** 図の文字をクリックした: data の中の場所と今の値を返す。探せなければデータの表を開く */
+    _figureEdit({ id, node = null, edge = null }) {
+        const doc = this.result && this.result.doc;
+        const block = doc && id ? findBlock(doc, id) : null;
+        const hit = block && this._realBlockId(id) === id ? figureLabel(block.data, { node, edge }) : null;
+        if (!hit) {
+            this._post({ type: 'figure-refused' });
+            if (block) this._openData(id);
+            return;
+        }
+        this._post({ type: 'figure-value', id, field: hit.field, value: hit.value });
+    }
+
+    async _figureCommit({ id, field, value }) {
+        if (!id || typeof field !== 'string' || !field.startsWith('data.')) return;
+        const v = String(value == null ? '' : value).trim();
+        if (!v) { if (window.showToast) window.showToast(t('A label cannot be empty.')); return; }
+        await this._applyOps([{ op: 'set', id, field, value: v }]);
     }
 
     /** 左の取っ手のドラッグ: target のブロックの前 (before) か後 (after) へ移す。置けない所なら検証が理由を知らせる */

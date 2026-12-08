@@ -3,7 +3,9 @@
 // confirms, the number keys / the type's letter jump straight to it, Esc
 // cancels. For Markdown files a template list is shown as well (↑/↓ or Tab
 // walk it, Enter confirms the highlighted template), and new templates can
-// be registered straight from the modal.
+// be registered straight from the modal. A JH Doc starts from one of the
+// blueprints (the eight built-in ones plus the workspace's blueprints/),
+// listed the same way, with an optional title.
 
 import { MarkdownTemplates } from '../utils/MarkdownTemplates.js';
 import { t } from '../utils/I18n.js';
@@ -26,6 +28,14 @@ const TYPES = [
         // The Markdown "M▾" mark.
         icon: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M6 15.5v-7l3 3.5 3-3.5v7"/><path d="M16.5 8.5v5"/><path d="M14.5 11.5l2 2 2-2"/></svg>',
     },
+    {
+        ext: 'jhdoc.yaml',
+        label: 'JH Doc',
+        hint: 'Design docs, procedures, slides — from a blueprint',
+        key: '3',
+        // A page with a cover band and two blocks.
+        icon: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2.5" width="16" height="19" rx="2"/><path d="M4 8h16"/><rect x="7" y="11" width="10" height="3" rx="0.5"/><line x1="7" y1="17.5" x2="14" y2="17.5"/></svg>',
+    },
 ];
 
 function _injectStyles() {
@@ -35,7 +45,7 @@ function _injectStyles() {
     style.textContent = `
     #new-file-overlay .nf-title { font-size: 13px; font-weight: 600; }
     #new-file-overlay .nf-sub { font-size: 11px; opacity: 0.6; margin-top: 2px; }
-    #new-file-overlay .nf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    #new-file-overlay .nf-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
     #new-file-overlay .nf-card {
         display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
         padding: 14px 14px 12px; cursor: pointer; text-align: left;
@@ -111,6 +121,36 @@ function _injectStyles() {
     }
     #new-file-overlay .nf-tpl-preview:empty { display: none; }
 
+    /* JH Doc blueprint picker */
+    #new-file-overlay .nf-jh { display: none; flex-direction: column; gap: 6px; }
+    #new-file-overlay .nf-jh.visible { display: flex; }
+    #new-file-overlay .nf-jh-title {
+        width: 100%; padding: 6px 8px; font-size: 12px; box-sizing: border-box;
+        background: var(--bg-color); color: var(--text-color);
+        border: 1px solid var(--border-color); border-radius: 4px;
+    }
+    #new-file-overlay .nf-jh-list {
+        display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+        max-height: 240px; overflow-y: auto; padding: 4px;
+        border: 1px solid var(--border-color); border-radius: 4px;
+        background: var(--bg-color-secondary, var(--bg-color));
+    }
+    #new-file-overlay .nf-jh-item {
+        display: flex; flex-direction: column; gap: 2px; text-align: left; min-width: 0;
+        padding: 6px 9px; cursor: pointer; border-radius: 4px;
+        background: none; color: var(--text-color); border: 1px solid transparent;
+    }
+    #new-file-overlay .nf-jh-item:hover { background: var(--hover-color); }
+    #new-file-overlay .nf-jh-item.sel {
+        border-color: var(--primary-color);
+        background: color-mix(in srgb, var(--primary-color) 14%, transparent);
+    }
+    #new-file-overlay .nf-jh-name { display: flex; gap: 6px; align-items: baseline; font-size: 12px; font-weight: 600; }
+    #new-file-overlay .nf-jh-kind { font-size: 10px; font-weight: normal; opacity: 0.6; }
+    #new-file-overlay .nf-jh-use { font-size: 11px; opacity: 0.7; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    #new-file-overlay .nf-jh-msg { font-size: 11px; opacity: 0.7; }
+    #new-file-overlay .nf-jh-msg:empty { display: none; }
+
     /* Register-template inline form (rendered above the template list so a
        long list never pushes the "+ New" form out of view) */
     #new-file-overlay .nf-reg { display: none; flex-direction: column; gap: 6px; }
@@ -153,7 +193,7 @@ export const NewFileModal = {
 
         const box = document.createElement('div');
         box.className = 'tab-search-container';
-        box.style.cssText = 'width: 420px; max-width: 92vw; align-self: flex-start; height: auto; max-height: none; display: flex; flex-direction: column; gap: 12px; padding: 16px;';
+        box.style.cssText = 'width: 560px; max-width: 94vw; align-self: flex-start; height: auto; max-height: none; display: flex; flex-direction: column; gap: 12px; padding: 16px;';
 
         const head = document.createElement('div');
         head.innerHTML = `<div class="nf-title">New File</div><div class="nf-sub">Choose a format</div>`;
@@ -280,6 +320,89 @@ export const NewFileModal = {
         regName.addEventListener('keydown', stopFormKey, true);
         regContent.addEventListener('keydown', stopFormKey, true);
 
+        // ── JH Doc blueprint picker ───────────────────────────────────────
+        const jhWrap = document.createElement('div');
+        jhWrap.className = 'nf-jh';
+        const jhLabel = document.createElement('div');
+        jhLabel.className = 'nf-tpl-label';
+        jhLabel.textContent = t('Blueprint');
+        const jhTitle = document.createElement('input');
+        jhTitle.type = 'text';
+        jhTitle.className = 'nf-jh-title';
+        jhTitle.maxLength = 120;
+        jhTitle.placeholder = t('Title (empty: the blueprint name)');
+        const jhList = document.createElement('div');
+        jhList.className = 'nf-jh-list';
+        jhList.setAttribute('role', 'listbox');
+        const jhMsg = document.createElement('div');
+        jhMsg.className = 'nf-jh-msg';
+        jhWrap.append(jhLabel, jhTitle, jhList, jhMsg);
+        let jhItems = [];
+        let jhIndex = 0;
+        let jhLoaded = false;
+        const setJhSel = (i) => {
+            if (!jhItems.length) return;
+            jhIndex = ((i % jhItems.length) + jhItems.length) % jhItems.length;
+            jhList.querySelectorAll('.nf-jh-item').forEach((el, n) => el.classList.toggle('sel', n === jhIndex));
+            const el = jhList.querySelectorAll('.nf-jh-item')[jhIndex];
+            if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' });
+        };
+        const loadBlueprints = async () => {
+            if (jhLoaded) return;
+            jhLoaded = true;
+            jhMsg.textContent = t('Loading…');
+            try {
+                const [{ listBlueprintsFor }, { State }] = await Promise.all([import('../utils/JhDocHost.js'), import('../core/Store.js')]);
+                jhItems = await listBlueprintsFor(State.currentDir || null);
+            } catch (err) {
+                jhMsg.textContent = String((err && err.message) || err);
+                return;
+            }
+            jhMsg.textContent = '';
+            jhList.replaceChildren(...jhItems.map((bp, n) => {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.className = 'nf-jh-item';
+                item.setAttribute('role', 'option');
+                const name = document.createElement('span');
+                name.className = 'nf-jh-name';
+                name.textContent = bp.label;
+                const kind = document.createElement('span');
+                kind.className = 'nf-jh-kind';
+                kind.textContent = `${bp.type === 'slides' ? t('Slides') : t('Document')}${bp.source === 'workspace' ? ' · ' + t('workspace') : ''}`;
+                name.append(kind);
+                const use = document.createElement('span');
+                use.className = 'nf-jh-use';
+                use.textContent = bp.use || '';
+                item.title = bp.use || bp.label;
+                item.append(name, use);
+                item.onmouseenter = () => setJhSel(n);
+                item.onclick = () => { setJhSel(n); createJh(); };
+                return item;
+            }));
+            setJhSel(0);
+        };
+        const createJh = async () => {
+            const bp = jhItems[jhIndex];
+            if (!bp) return;
+            try {
+                const { newDocText } = await import('../utils/JhDocHost.js');
+                const text = await newDocText(bp, { title: jhTitle.value.trim() || bp.label });
+                close();
+                if (typeof onPick === 'function') onPick('jhdoc.yaml', text);
+            } catch (err) {
+                jhMsg.textContent = String((err && err.message) || err);
+            }
+        };
+        // The title field keeps its own keys, except the ones that drive the picker.
+        jhTitle.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); createJh(); return; }
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+            if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); setJhSel(jhIndex + 2); return; }
+            if (e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); setJhSel(jhIndex - 2); return; }
+            e.stopPropagation();
+        }, true);
+
         let selected = 0;
         const cards = TYPES.map((t, i) => {
             const card = document.createElement('button');
@@ -290,7 +413,8 @@ export const NewFileModal = {
                 `<span class="nf-ico">${t.icon}</span>` +
                 `<span class="nf-name">${t.label} <span class="nf-ext">.${t.ext}</span></span>` +
                 `<span class="nf-hint">${t.hint}</span>`;
-            card.onclick = () => pick(i);
+            // The JH Doc card only opens its blueprint list; a blueprint (or Enter) creates.
+            card.onclick = () => (t.ext === 'jhdoc.yaml' ? (setSel(i), jhTitle.focus()) : pick(i));
             card.onmouseenter = () => setSel(i);
             grid.appendChild(card);
             return card;
@@ -300,7 +424,7 @@ export const NewFileModal = {
         foot.className = 'nf-foot';
         foot.textContent = '← → format · ↑ ↓ / Tab template · Enter confirm · Esc cancel';
 
-        box.append(head, grid, tplWrap, foot);
+        box.append(head, grid, tplWrap, jhWrap, foot);
         overlay.appendChild(box);
         document.body.appendChild(overlay);
 
@@ -310,8 +434,11 @@ export const NewFileModal = {
             selected = (i + cards.length) % cards.length;
             cards.forEach((c, n) => c.classList.toggle('sel', n === selected));
             cards[selected].focus({ preventScroll: true });
-            // The template picker only applies to Markdown.
+            // The template picker only applies to Markdown, the blueprints to JH Doc.
             tplWrap.classList.toggle('visible', TYPES[selected].ext === 'md');
+            const jh = TYPES[selected].ext === 'jhdoc.yaml';
+            jhWrap.classList.toggle('visible', jh);
+            if (jh) loadBlueprints();
         };
 
         const close = () => {
@@ -321,6 +448,12 @@ export const NewFileModal = {
 
         const pick = (i) => {
             const type = TYPES[i];
+            if (type && type.ext === 'jhdoc.yaml') {
+                // Picking the card first shows the blueprints; a second pick creates.
+                if (selected !== i || !jhItems.length) { setSel(i); return; }
+                createJh();
+                return;
+            }
             close();
             if (type && typeof onPick === 'function') {
                 if (type.ext === 'md') {
@@ -345,6 +478,7 @@ export const NewFileModal = {
                 return;
             }
             const tplVisible = tplWrap.classList.contains('visible');
+            const jhVisible = jhWrap.classList.contains('visible');
             if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
             if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); pick(selected); return; }
             // ← / → always switch between the format cards.
@@ -355,12 +489,14 @@ export const NewFileModal = {
             // moving between the format cards.
             if (e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)) {
                 e.preventDefault(); e.stopPropagation();
-                if (tplVisible) setTplSel(tplIndex + 1); else setSel(selected + 1);
+                if (jhVisible) setJhSel(jhIndex + (e.key === 'Tab' ? 1 : 2));
+                else if (tplVisible) setTplSel(tplIndex + 1); else setSel(selected + 1);
                 return;
             }
             if (e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey)) {
                 e.preventDefault(); e.stopPropagation();
-                if (tplVisible) setTplSel(tplIndex - 1); else setSel(selected - 1);
+                if (jhVisible) setJhSel(jhIndex - (e.key === 'Tab' ? 1 : 2));
+                else if (tplVisible) setTplSel(tplIndex - 1); else setSel(selected - 1);
                 return;
             }
             // Number / first-letter jump (1, 2 … or t / m).

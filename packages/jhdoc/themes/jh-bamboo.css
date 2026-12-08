@@ -1,0 +1,19 @@
+/* @theme jh-bamboo
+ * @label JH 竹簡
+ * @description 焦げ茶の竹の札と銅青。落ち着いた暗い資料向け
+ * @tags JH, 和, 暗い
+ */
+
+/* J.H のアプリ (J.H AI Agent・jh-atlas) のテーマと同じ色。default.css の後に重ねて読み込む */
+:root {
+  --bg: #3a2e1e; --fg: #e8e0cc; --muted: #c2b89f;
+  --surface: #463a26; --surface-2: #52442d; --border: #6b5a3c;
+  --accent: #7fc4b8; --accent-2: #d9a35b; --accent-3: #e0c27a;
+  --danger: #f08a7a; --success: #9fd39a;
+  --accent-soft: rgba(127, 196, 184, .14); --on-accent: #1f1a10; --emph-bg: rgba(224, 194, 122, .22);
+  --code-bg: #241c12;
+}
+
+/* 文書の地の模様 (古紙・掛け軸)。印刷では消す */
+body { background-image: var(--jh-texture, none); background-size: 180px 180px; }
+@media print { body { background-image: none; } }

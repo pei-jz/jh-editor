@@ -1,0 +1,24 @@
+/* @theme jh-old-paper
+ * @label JH 古紙
+ * @description 黄ばんだ紙に紺のインクと赤ペン。机の上の書類の見た目
+ * @tags JH, 紙, 温かい
+ */
+
+/* J.H のアプリ (J.H AI Agent・jh-atlas) のテーマと同じ色。default.css の後に重ねて読み込む */
+:root {
+  --bg: #f3e9d0; --fg: #243049; --muted: #6d6350;
+  --surface: #ecdfbf; --surface-2: #e4d5b0; --border: #cbb98d;
+  --accent: #b23a48; --accent-2: #2f5d8a; --accent-3: #81581d;
+  --accent-soft: rgba(178, 58, 72, .10); --on-accent: #ffffff; --emph-bg: rgba(178, 58, 72, .16);
+  --code-bg: #2a2a33;
+  --jh-texture:
+    radial-gradient(circle at 12% 18%, rgba(146, 112, 58, .085) 0 2.5px, transparent 3.5px),
+    radial-gradient(circle at 63% 41%, rgba(146, 112, 58, .07) 0 2px, transparent 3px),
+    radial-gradient(circle at 34% 77%, rgba(146, 112, 58, .075) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 86% 66%, rgba(146, 112, 58, .065) 0 2px, transparent 3px),
+    repeating-linear-gradient(0deg, rgba(146, 112, 58, .035) 0 1px, transparent 1px 3px);
+}
+
+/* 文書の地の模様 (古紙・掛け軸)。印刷では消す */
+body { background-image: var(--jh-texture, none); background-size: 180px 180px; }
+@media print { body { background-image: none; } }

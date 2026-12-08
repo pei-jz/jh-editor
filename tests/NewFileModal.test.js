@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NewFileModal } from '../src/modules/ui/NewFileModal.js';
 import { MarkdownTemplates, BUILTIN_TEMPLATES } from '../src/modules/utils/MarkdownTemplates.js';
 
@@ -14,11 +14,11 @@ describe('NewFileModal', () => {
         overlay()?.remove();
     });
 
-    it('opens the overlay with the two type cards and hides the template picker for Text', () => {
+    it('opens the overlay with the three type cards and hides the template picker for Text', () => {
         NewFileModal.show(() => {});
         expect(overlay()).toBeTruthy();
         const cards = overlay().querySelectorAll('.nf-card');
-        expect(cards).toHaveLength(2);
+        expect(cards).toHaveLength(3);
         // Text is selected first → no template picker.
         expect(overlay().querySelector('.nf-tpl').classList.contains('visible')).toBe(false);
     });
@@ -143,4 +143,24 @@ describe('NewFileModal', () => {
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
         expect(overlay()).toBeNull();
     });
+
+    it('lists the eight blueprints for JH Doc and creates the document from the chosen one', async () => {
+        let picked = null;
+        NewFileModal.show((ext, content) => { picked = { ext, content }; });
+        const cards = overlay().querySelectorAll('.nf-card');
+        cards[2].click();
+        expect(overlay().querySelector('.nf-jh').classList.contains('visible')).toBe(true);
+        expect(overlay().querySelector('.nf-tpl').classList.contains('visible')).toBe(false);
+        await vi.waitFor(() => expect(overlay().querySelectorAll('.nf-jh-item').length).toBe(8), { timeout: 10000 });
+        // Clicking the card again does not create; a blueprint does
+        expect(picked).toBeNull();
+        overlay().querySelector('.nf-jh-title').value = '手順の題';
+        const items = overlay().querySelectorAll('.nf-jh-item');
+        const proc = [...items].findIndex((el) => el.textContent.includes('手順'));
+        items[proc].click();
+        await vi.waitFor(() => expect(picked).not.toBeNull(), { timeout: 10000 });
+        expect(picked.ext).toBe('jhdoc.yaml');
+        expect(picked.content).toContain('title: 手順の題');
+        expect(picked.content).toContain('jhdoc: 1');
+    }, 20000);
 });

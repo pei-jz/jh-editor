@@ -1,0 +1,20 @@
+/* @theme jh-paper
+ * @label JH 紙 (白黒)
+ * @description 白い紙に黒の明朝。jh-atlas の資料と同じ、印刷した設計書の見た目
+ * @tags JH, 白黒, 印刷, 設計書
+ */
+
+/* J.H のアプリ (J.H AI Agent・jh-atlas) のテーマと同じ色。default.css の後に重ねて読み込む */
+:root {
+  --bg: #ffffff; --fg: #111111; --muted: #4a4a4a;
+  --surface: #efefef; --surface-2: #e2e2e2; --border: #b4b4b4;
+  --accent: #111111; --accent-2: #4a4a4a; --accent-3: #111111;
+  --accent-soft: rgba(0, 0, 0, .05); --on-accent: #ffffff; --emph-bg: rgba(0, 0, 0, .12);
+  --code-bg: #1a1a1a; --radius: 0px;
+  --font-sans: "Yu Mincho", "YuMincho", "BIZ UDPMincho", "Hiragino Mincho ProN", "Noto Serif JP", serif;
+  --font-heading: var(--font-sans);
+}
+
+/* 文書の地の模様 (古紙・掛け軸)。印刷では消す */
+body { background-image: var(--jh-texture, none); background-size: 180px 180px; }
+@media print { body { background-image: none; } }

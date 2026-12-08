@@ -64,9 +64,18 @@ const ENTITY_LISTS = ['nodes', 'participants', 'tables'];
  * 形が何通りかあるオブジェクト (端末の行: cmd の行と out の行) は、欄を合わせた 1 つの表にする。
  * どの欄も必須にはせず、足す行は最初の形の必須の欄で始める
  */
-function buildList(key, p, value, root) {
+function buildList(key, p, value, root, { mixed = false } = {}) {
     const it = resolve(p.items, root);
     const rows = Array.isArray(value) ? value : [];
+    // 文字か { text, ... } のどちらでも書ける並び (箇条書きの項目など)。項目の操作でだけ使う
+    if (mixed && Array.isArray(it.anyOf)) {
+        const bs = it.anyOf.map((b) => resolve(b, root));
+        const obj = bs.find((b) => b.type === 'object' && b.properties);
+        if (obj && bs.some((b) => b.type === 'string')) {
+            const columns = Object.entries(obj.properties).map(([ck, cs]) => ({ key: ck, ...(kindOf(cs, root) || { kind: 'other' }), required: (obj.required || []).includes(ck) }));
+            return { key, strings: false, mixed: true, columns, rows, starts: [] };
+        }
+    }
     if (it.type === 'string' || it.type === 'number' || it.type === 'integer' || Array.isArray(it.enum)) {
         const k = kindOf(it, root);
         return k ? { key, strings: true, columns: [{ key: '', ...k, required: true }], rows, starts: [] } : null;
@@ -218,6 +227,8 @@ export function newRow(list, data, label = 'New') {
         while (used.has(`${base}-${n}`)) n++;
         return `${base}-${n}`;
     };
+    // 文字でも書ける並びは、今の項目がみな文字なら文字で足す
+    if (list.mixed && list.rows.every((r) => typeof r === 'string')) return label;
     if (list.strings) {
         const c = list.columns[0];
         if (c.kind === 'number') return 0;
@@ -233,6 +244,7 @@ export function newRow(list, data, label = 'New') {
         else if (refs && refs.length && need) row[c.key] = c.key === 'to' ? refs[Math.min(1, refs.length - 1)] : refs[0];
         else if (c.key === 'label') row.label = label;
         else if (need) {
+            if (c.kind === 'other') continue;
             if (c.kind === 'number') row[c.key] = 0;
             else if (c.kind === 'enum') row[c.key] = c.values[0];
             else if (c.kind === 'bool') row[c.key] = false;
@@ -271,6 +283,7 @@ function schemaAt(def, path) {
     let s = root;
     for (const seg of String(path).split('.')) {
         s = resolve(s, root);
+        if (Array.isArray(s.anyOf) && !s.properties && !/^\d+$/.test(seg)) s = s.anyOf.map((b) => resolve(b, root)).find((b) => b.properties) || s;
         if (/^\d+$/.test(seg)) s = s.type === 'array' ? s.items : null;
         else s = s.properties ? s.properties[seg] : null;
         if (!s) return null;
@@ -308,9 +321,11 @@ export function itemShapes(def) {
         for (const [k, p0] of Object.entries(props || {})) {
             const p = resolve(p0, root);
             if (p.type !== 'array' || k === 'data' || depth > 3) continue;
-            const it = resolve(p.items, root);
+            let it = resolve(p.items, root);
             const path = prefix ? `${prefix}.${k}` : k;
             if (it.type === 'string') { out[path] = []; continue; }
+            // 文字か { text, ... } のどちらでも書ける並び (箇条書き)
+            if (Array.isArray(it.anyOf)) it = it.anyOf.map((b) => resolve(b, root)).find((b) => b.type === 'object' && b.properties) || it;
             if (it.type !== 'object' || !it.properties) continue;
             out[path] = Object.entries(it.properties).filter(([, v]) => resolve(v, root).type === 'boolean').map(([n]) => n);
             walk(it.properties, path, depth + 1);
@@ -324,7 +339,7 @@ export function itemShapes(def) {
 export function itemList(def, block, path) {
     const s = schemaAt(def, path);
     if (!s || s.type !== 'array') return null;
-    const l = buildList(path, s, valueAt(block, path), def.schema);
+    const l = buildList(path, s, valueAt(block, path), def.schema, { mixed: true });
     if (l) l.refs = {};
     return l;
 }
@@ -350,4 +365,78 @@ export function itemOp(id, list, action, index, { block = null, label = 'New', t
         rows.splice(j, 0, it);
     }
     return { op: 'set', id, field: list.key, value: rows };
+}
+
+/**
+ * 図の上でクリックした文字 (ノード・矢印のラベル) の、ブロックの中の場所と今の値。
+ * node はノードの id (図の data-id)、edge は矢印の番号 (図の data-idx)。
+ * ノードは data の中を深くたどって id (なければ name) で探す。矢印は入れ子のない図だけ
+ * (入れ子の図の番号は、開いている階層の中の番号なので、data の場所に戻せない)。
+ * 見つからなければ null (データの表で直してもらう)
+ * @returns {{ field: string, value: string } | null}
+ */
+export function figureLabel(data, { node = null, edge = null } = {}) {
+    if (!data || typeof data !== 'object') return null;
+    const label = (obj, base, fallback) => {
+        const key = ['label', 'name', 'title'].find((k) => typeof obj[k] === 'string') || 'label';
+        return { field: `${base}.${key}`, value: typeof obj[key] === 'string' ? obj[key] : fallback };
+    };
+    if (node != null) {
+        const want = String(node);
+        const walk = (v, path) => {
+            if (Array.isArray(v)) {
+                for (let i = 0; i < v.length; i++) { const r = walk(v[i], `${path}.${i}`); if (r) return r; }
+            } else if (v && typeof v === 'object') {
+                if (v.id === want) return label(v, path, want);
+                // name で呼ばれるもの (ER 図の表など) は、名前を変えるとつながりが切れるので、ここでは直さない
+                if (v.id == null && v.name === want) return null;
+                for (const [k, x] of Object.entries(v)) {
+                    if (x && typeof x === 'object') { const r = walk(x, `${path}.${k}`); if (r) return r; }
+                }
+            }
+            return null;
+        };
+        return walk(data, 'data');
+    }
+    if (edge != null) {
+        const nested = JSON.stringify(data).includes('"children"');
+        const key = ['edges', 'relations', 'messages', 'links'].find((k) => Array.isArray(data[k]));
+        const i = Number(edge);
+        if (nested || !key || !Number.isInteger(i) || !data[key][i] || typeof data[key][i] !== 'object') return null;
+        const e = data[key][i];
+        return { field: `data.${key}.${i}.label`, value: typeof e.label === 'string' ? e.label : '' };
+    }
+    return null;
+}
+
+/**
+ * ブロックの写し (複製・貼り付け用)。中のブロック (part と id を持つもの) の id は、
+ * 文書の中でかぶらない「元の id-copy」「元の id-copy-2」… にする。項目の id (チェックリストの行など) はそのまま
+ */
+export function freshCopy(block, doc) {
+    const used = new Set();
+    const collect = (v) => {
+        if (Array.isArray(v)) v.forEach(collect);
+        else if (v && typeof v === 'object') {
+            if (typeof v.id === 'string') used.add(v.id);
+            Object.values(v).forEach(collect);
+        }
+    };
+    collect(doc);
+    const copy = JSON.parse(JSON.stringify(block));
+    const rename = (v) => {
+        if (Array.isArray(v)) v.forEach(rename);
+        else if (v && typeof v === 'object') {
+            if (typeof v.part === 'string' && typeof v.id === 'string') {
+                const base = v.id.replace(/-copy(-\d+)?$/, '');
+                let id = `${base}-copy`;
+                for (let k = 2; used.has(id); k++) id = `${base}-copy-${k}`;
+                used.add(id);
+                v.id = id;
+            }
+            Object.values(v).forEach(rename);
+        }
+    };
+    rename(copy);
+    return copy;
 }

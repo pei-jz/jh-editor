@@ -1,0 +1,19 @@
+/* @theme jh-dark
+ * @label JH ダーク
+ * @description 濃紺と水色。J.H のアプリのダークと同じ色。画面で見せる技術資料向け
+ * @tags JH, 暗い, 技術
+ */
+
+/* J.H のアプリ (J.H AI Agent・jh-atlas) のテーマと同じ色。default.css の後に重ねて読み込む */
+:root {
+  --bg: hsl(220, 18%, 12%); --fg: hsl(220, 20%, 90%); --muted: hsl(220, 15%, 62%);
+  --surface: hsl(220, 16%, 17%); --surface-2: hsl(220, 15%, 21%); --border: hsl(220, 14%, 27%);
+  --accent: hsl(185, 100%, 55%); --accent-2: hsl(262, 80%, 74%); --accent-3: #fbbf24;
+  --danger: #f87171; --success: #4ade80;
+  --accent-soft: rgba(28, 227, 255, .13); --on-accent: #06161a; --emph-bg: rgba(250, 204, 21, .22);
+  --code-bg: hsl(220, 20%, 8%);
+}
+
+/* 文書の地の模様 (古紙・掛け軸)。印刷では消す */
+body { background-image: var(--jh-texture, none); background-size: 180px 180px; }
+@media print { body { background-image: none; } }

@@ -115,6 +115,21 @@ function setPath(obj, path, value) {
   } else cur[last] = clone(value);
 }
 
+/**
+ * 消したあとに空になったキーと値の組 (theme.style: {} など) を、上へたどって消す。
+ * 並び (配列) は空でも意味があるので残す
+ */
+function pruneEmpty(obj, path) {
+  for (let n = path.length - 1; n > 0; n--) {
+    let parent = obj;
+    for (let i = 0; i < n - 1; i++) parent = parent == null ? null : parent[path[i]];
+    const k = path[n - 1];
+    const v = parent == null ? null : parent[k];
+    if (!isObj(v) || Object.keys(v).length) return;
+    delete parent[k];
+  }
+}
+
 /** 操作を JS の元データに当てる (新しいオブジェクトを返す) */
 export function applyJs(docIn, op, slots) {
   const doc = clone(docIn);
@@ -131,6 +146,7 @@ export function applyJs(docIn, op, slots) {
       const path = parsePath(op.path);
       if (path[0] === 'body') throw new PatchError('body は set-doc で変えられません (ブロックの操作を使う)');
       setPath(doc, path, op.value === undefined ? null : op.value);
+      if (op.value == null) pruneEmpty(doc, path);
       return doc;
     }
     case 'replace': {
@@ -583,7 +599,29 @@ function rewriteYaml(src, expected) {
   update(doc.contents, before, expected, (n) => { doc.contents = n; });
   // 流れの書き方の { a } の内側の空白は、元の原文に合わせる
   const padded = (src.match(/[{[] [^\s}\]]/g) || []).length >= (src.match(/[{[][^\s}\]]/g) || []).length;
-  return doc.toString({ ...STRINGIFY, flowCollectionPadding: padded });
+  return keepLines(src, doc.toString({ ...STRINGIFY, flowCollectionPadding: padded }), expected);
+}
+
+/**
+ * 書き直した原文のうち、元の行と括弧の内側の空白だけが違う行を、元の行に戻す。
+ * yaml は { } と [ ] の内側の空白を 1 つの設定でしか書けないので、{ id: a } と [a, b] が混ざった原文では、
+ * 変えていない行まで書き方が変わってしまう (表の行がすべて [ a, b ] になる)。
+ * 戻した結果の値が書きたい値と違えば (引用符の中の空白などで)、戻さずに返す
+ */
+function keepLines(src, out, expected) {
+  const norm = (l) => l.replace(/([[{]) +/g, '$1').replace(/ +([\]}])/g, '$1');
+  const orig = new Map();
+  for (const l of src.split(/\r?\n/)) {
+    const k = norm(l);
+    if (!orig.has(k)) orig.set(k, l);
+  }
+  const kept = out.split('\n').map((l) => (orig.has(norm(l)) ? orig.get(norm(l)) : l)).join('\n');
+  if (kept === out) return out;
+  try {
+    return same(parseDocument(kept, { version: '1.2' }).toJS(), expected) ? kept : out;
+  } catch {
+    return out;
+  }
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

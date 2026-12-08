@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { loadEngine, applyOps, buildDoc } from '../src/modules/utils/JhDocHost.js';
-import { itemOf, listShape, itemShapes, itemList, itemOp } from '../src/modules/utils/JhDocData.js';
+import { itemOf, listShape, itemShapes, itemList, itemOp, figureLabel, freshCopy } from '../src/modules/utils/JhDocData.js';
 import { withBridge } from '../src/modules/utils/JhDocBridge.js';
 
 /*
@@ -133,5 +133,79 @@ describe('request marks in the preview', () => {
     it('draws the handle as six dots, not a repeating pattern', () => {
         expect(html).not.toContain('background-repeat:repeat');
         expect(html).toContain('mask:var(--jh-dots)');
+    });
+});
+
+describe('editing a label on a figure', () => {
+    const data = { nodes: [{ id: 'a', label: '人' }, { id: 'b' }], edges: [{ from: 'a', to: 'b', label: '呼ぶ' }, { from: 'b', to: 'a' }] };
+    it('finds a node by its id, and an edge by its number', () => {
+        expect(figureLabel(data, { node: 'a' })).toEqual({ field: 'data.nodes.0.label', value: '人' });
+        expect(figureLabel(data, { node: 'b' })).toEqual({ field: 'data.nodes.1.label', value: 'b' });
+        expect(figureLabel(data, { edge: '0' })).toEqual({ field: 'data.edges.0.label', value: '呼ぶ' });
+        expect(figureLabel(data, { edge: 1 })).toEqual({ field: 'data.edges.1.label', value: '' });
+    });
+    it('finds nested nodes, but not edges of a nested figure', () => {
+        const nested = { nodes: [{ id: 'p', label: '親', children: { nodes: [{ id: 'c', label: '子' }], edges: [] } }], edges: [] };
+        expect(figureLabel(nested, { node: 'c' })).toEqual({ field: 'data.nodes.0.children.nodes.0.label', value: '子' });
+        expect(figureLabel(nested, { edge: 0 })).toBeNull();
+    });
+    it('does not rename things that are referred to by name', () => {
+        expect(figureLabel({ tables: [{ name: 'users', columns: [] }] }, { node: 'users' })).toBeNull();
+        expect(figureLabel(data, { node: 'zzz' })).toBeNull();
+    });
+    it('writes the label back with a set op', async () => {
+        const src = DOC + `  - id: d1
+    part: diagram
+    data:
+      nodes:
+        - { id: a, label: 人 }
+        - { id: b, label: AI }
+      edges:
+        - { from: a, to: b, label: 呼ぶ }
+`;
+        const r = await applyOps(src, [{ op: 'set', id: 'd1', field: 'data.nodes.1.label', value: 'MCP' }], null);
+        expect(r.error).toBeUndefined();
+        expect(r.text).toContain('{ id: b, label: MCP }');
+    });
+});
+
+describe('copies of a block', () => {
+    it('gives the copy and the blocks inside it ids that are not used yet', () => {
+        const doc = { body: [{ id: 's1', part: 'section', children: [{ id: 't1', part: 'text' }] }, { id: 's1-copy', part: 'text' }] };
+        const c = freshCopy(doc.body[0], doc);
+        expect(c.id).toBe('s1-copy-2');
+        expect(c.children[0].id).toBe('t1-copy');
+        expect(doc.body[0].id).toBe('s1');
+    });
+    it('keeps item ids inside a part', () => {
+        const b = { id: 'c1', part: 'checklist', items: [{ id: 'a', text: 'x' }] };
+        expect(freshCopy(b, { body: [b] }).items[0].id).toBe('a');
+    });
+});
+
+describe('the preview script menus', () => {
+    const html = withBridge('<html><body></body></html>');
+    it('has the right-click menu and the figure label editor', () => {
+        expect(html).toContain("addEventListener('contextmenu'");
+        expect(html).toContain("type: 'figure-edit'");
+        expect(html).toContain("action: 'duplicate'");
+    });
+});
+
+describe('items of a bulleted list (text or { text, items })', () => {
+    it('are items too, nested ones included', () => {
+        const s = itemShapes(def('list'));
+        expect(Object.keys(s)).toEqual(expect.arrayContaining(['items', 'items.items']));
+    });
+    it('adds a plain text item when the items are plain text, and { text } otherwise', () => {
+        const plain = { id: 'l1', part: 'list', items: ['一つ目', '二つ目'] };
+        const l1 = itemList(def('list'), plain, 'items');
+        expect(itemOp('l1', l1, 'add', 0, { block: plain, label: '新しい項目' }).value).toEqual(['一つ目', '新しい項目', '二つ目']);
+        const objs = { id: 'l2', part: 'list', items: [{ text: 'a', items: ['a1'] }, { text: 'b' }] };
+        const l2 = itemList(def('list'), objs, 'items');
+        expect(itemOp('l2', l2, 'add', 1, { block: objs, label: '新' }).value[2]).toEqual({ text: '新' });
+        const inner = itemList(def('list'), objs, 'items.0.items');
+        expect(itemOp('l2', inner, 'add', 0, { block: objs, label: 'a2' }).value).toEqual(['a1', 'a2']);
+        expect(itemOp('l2', l2, 'down', 0, { block: objs }).value.map((x) => x.text)).toEqual(['b', 'a']);
     });
 });

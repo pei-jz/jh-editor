@@ -1,0 +1,17 @@
+/* @theme jh-light
+ * @label JH ライト
+ * @description 白と紫。J.H のアプリのライトと同じ色。明るく軽い資料向け
+ * @tags JH, 明るい, すっきり
+ */
+
+/* J.H のアプリ (J.H AI Agent・jh-atlas) のテーマと同じ色。default.css の後に重ねて読み込む */
+:root {
+  --bg: #ffffff; --fg: hsl(220, 30%, 14%); --muted: hsl(220, 15%, 38%);
+  --surface: hsl(220, 25%, 96%); --surface-2: hsl(220, 22%, 91%); --border: hsl(220, 18%, 84%);
+  --accent: hsl(262, 72%, 50%); --accent-2: hsl(185, 70%, 34%); --accent-3: hsl(35, 90%, 46%);
+  --accent-soft: rgba(104, 36, 219, .09); --on-accent: #ffffff; --emph-bg: rgba(104, 36, 219, .14);
+}
+
+/* 文書の地の模様 (古紙・掛け軸)。印刷では消す */
+body { background-image: var(--jh-texture, none); background-size: 180px 180px; }
+@media print { body { background-image: none; } }

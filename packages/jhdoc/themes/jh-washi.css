@@ -1,0 +1,17 @@
+/* @theme jh-washi
+ * @label JH 和紙
+ * @description 白い和紙と緑青。静かで上品な資料向け
+ * @tags JH, 和, 上品, 明るい
+ */
+
+/* J.H のアプリ (J.H AI Agent・jh-atlas) のテーマと同じ色。default.css の後に重ねて読み込む */
+:root {
+  --bg: #fbfaf7; --fg: #23262a; --muted: #5c6268;
+  --surface: #f1f0eb; --surface-2: #e6e5df; --border: #dcdbd5;
+  --accent: #5f8f6a; --accent-2: #8a6d3b; --accent-3: #b5523b;
+  --accent-soft: rgba(95, 143, 106, .11); --on-accent: #ffffff; --emph-bg: rgba(95, 143, 106, .18);
+}
+
+/* 文書の地の模様 (古紙・掛け軸)。印刷では消す */
+body { background-image: var(--jh-texture, none); background-size: 180px 180px; }
+@media print { body { background-image: none; } }

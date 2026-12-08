@@ -25,10 +25,16 @@
  *                                          項目の取っ手は項目の左に出て、ドラッグは同じ部品の同じ並びの中だけ
  *   ask-ai       { id, field, quote }      欄の中で選んだ文言について AI に頼む
  *   request-act  { id, action }            頼みの吹き出しの一覧のボタン (edit / done / delete)
+ *   figure-edit  { id, node?, edge? }      図のノード (data-id)・矢印 (data-idx) の文字をクリックした (エディタは figure-value を返す)
+ *   figure-commit { id, field, value }     図の文字を直した (field は data.nodes.2.label など)
+ *                                          右クリックのメニューは、ここにある block-action / item-action / ask-ai /
+ *                                          edit-start / reveal を送る。block-action には duplicate / copy / paste もある
  * エディタ → プレビュー:
  *   edit         { on }                    文字を直すモードの切り替え
  *   edit-value   { id, field, doc, value, hint? } 枠の原文の値 (インライン記法のまま)。hint は空の枠に薄く出す文
  *   edit-refused { message }               直せない枠
+ *   figure-value { id, field, value }      図の文字の原文 (クリックした文字の上に入力の枠を出す)
+ *   figure-refused {}                      図の文字を直せない (データの表を開く)
  *   scroll-to    { y }
  *   goto         { index }                 スライド (エンジンの jhdeck の goto も送る)
  *   highlight    { id }                    ブロックを目立たせて、見える位置へ
@@ -54,7 +60,11 @@ var L = { up: 'Up', down: 'Down', add: 'Add after', request: 'Ask AI', 'delete':
   grip: 'Drag to move this block', igrip: 'Drag to move within this part. Click for more.',
   'item-add': 'Add an item below', 'item-del': 'Delete this item', flag: 'Turn on / off',
   ask: 'Ask AI about the selected words', 'ask.s': 'Ask AI',
-  'req.open': 'Requests to AI (edit / done / delete)', 'req.edit': 'Edit', 'req.done': 'Done', 'req.del': 'Delete', 'req.nav': '{n} request(s) to AI' };
+  'req.open': 'Requests to AI (edit / done / delete)', 'req.edit': 'Edit', 'req.done': 'Done', 'req.del': 'Delete', 'req.nav': '{n} request(s) to AI',
+  'm.ask-words': 'Ask AI about the selected words', 'm.copy': 'Copy', 'm.edit-text': 'Edit this text', 'm.edit-mode': 'Turn on text editing',
+  'm.edit-label': 'Edit this label', 'm.data': 'Edit the data in a table', 'm.item-up': 'Move the item up', 'm.item-down': 'Move the item down',
+  'm.item-add': 'Add an item below', 'm.item-del': 'Delete the item', 'm.toggle': 'on / off', 'm.ask-block': 'Ask AI about this block',
+  'm.duplicate': 'Duplicate the block', 'm.copy-block': 'Copy the block', 'm.paste-block': 'Paste a block below', 'm.source': 'Show in the source' };
 var drag = null, hoverItems = [], hoverItem = null, askFor = null, askTimer = null;
 // 部品の中で項目として動かせる並び (エディタが labels の items で知らせる)。{ 部品: { 並びの形: [真偽の欄] } }
 var SHAPES = {};
@@ -124,6 +134,19 @@ css.textContent = [
   '.jh-host-scope{box-shadow:0 0 0 6px rgba(37,99,235,.10),inset 0 0 0 9999px rgba(37,99,235,.04) !important;border-radius:4px}',
   '#jh-host-ask{all:unset;position:fixed;z-index:2147483647;display:none;padding:5px 10px;border-radius:6px;background:#1f2937;color:#fff;font:12px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);white-space:nowrap}',
   '#jh-host-ask:hover{background:#374151}',
+  // 図の文字 (ノード・矢印のラベル) はクリックで直す。上に入力の枠を重ねる
+  'html.jh-host-edit [data-jh-part] .dg-node text,html.jh-host-edit [data-jh-part] .dg-edge text{cursor:text}',
+  'html.jh-host-edit [data-jh-part] .dg-node:hover text,html.jh-host-edit [data-jh-part] .dg-edge:hover text{text-decoration:underline;text-decoration-color:rgba(37,99,235,.6)}',
+  '#jh-host-fedit{position:fixed;z-index:2147483647;display:none;box-sizing:border-box;min-width:120px;padding:3px 7px;border:2px solid #2563eb;border-radius:5px;background:#fff;color:#111;font:14px/1.4 system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.2);outline:none;text-align:center}',
+  // 右クリックのメニュー
+  '#jh-host-menu{position:fixed;z-index:2147483647;display:none;min-width:200px;padding:4px;border-radius:8px;background:#1f2937;color:#e5e7eb;box-shadow:0 8px 24px rgba(0,0,0,.3);font:13px/1.3 system-ui,sans-serif}',
+  '#jh-host-menu button{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;gap:16px;width:100%;padding:6px 10px;border-radius:5px;cursor:pointer;white-space:nowrap}',
+  '#jh-host-menu button:hover{background:#374151;color:#fff}',
+  '#jh-host-menu button[disabled]{opacity:.4;cursor:default;background:none}',
+  '#jh-host-menu button.is-danger:hover{background:#b91c1c}',
+  '#jh-host-menu .k{color:#9ca3af;font-size:11px}',
+  '#jh-host-menu .sep{height:1px;margin:4px 6px;background:#374151}',
+  '#jh-host-menu .head{padding:4px 10px 6px;color:#9ca3af;font:11px ui-monospace,monospace}',
   '@keyframes jhHostFlash{0%{box-shadow:0 0 0 3px rgba(37,99,235,.9)}100%{box-shadow:0 0 0 3px rgba(37,99,235,0)}}'
 ].join('\\n');
 (document.head || root).appendChild(css);
@@ -140,7 +163,7 @@ function attach(e){ if (!e.parentNode) document.body.appendChild(e); }
 var grip = mk('div', 'jh-host-grip', ''), igrip = mk('div', 'jh-host-igrip', ''), drop = mk('div', 'jh-host-drop', '');
 var ibar = mk('div', 'jh-host-ibar', ''); ibar.className = 'jh-host-tools';
 var ask = mk('button', 'jh-host-ask', 'AI'); ask.type = 'button';
-function isTool(t){ return !!(t && t.closest && t.closest('.jh-host-tools,#jh-host-grip,#jh-host-igrip,#jh-host-ask,.jh-host-bubble,#jh-host-reqpop')); }
+function isTool(t){ return !!(t && t.closest && t.closest('.jh-host-tools,#jh-host-grip,#jh-host-igrip,#jh-host-ask,.jh-host-bubble,#jh-host-reqpop,#jh-host-fedit,#jh-host-menu')); }
 function coverMissing(){ return COVER.filter(function(p){ return !document.querySelector('.jh-cover [data-jh-doc="' + p + '"]'); }); }
 function barButtons(kind){
   barKind = kind || '';
@@ -633,9 +656,153 @@ function commit(){
   tell({ type: 'edit-commit', id: c.id, field: c.field, doc: c.doc, value: value });
 }
 
+// ---- 図の文字を直す: ノード・矢印のラベルをクリックすると、その上に入力の枠を重ねる ----
+// (図は実行時に SVG で描くので文字に印がない。どの値かはエディタが data から探して返す)
+var fedit = document.createElement('input'), fpend = null, fcur = null;
+fedit.id = 'jh-host-fedit'; fedit.type = 'text';
+function isDataPart(b){ return !!b && (',' + (L.dataParts || '') + ',').indexOf(',' + (b.getAttribute('data-jh-part') || '') + ',') >= 0; }
+function figTarget(t){
+  var tx = t && t.closest ? t.closest('text') : null;
+  var b = tx && blockEl(tx);
+  if (!b || !isDataPart(b)) return null;
+  var n = tx.closest('.dg-node[data-id]'), e = n ? null : tx.closest('.dg-edge[data-idx]');
+  return { block: b, id: b.getAttribute('data-jh-id'), node: n ? n.getAttribute('data-id') : null, edge: e ? e.getAttribute('data-idx') : null, el: tx };
+}
+function figStart(f){
+  if (cur) commit();
+  if (f.node == null && f.edge == null) { tell({ type: 'block-action', id: f.id, action: 'data' }); return; }
+  fpend = f;
+  tell({ type: 'figure-edit', id: f.id, node: f.node, edge: f.edge });
+}
+function figShow(d){
+  var f = fpend; fpend = null;
+  if (!f || f.id !== d.id) return;
+  fcur = { id: d.id, field: d.field, value: String(d.value == null ? '' : d.value) };
+  attach(fedit);
+  fedit.value = fcur.value;
+  var r = f.el.getBoundingClientRect(), w = Math.max(140, r.width + 48);
+  fedit.style.width = w + 'px';
+  fedit.style.display = 'block';
+  place(fedit, Math.max(4, Math.min(window.innerWidth - w - 4, r.left + r.width / 2 - w / 2)), r.top + r.height / 2 - fedit.offsetHeight / 2);
+  fedit.focus(); fedit.select();
+}
+function figEnd(save){
+  if (!fcur) return;
+  var c = fcur; fcur = null;
+  fedit.style.display = 'none';
+  if (save && fedit.value !== c.value) tell({ type: 'figure-commit', id: c.id, field: c.field, value: fedit.value });
+}
+fedit.addEventListener('keydown', function(ev){
+  ev.stopPropagation();
+  if (ev.key === 'Enter') { ev.preventDefault(); figEnd(true); }
+  else if (ev.key === 'Escape') { ev.preventDefault(); figEnd(false); }
+});
+fedit.addEventListener('blur', function(){ figEnd(true); });
+
+// ---- 右クリックのメニュー: マウスの下にあるもの (文字・項目・表のセル・図・ブロック) でできることを並べる ----
+var menu = mk('div', 'jh-host-menu', ''), menuOpen = false;
+function hideMenu(){ menu.style.display = 'none'; menuOpen = false; }
+function itemAt(b, t){
+  var best = null;
+  (b.getAttribute('data-jh-id') ? blockItems(b) : []).forEach(function(it){ if (it.el.contains(t) && (!best || best.el.contains(it.el))) best = it; });
+  return best;
+}
+function openMenu(ev, b){
+  var t = ev.target, id = b.getAttribute('data-jh-id'), part = b.getAttribute('data-jh-part') || '';
+  var f = fieldEl(t); if (f && !f.getAttribute('data-jh-id') && !f.getAttribute('data-jh-doc')) f = null;
+  var s = selField(), it = itemAt(b, t), fig = figTarget(t);
+  var cell = part === 'table' && t.closest ? t.closest('td[data-jh-field],th[data-jh-field]') : null;
+  var rows = [];
+  function add(label, fn, o){ rows.push({ label: label, fn: fn, key: (o && o.key) || '', danger: o && o.danger, off: o && o.off }); }
+  function sep(){ if (rows.length && rows[rows.length - 1] !== '|') rows.push('|'); }
+  function block(action, extra){ return function(){ var m = { type: 'block-action', id: id, action: action }; for (var k in extra) m[k] = extra[k]; tell(m); }; }
+  if (s) {
+    var sq = s;
+    add(L['m.ask-words'], function(){ tell({ type: 'ask-ai', id: where(sq.el).id, field: where(sq.el).field, quote: sq.quote }); });
+    add(L['m.copy'], function(){ try { document.execCommand('copy'); } catch (e) {} }, { key: 'Ctrl+C' });
+    sep();
+  }
+  if (f) {
+    var ff = f;
+    if (editOn) add(L['m.edit-text'], function(){ pending = ff; var w = where(ff); tell({ type: 'edit-start', id: w.id, field: w.field, doc: w.doc }); }, { key: 'Click' });
+    else add(L['m.edit-mode'], function(){ tell({ type: 'key', key: 'e', ctrl: false, shift: false, alt: false }); }, { key: 'E' });
+  }
+  if (fig) { var fg = fig; add(L['m.edit-label'], function(){ figStart(fg); }); }
+  if (isDataPart(b)) add(L['m.data'], block('data'));
+  if (it) {
+    sep();
+    var ii = it;
+    function item(action, key){ return function(){ tell({ type: 'item-action', id: id, list: ii.list, index: ii.index, action: action, key: key || null }); }; }
+    add(L['m.item-up'], item('up'));
+    add(L['m.item-down'], item('down'));
+    add(L['m.item-add'], item('add'));
+    (ii.flags || []).forEach(function(k){ add((L['flag.' + k] || k) + ' (' + L['m.toggle'] + ')', item('flag', k)); });
+    add(L['m.item-del'], item('del'), { danger: true });
+  }
+  if (cell) {
+    sep();
+    var c = cell.getAttribute('data-jh-field');
+    add(L['row-add'], block('row-add', { cell: c }));
+    add(L['row-del'], block('row-del', { cell: c }), { off: c.indexOf('rows.') !== 0 });
+    add(L['col-add'], block('col-add', { cell: c }));
+    add(L['col-del'], block('col-del', { cell: c }));
+  }
+  sep();
+  add(L['m.ask-block'], block('request'));
+  add(L.add, block('add'));
+  add(L['m.duplicate'], block('duplicate'), { key: 'Ctrl+D' });
+  add(L['m.copy-block'], block('copy'));
+  add(L['m.paste-block'], block('paste'));
+  add(L.up, block('up'));
+  add(L.down, block('down'));
+  add(L['m.source'], function(){ tell({ type: 'reveal', id: id }); });
+  sep();
+  add(L['delete'], block('delete'), { danger: true });
+  if (rows[rows.length - 1] === '|') rows.pop();
+  menu.innerHTML = '';
+  var h = document.createElement('div'); h.className = 'head'; h.textContent = part + ' · ' + id; menu.appendChild(h);
+  rows.forEach(function(r){
+    if (r === '|') { var d = document.createElement('div'); d.className = 'sep'; menu.appendChild(d); return; }
+    var bt = document.createElement('button'); bt.type = 'button';
+    if (r.danger) bt.className = 'is-danger';
+    if (r.off) bt.disabled = true;
+    var l = document.createElement('span'); l.textContent = r.label; bt.appendChild(l);
+    if (r.key) { var k = document.createElement('span'); k.className = 'k'; k.textContent = r.key; bt.appendChild(k); }
+    bt._fn = r.fn;
+    menu.appendChild(bt);
+  });
+  attach(menu);
+  menu.style.display = 'block'; menuOpen = true;
+  var w = menu.offsetWidth, hh = menu.offsetHeight;
+  place(menu, Math.min(ev.clientX, window.innerWidth - w - 4), Math.max(4, Math.min(ev.clientY, window.innerHeight - hh - 4)));
+}
+menu.addEventListener('mousedown', function(ev){ ev.preventDefault(); ev.stopPropagation(); }, true);
+menu.addEventListener('click', function(ev){
+  ev.preventDefault(); ev.stopPropagation();
+  var b = ev.target.closest ? ev.target.closest('button') : null;
+  if (!b || b.disabled) return;
+  hideMenu();
+  if (b._fn) b._fn();
+}, true);
+document.addEventListener('contextmenu', function(ev){
+  if (isTool(ev.target)) { ev.preventDefault(); return; }
+  if (cur && cur.el.contains(ev.target)) return;   // 直している最中の枠は、ふつうのメニュー (貼り付けなど)
+  var b = blockEl(ev.target);
+  if (!b) { hideMenu(); return; }
+  ev.preventDefault();
+  if (cur) commit();
+  hideBar();
+  openMenu(ev, b);
+}, true);
+document.addEventListener('mousedown', function(ev){ if (menuOpen && !isTool(ev.target)) hideMenu(); }, true);
+window.addEventListener('blur', hideMenu);
+
 document.addEventListener('click', function(ev){
   if (!editOn) return;
   if (isTool(ev.target)) return;
+  // 図のノード・矢印の文字
+  var fg = cur ? null : figTarget(ev.target);
+  if (fg) { ev.preventDefault(); ev.stopPropagation(); figStart(fg); return; }
   var el = fieldEl(ev.target);
   if (cur && el === cur.el) return;
   // 文字を選んだところ (AI に頼むボタンを出す) は、直し始めない
@@ -669,6 +836,13 @@ window.addEventListener('keydown', function(ev){
     if (k === 'Enter' && !ev.shiftKey && !mod) { ev.preventDefault(); ev.stopPropagation(); commit(); return; }
     if (k === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(true); return; }
     if (!mod) { ev.stopPropagation(); return; }
+  }
+  if (k === 'Escape' && menuOpen) { hideMenu(); return; }
+  // Ctrl+D: マウスを載せているブロックを複製する (文字を直すモードのとき)
+  if (mod && !ev.shiftKey && (k === 'd' || k === 'D') && editOn && hoverEl && hoverEl.getAttribute('data-jh-id') && !cur) {
+    ev.preventDefault(); ev.stopPropagation();
+    tell({ type: 'block-action', id: hoverEl.getAttribute('data-jh-id'), action: 'duplicate' });
+    return;
   }
   // エディタのキー: 保存・元に戻す・やり直す・表示の切り替え・文字を直すモード
   var pass = (mod && /^[szySZY]$/.test(k)) || (mod && ev.shiftKey && (k === 'E' || k === 'e'));
@@ -709,6 +883,10 @@ window.addEventListener('message', function(ev){
     for (var k in d) if (k !== 'type' && k !== TAG && typeof d[k] === 'string') L[k] = d[k];
     parseShapes(L.items);
     barButtons(barKind);
+  } else if (d.type === 'figure-value') {
+    figShow(d);
+  } else if (d.type === 'figure-refused') {
+    fpend = null;
   } else if (d.type === 'requests') {
     applyReqs(d.items);
   } else if (d.type === 'show-changes') {

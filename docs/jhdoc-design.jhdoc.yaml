@@ -213,7 +213,7 @@ body:
               - { label: 文書の tokens, detail: 色・フォント・長さだけを上書きする }
               - { label: 部品ごとの既定 (theme.parts), detail: variant と選択肢・真偽のキーだけ }
               - { label: スタイルの選択肢 (theme.style), detail: 見出し・カード・表・余白・角・表紙・章番号・幅 }
-              - { label: テーマ (base), detail: "同梱の default / corporate / dark / mono / pop と、themes/ の自作テーマ" }
+              - { label: テーマ (base), detail: "同梱の default / corporate / dark / mono / pop と J.H のアプリと同じ色の jh-* (7 つ)、themes/ の自作テーマ" }
           - id: theme-text
             part: text
             text: "上の層ほど強い。スタイルの選択肢は出力の `<html>` に data 属性として入り、CSS が切り替える。幅 (narrow / normal / wide) は document だけに効き、文章は約 46 字の幅のまま、表・図・段組みが広い幅を使う。"

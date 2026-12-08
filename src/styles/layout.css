@@ -86,6 +86,15 @@
     position: relative;
 }
 
+/* The bar is 40px INCLUDING its 1px bottom rule, so a 40px strip centred in it
+   hung half a pixel over the rule. Where the tabs and the bar differ in colour
+   (Paper), the rule under the tabs went faint or vanished. Stretch the strip to
+   the 39px above the rule instead. */
+#tabs-container,
+#tabs-container-right {
+    align-self: stretch;
+}
+
 #tabs-container {
     display: flex;
     overflow-x: hidden; /* Changed from auto to hidden to hide native scrollbar */
