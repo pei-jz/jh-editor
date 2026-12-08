@@ -10,7 +10,8 @@
  *   slide        { index }                 スライドの今の番号
  *   edit-start   { id, field, doc }        文字を直す枠を選んだ (エディタは edit-value で原文の値を返す)。
  *                                          doc はブロックの外の値 (表紙の meta.title・改訂履歴など) の場所
- *   edit-commit  { id, field, doc, value } 直した文字
+ *   edit-commit  { id, field, doc, value } 直した文字。data-jh-multi の枠 (コードの本文) は
+ *                                          複数行のまま直し、Enter は改行、Ctrl+Enter で確定する
  *   reveal       { id }                    ダブルクリックしたブロック (ソースのその行へ)
  *   key          { key, ctrl, shift, alt } エディタに渡すキー (Ctrl+S・Ctrl+Z など)
  *   block-action { id, action, cell? }     ブロックの取っ手 (up / down / add / request / delete)。
@@ -177,7 +178,7 @@ function dropTemp(el){ if (el && el._jhTemp && el._jhTemp.parentNode) el._jhTemp
 
 function start(el, value, hint){
   var w = where(el);
-  cur = { el: el, html: el.innerHTML, value: value, id: w.id, field: w.field, doc: w.doc };
+  cur = { el: el, html: el.innerHTML, value: value, id: w.id, field: w.field, doc: w.doc, multi: el.hasAttribute('data-jh-multi') };
   el.setAttribute('data-jh-host-editing', '');
   if (hint) el.setAttribute('data-jh-hint', hint);
   el.textContent = value;
@@ -200,7 +201,7 @@ function commit(){
   if (!cur) return;
   var c = cur;
   var value = (c.el.innerText || c.el.textContent || '').replace(/\\r\\n/g, '\\n').replace(/\\n+$/, '');
-  if (value === c.value) { finish(true); return; }
+  if (value === c.value || value === String(c.value).replace(/\\n+$/, '')) { finish(true); return; }
   finish(false);
   tell({ type: 'edit-commit', id: c.id, field: c.field, doc: c.doc, value: value });
 }
@@ -231,6 +232,10 @@ document.addEventListener('focusout', function(ev){
 window.addEventListener('keydown', function(ev){
   var k = ev.key, mod = ev.ctrlKey || ev.metaKey;
   if (cur && ev.target === cur.el) {
+    if (k === 'Enter' && cur.multi) {
+      if (mod) { ev.preventDefault(); ev.stopPropagation(); commit(); return; }
+      ev.preventDefault(); ev.stopPropagation(); document.execCommand('insertText', false, '\\n'); return;
+    }
     if (k === 'Enter' && !ev.shiftKey && !mod) { ev.preventDefault(); ev.stopPropagation(); commit(); return; }
     if (k === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(true); return; }
     if (!mod) { ev.stopPropagation(); return; }

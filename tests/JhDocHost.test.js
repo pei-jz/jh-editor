@@ -361,6 +361,16 @@ body:
         expect(r.error).not.toContain('\\d');
     });
 
+    it('lets the code body be edited over several lines and keeps its | block', async () => {
+        const SRC = 'jhdoc: 1\ntype: document\ncatalog: 1\nmeta:\n  title: 題\nbody:\n  - id: c1\n    part: code\n    lang: js\n    code: |\n      const a = 1;\n      console.log(a);\n';
+        const { html } = await buildDoc(SRC, null);
+        expect(html).toMatch(/data-jh-id="c1" data-jh-field="code" data-jh-multi=""/);
+        const r = await applyOps(SRC, [{ op: 'set', id: 'c1', field: 'code', value: 'const a = 1;\nconsole.log(a);\na += 1;\n' }], null);
+        expect(r.text).toBe(SRC + '      a += 1;\n');
+        const bridge = withBridge('<html><body></body></html>');
+        expect(bridge).toContain("multi: el.hasAttribute('data-jh-multi')");
+    });
+
     it('offers the missing cover values on the cover', () => {
         const html = withBridge('<html><body></body></html>');
         expect(html).toContain("var COVER = ['meta.subtitle', 'meta.docNo', 'meta.date', 'meta.author'];");

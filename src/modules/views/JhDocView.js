@@ -419,6 +419,8 @@ export class JhDocView extends BaseView {
         const old = block ? fieldValue(block, field) : undefined;
         // 数だったセルは、数のまま直したら数で書く (12 → 15)。数でない文字になったら文字で書く
         if (typeof old === 'number' && /^-?\d+(\.\d+)?$/.test(value.trim())) next = Number(value.trim());
+        // 最後に改行を持つ値 (コードの | ブロック) は、直したあとも最後の改行を残す
+        if (typeof old === 'string' && old.endsWith('\n') && typeof next === 'string' && next && !next.endsWith('\n')) next += '\n';
         // 空だったセルに何も書かなかったときは、何もしない
         if (old == null && value === '') { this._rebuild(); return; }
         const op = block && block.part === 'placeholder' && field === 'intent'
