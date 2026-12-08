@@ -150,7 +150,8 @@
     // レーン
     var gl = s('g', { class: 'sl-lanes' }, svg);
     d.lanes.forEach(function (l, i) {
-      var g = s('g', { class: 'sl-lane' + (l.kind === 'system' ? ' is-system' : '') + (i % 2 ? ' is-odd' : '') }, gl);
+      // data-id はエディタが文字を直すときの手がかり (どのレーンか)
+      var g = s('g', { class: 'sl-lane' + (l.kind === 'system' ? ' is-system' : '') + (i % 2 ? ' is-odd' : ''), 'data-id': l.id }, gl);
       var o = P(0, i * laneSize);
       s('rect', { x: o[0], y: o[1], width: LR ? W : laneSize, height: LR ? laneSize : H, class: 'sl-band' }, g);
       var lo = P(0, i * laneSize);

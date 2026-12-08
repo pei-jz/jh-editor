@@ -1877,7 +1877,7 @@
     ps.forEach(function (p, i) {
       var cx = spacing * i + spacing / 2;
       xOf[p.id] = cx;
-      var g = s('g', { class: 'dg-node seq-part' }, svgEl);
+      var g = s('g', { class: 'dg-node seq-part', 'data-id': p.id }, svgEl);
       s('line', { class: 'seq-life', x1: cx, y1: top + boxH, x2: cx, y2: endY + 20 }, g);
       s('rect', { class: 'dg-shape', x: cx - boxW / 2, y: top, width: boxW, height: boxH, rx: 14 }, g);
       var t = s('text', { x: cx, y: top + boxH / 2, class: 'dg-label' }, g);
@@ -2142,7 +2142,8 @@
     var stepNow = byStep ? addStepMarkers(container, 1) : null;
     var rot = Number(container.getAttribute('data-rotate') || -28);
 
-    function setExploded() { container.classList.toggle('is-exploded', IS_PRINT || !byStep || stepNow() > 0); }
+    // 文書 (body.jh-doc) には → キーのステップがないので、step で分解する図も分解したまま見せる
+    function setExploded() { container.classList.toggle('is-exploded', IS_PRINT || !byStep || document.body.classList.contains('jh-doc') || stepNow() > 0); }
     function clear() {
       layers.forEach(function (l) { l.classList.remove('is-selected'); });
       container.classList.remove('has-focus');

@@ -376,14 +376,26 @@ export function itemOp(id, list, action, index, { block = null, label = 'New', t
 
 /**
  * 図の上でクリックした文字 (ノード・矢印のラベル) の、ブロックの中の場所と今の値。
- * node はノードの id (図の data-id)、edge は矢印の番号 (図の data-idx)。
+ * node はノードの id (図の data-id。業務フローのノードとレーン、シーケンス図の参加者も)、edge は矢印の番号 (図の data-idx)、
+ * from / to は業務フローの矢印の両端、msg はシーケンス図のメッセージの番号。
  * ノードは data の中を深くたどって id (なければ name) で探す。矢印は入れ子のない図だけ
  * (入れ子の図の番号は、開いている階層の中の番号なので、data の場所に戻せない)。
  * 見つからなければ null (データの表で直してもらう)
  * @returns {{ field: string, value: string } | null}
  */
-export function figureLabel(data, { node = null, edge = null } = {}) {
+export function figureLabel(data, { node = null, edge = null, from = null, to = null, msg = null } = {}) {
     if (!data || typeof data !== 'object') return null;
+    // 業務フローの矢印 (どの矢印かは from と to で分かる)
+    if (from != null && to != null) {
+        const i = Array.isArray(data.edges) ? data.edges.findIndex((e) => e && e.from === from && e.to === to) : -1;
+        return i < 0 ? null : { field: `data.edges.${i}.label`, value: typeof data.edges[i].label === 'string' ? data.edges[i].label : '' };
+    }
+    // シーケンス図のメッセージ
+    if (msg != null) {
+        const i = Number(msg);
+        const m = Array.isArray(data.messages) && Number.isInteger(i) ? data.messages[i] : null;
+        return m && typeof m === 'object' ? { field: `data.messages.${i}.label`, value: typeof m.label === 'string' ? m.label : '' } : null;
+    }
     const label = (obj, base, fallback) => {
         const key = ['label', 'name', 'title'].find((k) => typeof obj[k] === 'string') || 'label';
         return { field: `${base}.${key}`, value: typeof obj[key] === 'string' ? obj[key] : fallback };
@@ -456,4 +468,27 @@ export function remapAccentRows(accent, before, after) {
     if (!Array.isArray(accent) || !accent.length) return null;
     const next = accent.map((n) => after.indexOf(before[n - 1]) + 1).filter((n) => n > 0).sort((a, b) => a - b);
     return JSON.stringify(next) === JSON.stringify(accent) ? null : next;
+}
+
+/** 中身を空にしたら、ブロックごと消す文の部品 (本文 text だけの部品) */
+const TEXT_PARTS = ['text', 'heading', 'callout', 'quote'];
+
+/**
+ * 文字を空にして確定したときに消すもの。文の部品の本文ならブロック、箇条書きの項目なら項目。
+ * それ以外 (表のセル・図や表の見出し・カードの題など) は null (今までどおり、空の値として扱う)。
+ * 項目を消して並びが空になるときは、並びごと (いちばん外の並びならブロックごと) 消す
+ * @returns {{ ops: object[], what: 'block' | 'item' } | null}
+ */
+export function emptyTextOps(block, field) {
+    if (!block || typeof field !== 'string') return null;
+    if (TEXT_PARTS.includes(block.part) && field === 'text') return { ops: [{ op: 'delete', id: block.id }], what: 'block' };
+    if (block.part !== 'list') return null;
+    const m = /^((?:items\.\d+\.)*items)\.(\d+)(\.text)?$/.exec(field);
+    if (!m) return null;
+    const list = m[1];
+    const rows = list.split('.').reduce((v, k) => (v == null ? v : v[k]), block);
+    if (!Array.isArray(rows)) return null;
+    if (rows.length > 1) return { ops: [{ op: 'set', id: block.id, field: `${list}.${m[2]}`, value: null }], what: 'item' };
+    if (list === 'items') return { ops: [{ op: 'delete', id: block.id }], what: 'block' };
+    return { ops: [{ op: 'set', id: block.id, field: list, value: null }], what: 'item' };
 }

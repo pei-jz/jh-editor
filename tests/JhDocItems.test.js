@@ -226,3 +226,37 @@ describe('rows of a table', () => {
         expect(remapAccentRows(t1.accentRows, t1.rows, t1.rows)).toBeNull();
     });
 });
+
+describe('emptying a text', () => {
+    it('deletes a text-only block, and an item of a bulleted list', async () => {
+        const { emptyTextOps } = await import('../src/modules/utils/JhDocData.js');
+        expect(emptyTextOps({ id: 't1', part: 'text', text: 'x' }, 'text')).toEqual({ ops: [{ op: 'delete', id: 't1' }], what: 'block' });
+        expect(emptyTextOps({ id: 'h1', part: 'heading', text: 'x' }, 'text').what).toBe('block');
+        const l = { id: 'l1', part: 'list', items: ['a', { text: 'b', items: ['b1'] }] };
+        expect(emptyTextOps(l, 'items.0')).toEqual({ ops: [{ op: 'set', id: 'l1', field: 'items.0', value: null }], what: 'item' });
+        expect(emptyTextOps(l, 'items.1.text').ops[0].field).toBe('items.1');
+        // 入れ子の並びが空になるなら並びごと、いちばん外の並びが空になるならブロックごと
+        expect(emptyTextOps(l, 'items.1.items.0').ops[0]).toEqual({ op: 'set', id: 'l1', field: 'items.1.items', value: null });
+        expect(emptyTextOps({ id: 'l2', part: 'list', items: ['a'] }, 'items.0').ops[0]).toEqual({ op: 'delete', id: 'l2' });
+    });
+    it('leaves cells, figure labels and titles as they are', async () => {
+        const { emptyTextOps } = await import('../src/modules/utils/JhDocData.js');
+        expect(emptyTextOps({ id: 't', part: 'table', columns: ['a'], rows: [['x']] }, 'rows.0.0')).toBeNull();
+        expect(emptyTextOps({ id: 'c', part: 'card', title: 'x', text: 'y' }, 'title')).toBeNull();
+        expect(emptyTextOps({ id: 'q', part: 'quote', text: 'x', cite: 'y' }, 'cite')).toBeNull();
+        expect(emptyTextOps({ id: 's', part: 'stack3d', layers: [{ label: 'a' }] }, 'layers.0.label')).toBeNull();
+    });
+});
+
+describe('labels of a business flow and a sequence diagram', () => {
+    it('finds an arrow by its two ends, a lane by its id, and a message by its number', () => {
+        const flow = { lanes: [{ id: 'c', label: '顧客' }], nodes: [{ id: 'o', lane: 'c', label: '注文' }], edges: [{ from: 'o', to: 'x', label: 'あり' }, { from: 'x', to: 'o' }] };
+        expect(figureLabel(flow, { from: 'o', to: 'x' })).toEqual({ field: 'data.edges.0.label', value: 'あり' });
+        expect(figureLabel(flow, { from: 'x', to: 'o' })).toEqual({ field: 'data.edges.1.label', value: '' });
+        expect(figureLabel(flow, { node: 'c' })).toEqual({ field: 'data.lanes.0.label', value: '顧客' });
+        const seq = { participants: [{ id: 'u', label: '利用者' }, 'api'], messages: [{ from: 'u', to: 'api', label: '注文' }] };
+        expect(figureLabel(seq, { msg: '0' })).toEqual({ field: 'data.messages.0.label', value: '注文' });
+        expect(figureLabel(seq, { node: 'u' })).toEqual({ field: 'data.participants.0.label', value: '利用者' });
+        expect(figureLabel(seq, { node: 'api' })).toBeNull();
+    });
+});

@@ -1219,6 +1219,7 @@ export default {
     'Show the main fields only': '主な欄だけ出す',
     'Show all fields ({n} more)': '全部の欄を出す (ほか {n} 個)',
     'No requests. Select words and press Ask AI, or press AI on a block handle.': '頼みはありません。文字を選んで「AI に頼む」を押すか、ブロックの取っ手の AI を押すと足せます。',
+    'Deleted the empty item. Ctrl+Z brings it back.': '空の項目を消しました。Ctrl+Z で戻せます。',
     '← → category · ↑ ↓ part · Enter add · Esc cancel': '← → 分類 · ↑ ↓ 部品 · Enter 足す · Esc 取り消し',
     'Other': 'その他',
     'what is added': '足すと入る中身',

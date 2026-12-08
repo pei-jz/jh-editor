@@ -1219,6 +1219,7 @@ export default {
     'Show the main fields only': '只显示主要字段',
     'Show all fields ({n} more)': '显示全部字段 (另有 {n} 个)',
     'No requests. Select words and press Ask AI, or press AI on a block handle.': '没有请求。选中文字后按“请 AI 修改”，或按块手柄上的 AI 即可添加。',
+    'Deleted the empty item. Ctrl+Z brings it back.': '已删除空项目。按 Ctrl+Z 可恢复。',
     '← → category · ↑ ↓ part · Enter add · Esc cancel': '← → 分类 · ↑ ↓ 部件 · Enter 添加 · Esc 取消',
     'Other': '其他',
     'what is added': '添加后放入的内容',

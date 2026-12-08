@@ -1219,6 +1219,7 @@ export default {
     'Show the main fields only': '주요 필드만 표시',
     'Show all fields ({n} more)': '모든 필드 표시 (그 외 {n}개)',
     'No requests. Select words and press Ask AI, or press AI on a block handle.': '요청이 없습니다. 글자를 선택하고 "AI에게 요청"을 누르거나, 블록 핸들의 AI를 누르면 추가됩니다.',
+    'Deleted the empty item. Ctrl+Z brings it back.': '빈 항목을 삭제했습니다. Ctrl+Z로 되돌릴 수 있습니다.',
     '← → category · ↑ ↓ part · Enter add · Esc cancel': '← → 분류 · ↑ ↓ 부품 · Enter 추가 · Esc 취소',
     'Other': '기타',
     'what is added': '추가하면 들어가는 내용',

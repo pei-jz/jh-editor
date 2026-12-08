@@ -10,7 +10,7 @@ import {
 } from '../utils/JhDocHost.js';
 import { State } from '../core/Store.js';
 import { withBridge, BRIDGE_TAG } from '../utils/JhDocBridge.js';
-import { hasDataPanel, itemShapes, itemList, itemOp, figureLabel, freshCopy, remapAccentRows } from '../utils/JhDocData.js';
+import { hasDataPanel, itemShapes, itemList, itemOp, figureLabel, freshCopy, remapAccentRows, emptyTextOps } from '../utils/JhDocData.js';
 import { renderDataPanel } from '../ui/JhDocDataPanel.js';
 
 /** 表のセル (rows.行.列) か */
@@ -569,6 +569,15 @@ export class JhDocView extends BaseView {
         if (typeof old === 'string' && old.endsWith('\n') && typeof next === 'string' && next && !next.endsWith('\n')) next += '\n';
         // 空だったセルに何も書かなかったときは、何もしない
         if (old == null && value === '') { this._rebuild(); return; }
+        // 文の部品の本文・箇条書きの項目を空にしたら、そのブロック (項目) を消す (Ctrl+Z で戻せる)
+        const gone = !String(value).trim() ? emptyTextOps(block, field) : null;
+        if (gone) {
+            if (!await this._applyOps(gone.ops)) this._rebuild();
+            else if (window.showToast) {
+                window.showToast(gone.what === 'block' ? t('Deleted {id}. Ctrl+Z brings it back.', { id }) : t('Deleted the empty item. Ctrl+Z brings it back.'));
+            }
+            return;
+        }
         const op = block && block.part === 'placeholder' && field === 'intent'
             ? { op: 'replace', id, block: { id, part: 'text', text: value } }
             : { op: 'set', id, field, value: next };
@@ -702,10 +711,10 @@ export class JhDocView extends BaseView {
     }
 
     /** 図の文字をクリックした: data の中の場所と今の値を返す。探せなければデータの表を開く */
-    _figureEdit({ id, node = null, edge = null }) {
+    _figureEdit({ id, node = null, edge = null, from = null, to = null, msg = null }) {
         const doc = this.result && this.result.doc;
         const block = doc && id ? findBlock(doc, id) : null;
-        const hit = block && this._realBlockId(id) === id ? figureLabel(block.data, { node, edge }) : null;
+        const hit = block && this._realBlockId(id) === id ? figureLabel(block.data, { node, edge, from, to, msg }) : null;
         if (!hit) {
             this._post({ type: 'figure-refused' });
             if (block) this._openData(id);

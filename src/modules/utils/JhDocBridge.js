@@ -25,7 +25,10 @@
  *                                          項目の取っ手は項目の左に出て、ドラッグは同じ部品の同じ並びの中だけ
  *   ask-ai       { id, field, quote }      欄の中で選んだ文言について AI に頼む
  *   request-act  { id, action }            頼みの吹き出しの一覧のボタン (edit / done / delete)
- *   figure-edit  { id, node?, edge? }      図のノード (data-id)・矢印 (data-idx) の文字をクリックした (エディタは figure-value を返す)
+ *   figure-edit  { id, node?, edge?, from?, to?, msg? } 図の文字をクリックした (エディタは figure-value を返す)。
+ *                                          node はノード・レーン・参加者の data-id、edge は矢印の data-idx、
+ *                                          from / to は業務フローの矢印、msg はシーケンス図のメッセージの番号。
+ *                                          3D 分解図の層の文字は、edit-start のあと平らな入力の枠で直して edit-commit を送る
  *   figure-commit { id, field, value }     図の文字を直した (field は data.nodes.2.label など)
  *                                          右クリックのメニューは、ここにある block-action / item-action / ask-ai /
  *                                          edit-start / reveal を送る。block-action には duplicate / copy / paste もある
@@ -395,6 +398,8 @@ function selField(){
 }
 function updateAsk(){
   var f = drag ? null : selField();
+  // 直し始めたときに全体を選ぶのは、文言を選んだのではないので、ボタンを出さない
+  if (f && cur && f.el === cur.el && f.quote === norm(cur.el.textContent || '')) f = null;
   if (!f) { ask.style.display = 'none'; askFor = null; return; }
   var w = where(f.el);
   askFor = { id: w.id, field: w.field, quote: f.quote };
@@ -665,14 +670,20 @@ function figTarget(t){
   var tx = t && t.closest ? t.closest('text') : null;
   var b = tx && blockEl(tx);
   if (!b || !isDataPart(b)) return null;
-  var n = tx.closest('.dg-node[data-id]'), e = n ? null : tx.closest('.dg-edge[data-idx]');
-  return { block: b, id: b.getAttribute('data-jh-id'), node: n ? n.getAttribute('data-id') : null, edge: e ? e.getAttribute('data-idx') : null, el: tx };
+  // ノード (関連図・ER 図・業務フローのノードとレーン・シーケンス図の参加者)、矢印、業務フローの矢印、シーケンス図のメッセージ
+  var n = tx.closest('.dg-node[data-id],.sl-node[data-id],.sl-lane[data-id]');
+  var e = n ? null : tx.closest('.dg-edge[data-idx]');
+  var se = n || e ? null : tx.closest('.sl-edge[data-from]');
+  var m = n || e || se ? null : tx.closest('.seq-msg[data-i]');
+  return { block: b, id: b.getAttribute('data-jh-id'), el: tx,
+    node: n ? n.getAttribute('data-id') : null, edge: e ? e.getAttribute('data-idx') : null,
+    from: se ? se.getAttribute('data-from') : null, to: se ? se.getAttribute('data-to') : null, msg: m ? m.getAttribute('data-i') : null };
 }
 function figStart(f){
   if (cur) commit();
-  if (f.node == null && f.edge == null) { tell({ type: 'block-action', id: f.id, action: 'data' }); return; }
+  if (f.node == null && f.edge == null && f.from == null && f.msg == null) { tell({ type: 'block-action', id: f.id, action: 'data' }); return; }
   fpend = f;
-  tell({ type: 'figure-edit', id: f.id, node: f.node, edge: f.edge });
+  tell({ type: 'figure-edit', id: f.id, node: f.node, edge: f.edge, from: f.from, to: f.to, msg: f.msg });
 }
 function figShow(d){
   var f = fpend; fpend = null;
@@ -690,7 +701,21 @@ function figEnd(save){
   if (!fcur) return;
   var c = fcur; fcur = null;
   fedit.style.display = 'none';
-  if (save && fedit.value !== c.value) tell({ type: 'figure-commit', id: c.id, field: c.field, value: fedit.value });
+  if (!save || fedit.value === c.value) return;
+  if (c.flat) tell({ type: 'edit-commit', id: c.id, field: c.field, doc: c.doc, value: fedit.value });
+  else tell({ type: 'figure-commit', id: c.id, field: c.field, value: fedit.value });
+}
+// 立体の図 (3D 分解図) の文字は、傾いた面の上では直しにくいので、平らな入力の枠を上に重ねて直す
+function isFlat(el){ return !!(el && el.closest && el.closest('.stack3d')); }
+function flatShow(el, d){
+  fcur = { flat: true, id: d.id, field: d.field, doc: d.doc, value: String(d.value == null ? '' : d.value) };
+  attach(fedit);
+  fedit.value = fcur.value;
+  var r = el.getBoundingClientRect(), w = Math.max(180, Math.min(420, r.width * 0.6));
+  fedit.style.width = w + 'px';
+  fedit.style.display = 'block';
+  place(fedit, Math.max(4, Math.min(window.innerWidth - w - 4, r.left + r.width / 2 - w / 2)), r.top + r.height / 2 - fedit.offsetHeight / 2);
+  fedit.focus(); fedit.select();
 }
 fedit.addEventListener('keydown', function(ev){
   ev.stopPropagation();
@@ -874,7 +899,7 @@ window.addEventListener('message', function(ev){
     if (!editOn && cur) commit();
     if (!editOn) hideBar();
   } else if (d.type === 'edit-value') {
-    if (pending && same(pending, d)) start(pending, String(d.value), d.hint ? String(d.hint) : '');
+    if (pending && same(pending, d)) { if (isFlat(pending)) flatShow(pending, d); else start(pending, String(d.value), d.hint ? String(d.hint) : ''); }
     pending = null;
   } else if (d.type === 'edit-refused') {
     dropTemp(pending);
