@@ -3047,3 +3047,20 @@ body.theme-solarized-light .md-view-mode-toggle {
 .jhdoc-look-select { flex: 1; min-width: 0; padding: 2px 4px; font: inherit; font-size: 12px; color: var(--text-color); background: var(--bg-color); border: 1px solid var(--border-color); border-radius: 4px; }
 .jhdoc-look-hint { font-size: 11px; color: var(--text-secondary); }
 .jhdoc-look-section > .deck-view-btn { align-self: flex-start; margin-top: 4px; }
+
+/* JH Doc: 図・グラフのデータの表 */
+.jhdoc-view-data { max-height: 45%; }
+.jhdoc-data-body { display: flex; flex-direction: column; gap: 8px; padding: 4px 12px 12px; overflow: auto; }
+.jhdoc-data-scalars { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.jhdoc-data-scalar { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.jhdoc-data-scalar > span { font-family: var(--editor-font-family, monospace); font-size: 11px; color: var(--text-secondary); }
+.jhdoc-data-table { border-collapse: collapse; font-size: 12px; }
+.jhdoc-data-table th { padding: 2px 6px; text-align: left; font-weight: 600; font-family: var(--editor-font-family, monospace); font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
+.jhdoc-data-table td { padding: 1px 2px; }
+.jhdoc-data-input { min-width: 6em; width: 100%; box-sizing: border-box; padding: 2px 4px; font: inherit; font-size: 12px; color: var(--text-color); background: var(--bg-color); border: 1px solid var(--border-color); border-radius: 4px; }
+.jhdoc-data-input[type="checkbox"] { min-width: 0; width: auto; }
+.jhdoc-data-input.is-readonly { color: var(--text-secondary); background: transparent; border-style: dashed; }
+.jhdoc-data-actions { white-space: nowrap; }
+.jhdoc-data-btn { padding: 1px 6px; font: inherit; font-size: 12px; color: var(--text-color); background: transparent; border: 1px solid transparent; border-radius: 4px; cursor: pointer; }
+.jhdoc-data-btn:hover { background: var(--hover-bg, rgba(127,127,127,.15)); border-color: var(--border-color); }
+.jhdoc-data-add { align-self: flex-start; margin-top: 2px; border-color: var(--border-color); }

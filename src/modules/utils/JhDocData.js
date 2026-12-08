@@ -1,0 +1,253 @@
+/**
+ * JhDocData.js — 図・グラフの部品 (diagram / swimlane / seq-diagram / er-diagram / chart) の data を、
+ * 表の形で直すための下ごしらえ。DOM は使わない (画面は ui/JhDocDataPanel.js)。
+ *
+ * 部品の schema の data から、次の形を作る:
+ *   scalars  data の直下の値 (direction・type・unit など)
+ *   lists    data の直下の配列。項目が文字なら 1 列、オブジェクトなら値の欄を列にする
+ * 入れ子の配列 (グラフの数の並び・ER の列の名前) は「a, b, c」の 1 つの欄にする。
+ * 文字とオブジェクトが混ざる並び (ER の列に型や pk を書いたもの) は、ソースで直す欄として読むだけにする。
+ *
+ * 書き込みは、ほかの編集と同じ patch の set (field は data.nodes.1.label のような道筋)。
+ * null を入れるとキーを消し、配列の項目なら詰める (patch の決まり)。
+ */
+
+/** $ref (#/$defs/名前) をたどる */
+function resolve(s, root) {
+    let cur = s;
+    for (let i = 0; cur && cur.$ref && i < 8; i++) {
+        const name = String(cur.$ref).replace(/^#\/\$defs\//, '');
+        cur = root && root.$defs ? root.$defs[name] : null;
+    }
+    return cur || {};
+}
+
+/** 1 つの値の欄の種類。直せない形なら null */
+function kindOf(s0, root) {
+    const s = resolve(s0, root);
+    if (Array.isArray(s.enum)) return { kind: 'enum', values: s.enum.map(String) };
+    if (s.type === 'string') return { kind: 'text' };
+    if (s.type === 'number' || s.type === 'integer') return { kind: 'number' };
+    if (s.type === 'boolean') return { kind: 'bool' };
+    if (s.type === 'array') {
+        const it = resolve(s.items, root);
+        if (it.type === 'number' || it.type === 'integer') return { kind: 'list', item: 'number' };
+        if (it.type === 'string') return { kind: 'list', item: 'text' };
+        // 文字かオブジェクト (ER の列): 全部が文字のときだけ直せる
+        if (Array.isArray(it.anyOf) && it.anyOf.some((x) => resolve(x, root).type === 'string')) return { kind: 'list', item: 'text', mixed: true };
+    }
+    return null;
+}
+
+/** 部品の data の schema (オブジェクトで、配列を持つもの)。なければ null */
+export function dataSchema(def) {
+    const root = def && def.schema;
+    const d = root && root.properties && root.properties.data ? resolve(root.properties.data, root) : null;
+    if (!d || d.type !== 'object' || !d.properties) return null;
+    const hasList = Object.values(d.properties).some((p) => resolve(p, root).type === 'array');
+    return hasList ? d : null;
+}
+
+/** データの表で直せる部品か */
+export function hasDataPanel(def) {
+    return !!dataSchema(def);
+}
+
+// 項目の名前に使うキー (ほかの欄から指される値)
+const ID_KEYS = ['id', 'name'];
+// 指す側の欄と、指される並び
+const REF_LISTS = { lane: ['lanes'] };
+const ENTITY_LISTS = ['nodes', 'participants', 'tables'];
+
+/**
+ * data を表の形にする。
+ * @returns {{ scalars: object[], lists: object[] } | null}
+ *   lists[i] = { key, strings, item?, columns: [{ key, kind, values?, item?, mixed?, required }], rows, refs }
+ */
+export function dataModel(def, data) {
+    const ds = dataSchema(def);
+    if (!ds) return null;
+    const root = def.schema;
+    const d = data && typeof data === 'object' ? data : {};
+    const scalars = [];
+    const lists = [];
+    for (const [key, p0] of Object.entries(ds.properties)) {
+        const p = resolve(p0, root);
+        if (p.type !== 'array') {
+            const k = kindOf(p, root);
+            if (k) scalars.push({ key, ...k, value: d[key] });
+            continue;
+        }
+        const it = resolve(p.items, root);
+        const rows = Array.isArray(d[key]) ? d[key] : [];
+        if (it.type === 'string' || it.type === 'number' || it.type === 'integer' || Array.isArray(it.enum)) {
+            const k = kindOf(it, root);
+            lists.push({ key, strings: true, columns: [{ key: '', ...k, required: true }], rows });
+            continue;
+        }
+        // 形が何通りかあるオブジェクト (端末の行: cmd の行と out の行) は、欄を合わせた 1 つの表にする。
+        // どの欄も必須にはせず、足す行は最初の形の必須の欄で始める
+        const branches = Array.isArray(it.anyOf) ? it.anyOf.map((b) => resolve(b, root)) : [it];
+        if (!branches.every((b) => b.type === 'object' && b.properties)) continue;
+        const req = branches.length === 1 ? (it.required || []) : [];
+        const columns = [];
+        for (const b of branches) {
+            for (const [ck, cs] of Object.entries(b.properties)) {
+                if (columns.some((c) => c.key === ck)) continue;
+                const k = kindOf(cs, root);
+                if (k) columns.push({ key: ck, ...k, required: req.includes(ck) });
+            }
+        }
+        const starts = branches.length > 1 ? (branches[0].required || []) : [];
+        if (columns.length) lists.push({ key, strings: false, columns, rows, starts });
+    }
+    // 指す欄 (from / to / lane) に出す候補
+    const idsOf = (name) => {
+        const l = lists.find((x) => x.key === name);
+        if (!l) return [];
+        if (l.strings) return l.rows.filter((v) => typeof v === 'string');
+        const idKey = ID_KEYS.find((k) => l.columns.some((c) => c.key === k));
+        return idKey ? l.rows.map((r) => r && r[idKey]).filter((v) => typeof v === 'string') : [];
+    };
+    const entity = ENTITY_LISTS.find((n) => lists.some((l) => l.key === n));
+    for (const l of lists) {
+        l.refs = {};
+        for (const c of l.columns) {
+            if (REF_LISTS[c.key]) l.refs[c.key] = REF_LISTS[c.key].flatMap(idsOf);
+            else if ((c.key === 'from' || c.key === 'to') && entity && entity !== l.key) l.refs[c.key] = idsOf(entity);
+        }
+    }
+    return { scalars, lists };
+}
+
+/** 欄の値を、入力の枠に出す文字にする。直せない値なら { text, readOnly: true } */
+export function cellText(col, v) {
+    if (v == null) return { text: '' };
+    if (col.kind === 'list') {
+        if (!Array.isArray(v)) return { text: '', readOnly: true };
+        if (v.some((x) => x !== null && typeof x === 'object')) {
+            return { text: v.map((x) => (x && typeof x === 'object' ? x.name || '?' : String(x))).join(', '), readOnly: true };
+        }
+        return { text: v.join(', ') };
+    }
+    if (typeof v === 'object') return { text: JSON.stringify(v), readOnly: true };
+    return { text: String(v) };
+}
+
+/**
+ * 入力の枠の文字を、書き込む値にする。空は null (キーを消す)。
+ * 数の欄に数でない文字を書いたら、文字のまま返す (検証が誤りとして知らせる)
+ */
+export function parseCell(col, text) {
+    if (col.kind === 'bool') return !!text;
+    const s = String(text == null ? '' : text);
+    if (col.kind === 'list') {
+        const items = s.split(/[,、]/).map((x) => x.trim()).filter(Boolean);
+        if (!items.length) return null;
+        return col.item === 'number' ? items.map((x) => (/^-?\d+(\.\d+)?$/.test(x) ? Number(x) : x)) : items;
+    }
+    if (s === '') return null;
+    if (col.kind === 'number') return /^-?\d+(\.\d+)?$/.test(s.trim()) ? Number(s.trim()) : s;
+    return s;
+}
+
+// 最初から出す欄 (ほかは値を書いた欄と必須の欄だけ。残りは「全部の欄」で出す)
+const MAIN_KEYS = ['id', 'name', 'label', 'from', 'to', 'lane', 'kind', 'type', 'card', 'direction', 'title', 'unit', 'stacked', 'note', 'cmd', 'out'];
+
+/**
+ * 画面に出す形に絞る。all でなければ、主な欄・必須の欄・値を書いた欄だけにする。
+ * hidden は隠した欄の数 (「全部の欄」のボタンに出す)
+ */
+export function visibleModel(model, all = false) {
+    if (!model || all) return { ...model, hidden: 0 };
+    let hidden = 0;
+    const scalars = model.scalars.filter((c) => {
+        const keep = MAIN_KEYS.includes(c.key) || c.value !== undefined;
+        if (!keep) hidden++;
+        return keep;
+    });
+    const lists = model.lists.map((l) => {
+        if (l.strings) return l;
+        const columns = l.columns.filter((c) => {
+            const keep = c.required || MAIN_KEYS.includes(c.key) || l.rows.some((r) => r && r[c.key] !== undefined);
+            if (!keep) hidden++;
+            return keep;
+        });
+        return { ...l, columns };
+    });
+    return { scalars, lists, hidden };
+}
+
+/** data の中の道筋 (data.nodes.1.label) */
+export function dataPath(list, index, col) {
+    return ['data', list, index, col].filter((x) => x !== '' && x != null).join('.');
+}
+
+/** 欄を書き換える set。文字の並びの項目は空にしない (消すのは行の × で) */
+export function cellOp(id, list, index, col, text) {
+    let value = parseCell(col, text);
+    if (list && list.strings && value == null) value = '';
+    return { op: 'set', id, field: dataPath(list ? list.key : '', index, list && list.strings ? '' : col.key), value };
+}
+
+/** data の中で使われている名前 (id / name) */
+function usedIds(v, out = new Set()) {
+    if (Array.isArray(v)) v.forEach((x) => (typeof x === 'string' ? out.add(x) : usedIds(x, out)));
+    else if (v && typeof v === 'object') {
+        for (const k of ID_KEYS) if (typeof v[k] === 'string') out.add(v[k]);
+        Object.values(v).forEach((x) => { if (x && typeof x === 'object') usedIds(x, out); });
+    }
+    return out;
+}
+
+const SINGULAR = { nodes: 'node', lanes: 'lane', tables: 'table', participants: 'actor', edges: 'edge', messages: 'message', relations: 'rel' };
+
+/** 足す行。必須の欄は埋め、名前は data の中でかぶらないものにする */
+export function newRow(list, data, label = 'New') {
+    const used = usedIds(data);
+    const fresh = () => {
+        const base = SINGULAR[list.key] || 'item';
+        let n = list.rows.length + 1;
+        while (used.has(`${base}-${n}`)) n++;
+        return `${base}-${n}`;
+    };
+    if (list.strings) {
+        const c = list.columns[0];
+        if (c.kind === 'number') return 0;
+        if (c.kind === 'enum') return c.values[0];
+        // 参加者のように名前として指される並びは、かぶらない名前にする
+        return ENTITY_LISTS.includes(list.key) ? fresh() : label;
+    }
+    const row = {};
+    for (const c of list.columns) {
+        const refs = list.refs && list.refs[c.key];
+        const need = c.required || (list.starts || []).includes(c.key);
+        if (ID_KEYS.includes(c.key) && (need || c.key === 'id')) row[c.key] = fresh();
+        else if (refs && refs.length && need) row[c.key] = c.key === 'to' ? refs[Math.min(1, refs.length - 1)] : refs[0];
+        else if (c.key === 'label') row.label = label;
+        else if (need) {
+            if (c.kind === 'number') row[c.key] = 0;
+            else if (c.kind === 'enum') row[c.key] = c.values[0];
+            else if (c.kind === 'bool') row[c.key] = false;
+            else if (c.kind === 'list') row[c.key] = c.item === 'number' ? [0] : [label];
+            else row[c.key] = label;
+        }
+    }
+    return row;
+}
+
+/** 行を足す・消す・上へ・下へ の set */
+export function rowOp(id, list, action, index, data, label) {
+    const rows = list.rows.slice();
+    if (action === 'add') {
+        const at = index == null ? rows.length : index + 1;
+        rows.splice(at, 0, newRow(list, data, label));
+    } else if (action === 'del') {
+        return { op: 'set', id, field: dataPath(list.key, index), value: null };
+    } else {
+        const j = index + (action === 'up' ? -1 : 1);
+        if (j < 0 || j >= rows.length) return null;
+        [rows[index], rows[j]] = [rows[j], rows[index]];
+    }
+    return { op: 'set', id, field: dataPath(list.key), value: rows };
+}

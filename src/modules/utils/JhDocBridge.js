@@ -15,6 +15,7 @@
  *   reveal       { id }                    ダブルクリックしたブロック (ソースのその行へ)
  *   key          { key, ctrl, shift, alt } エディタに渡すキー (Ctrl+S・Ctrl+Z など)
  *   block-action { id, action, cell? }     ブロックの取っ手 (up / down / add / request / delete)。
+ *                                          図・グラフ (labels の dataParts の部品) は data も (データを表で直す)。
  *                                          表は row-add / row-del / col-add / col-del も (cell: マウスを載せていたセルの欄)
  *                                          表紙の書かれていない値 (副題・文書番号・日付・作成者) は、表紙に
  *                                          マウスを載せると取っ手に出る。押すと空の枠を作って edit-start を送る
@@ -91,6 +92,8 @@ function barButtons(kind){
   }
   var list = [['up', '↑'], ['down', '↓'], ['add', '+'], ['request', 'AI']];
   // 表: マウスを載せているセルを基準に、行・列を足す・消す
+  // 図・グラフ: データを表で直す枠を開く (どの部品かはエディタが dataParts で知らせる)
+  if (barKind === 'data') list.push(['data', 'Data']);
   if (barKind === 'table') list = list.concat([['|'], ['row-add', 'Row+'], ['row-del', 'Row−'], ['col-add', 'Col+'], ['col-del', 'Col−']]);
   list.push(['delete', '×']);
   list.forEach(function(a){
@@ -114,7 +117,8 @@ function showBar(el){
   el.classList.add('jh-host-hover');
   if (!bar.parentNode) document.body.appendChild(bar);
   var part = el.getAttribute('data-jh-part') || '';
-  var k = el.classList.contains('jh-cover') ? 'cover' : part === 'table' ? 'table' : '';
+  var k = el.classList.contains('jh-cover') ? 'cover' : part === 'table' ? 'table'
+    : (',' + (L.dataParts || '') + ',').indexOf(',' + part + ',') >= 0 ? 'data' : '';
   if (k !== barKind || k === 'cover') barButtons(k);
   if (k === 'cover' && bar.children.length < 2) { el.classList.remove('jh-host-hover'); bar.style.display = 'none'; return; }
   bar.firstChild.textContent = k === 'cover' ? 'meta' : part;

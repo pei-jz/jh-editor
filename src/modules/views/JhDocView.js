@@ -10,6 +10,8 @@ import {
 } from '../utils/JhDocHost.js';
 import { State } from '../core/Store.js';
 import { withBridge, BRIDGE_TAG } from '../utils/JhDocBridge.js';
+import { hasDataPanel } from '../utils/JhDocData.js';
+import { renderDataPanel } from '../ui/JhDocDataPanel.js';
 
 /** 表のセル (rows.行.列) か */
 function isCell(block, field) {
@@ -129,7 +131,11 @@ export class JhDocView extends BaseView {
         this.lookPanel.className = 'jhdoc-view-problems jhdoc-view-look';
         this.lookPanel.hidden = true;
 
-        this.root.append(head, this.banner, stage, this.problems, this.requestsPanel, this.lookPanel);
+        this.dataPanel = document.createElement('div');
+        this.dataPanel.className = 'jhdoc-view-problems jhdoc-view-data';
+        this.dataPanel.hidden = true;
+
+        this.root.append(head, this.banner, stage, this.problems, this.requestsPanel, this.lookPanel, this.dataPanel);
         this._syncButtons();
     }
 
@@ -207,6 +213,7 @@ export class JhDocView extends BaseView {
         this._renderProblems();
         this._renderRequests();
         if (!this.lookPanel.hidden) this._renderLook();
+        if (!this.dataPanel.hidden) this._renderData();
     }
 
     _load(html) {
@@ -301,6 +308,8 @@ export class JhDocView extends BaseView {
                     'row-add': t('Add a row below'), 'row-del': t('Delete this row'), 'col-add': t('Add a column to the right'), 'col-del': t('Delete this column'),
                     'row-add.s': t('Row+'), 'row-del.s': t('Row−'), 'col-add.s': t('Col+'), 'col-del.s': t('Col−'),
                     'cover-add': t('Add this to the cover'),
+                data: t('Edit the data of this figure in a table'), 'data.s': t('Data'),
+                dataParts: this._dataParts(),
                     'meta.subtitle': t('+ Subtitle'), 'meta.docNo': t('+ Document number'), 'meta.date': t('+ Cover date'), 'meta.author': t('+ Cover author'),
                 });
                 this._postRequests();
@@ -481,6 +490,8 @@ export class JhDocView extends BaseView {
                     if (!await this._applyOps([{ op: 'insert', block, ...where, after: id }])) this._pendingHighlight = null;
                 },
             });
+        } else if (action === 'data') {
+            this._openData(id);
         } else if (action === 'request') {
             const { showPrompt } = await import('../ui/Dialog.js');
             const text = await showPrompt(t('What should be changed in {id}, and how? AI reads this through MCP and marks it done.', { id }), {
@@ -528,6 +539,53 @@ export class JhDocView extends BaseView {
         ops.push({ op: 'set', id, field: 'rows', value: rows });
         if (accent && JSON.stringify(accent) !== JSON.stringify(block.accentRows)) ops.push({ op: 'set', id, field: 'accentRows', value: accent.length ? accent : null });
         await this._applyOps(ops);
+    }
+
+    // -----------------------------------------------------------------
+    // 図・グラフのデータ (ノード・矢印・レーン・系列などを表で直す)
+    // -----------------------------------------------------------------
+
+    /** データの表で直せる部品の名前 (取っ手に「データ」を出す部品)。プレビューへは , 区切りで渡す */
+    _dataParts() {
+        const catalog = this.result && this.result.catalog;
+        if (!catalog || !catalog.parts) return '';
+        return [...catalog.parts.values()].filter((p) => !p.custom && hasDataPanel(p)).map((p) => p.name).join(',');
+    }
+
+    _openData(id) {
+        if (!this.dataPanel) return;
+        this._dataId = id || null;
+        this.dataPanel.hidden = !id;
+        if (id) this._renderData();
+    }
+
+    _renderData() {
+        const doc = this.result && this.result.doc;
+        const catalog = this.result && this.result.catalog;
+        const block = doc && this._dataId ? findBlock(doc, this._dataId) : null;
+        const def = block && catalog && catalog.parts ? catalog.parts.get(block.part) : null;
+        // 文書に誤りがある間 (doc がない) は、前の表を残す。ブロックが消えたら閉じる
+        if (!doc) return;
+        if (!block || !def || !hasDataPanel(def)) { this._openData(null); return; }
+        const head = document.createElement('div');
+        head.className = 'jhdoc-problems-head';
+        head.textContent = t('Data of {id}', { id: `${block.id} (${block.part})` });
+        const close = this._button('', 'close', () => this._openData(null), t('Close'));
+        close.classList.add('icon-only');
+        head.append(close);
+        // 表の枠は作り直さずに中身だけ入れ替える (入力していた枠へフォーカスを戻すため、枠を外さない)
+        let body = this.dataPanel.querySelector('.jhdoc-data-body');
+        if (body) this.dataPanel.replaceChild(head, this.dataPanel.firstChild);
+        else {
+            body = document.createElement('div');
+            body.className = 'jhdoc-data-body';
+            this.dataPanel.replaceChildren(head, body);
+        }
+        renderDataPanel(body, {
+            // 当たらなかったら (検証の誤りなど)、枠を今の値に戻す
+            block, def, onOps: async (ops) => { if (!await this._applyOps(ops)) this._renderData(); },
+            all: !!this._dataAll, onToggleAll: () => { this._dataAll = !this._dataAll; this._renderData(); },
+        });
     }
 
     // -----------------------------------------------------------------
@@ -956,6 +1014,7 @@ export class JhDocView extends BaseView {
         this.requestsBtn = null;
         this.lookPanel = null;
         this.lookBtn = null;
+        this.dataPanel = null;
         this.banner = null;
     }
 }

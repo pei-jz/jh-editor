@@ -1196,7 +1196,7 @@ export function addViewUsageHint(container, file, options = {}) {
             ['Click', 'change the text'],
             ['Enter / Esc', 'apply / cancel'],
             ['Ctrl+Enter', 'apply in a code block (Enter = new line)'],
-            ['Hover a block', 'move / add / ask AI / delete'],
+            ['Hover a block', 'move / add / ask AI / delete / figure data'],
             ['Hover the cover', 'add a subtitle / date / author'],
             ['E', 'read only on / off'],
             ['Double-click (outside text)', 'go to the source line'],
