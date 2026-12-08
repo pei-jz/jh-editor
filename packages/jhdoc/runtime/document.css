@@ -159,6 +159,12 @@ h5.jh-section-title, h6.jh-section-title { font-size: 1em; }
 .jh-doc .jh-fig { position: relative; }
 .jh-doc .jh-fig > :is(.dg, .dg-stack, .compare, .swimlane, .terminal) { flex: none; height: var(--fig-h); }
 .jh-doc .jh-fig > img { max-width: 100%; height: auto; flex: none; }
+/* 3D 分解図: スライド向けの大きさ (幅 860px・文字 40px・層の間 190px) のままだと図の高さからはみ出して
+   本文に重なるので、文書では図の枠に収まる大きさにする */
+.jh-doc .dg-stack { --gap-closed: 14px; --gap-open: 92px; overflow: hidden; }
+.jh-doc .stack3d-inner { width: min(620px, 82%); height: 104px; }
+.jh-doc .layer3d { padding: 0 20px; border-width: 2px; font-size: 21px; box-shadow: 0 14px 30px rgba(0, 0, 0, .14); }
+.jh-doc .dg-stack.is-exploded .layer3d.is-selected { transform: translateZ(calc(var(--z) * var(--gap-open) + 30px)); }
 .jh-doc .jh-caption { margin-top: .5em; font-size: .88em; }
 .jh-fig-full {
   position: absolute; top: 8px; right: 8px; z-index: 3;

@@ -106,3 +106,32 @@ describe('the preview script', () => {
         expect(html).toContain(String.raw`/^(.*[A-Za-z_][\w-]*)\.(\d+)(?:\.|$)/`);
     });
 });
+
+describe('changing a request', () => {
+    it('rewrites only the text of that request', async () => {
+        const a = await applyOps(DOC, [{ op: 'request', target: 'c1', text: '最初の頼み' }, { op: 'request', target: 's1', text: '二つ目の頼み' }], null);
+        const b = await applyOps(a.text, [{ op: 'set-doc', path: 'requests.1.text', value: '直した頼み' }], null);
+        expect(b.error).toBeUndefined();
+        const before = a.text.split('\n'), after = b.text.split('\n');
+        expect(after.length).toBe(before.length);
+        expect(after.filter((l, i) => l !== before[i])).toHaveLength(1);
+        const { doc } = await buildDoc(b.text, null);
+        expect(doc.requests.map((q) => q.text)).toEqual(['最初の頼み', '直した頼み']);
+    });
+});
+
+describe('request marks in the preview', () => {
+    const html = withBridge('<html><body></body></html>');
+    it('puts a bubble by the block, counts in the table of contents, and sends request-act', () => {
+        expect(html).toContain("className = 'jh-host-bubble'");
+        expect(html).toContain('jh-host-navreq');
+        expect(html).toContain("type: 'request-act'");
+        // 印は 1 種類 (波線・点線の枠は使わない)
+        expect(html).not.toContain('underline wavy');
+        expect(html).not.toContain('outline:2px dashed');
+    });
+    it('draws the handle as six dots, not a repeating pattern', () => {
+        expect(html).not.toContain('background-repeat:repeat');
+        expect(html).toContain('mask:var(--jh-dots)');
+    });
+});

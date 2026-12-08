@@ -1200,6 +1200,7 @@ export function addViewUsageHint(container, file, options = {}) {
             ['Drag the dots on the left', 'move a block, or an item inside its part'],
             ['Click the dots of an item', 'add / delete / mark required'],
             ['Select words', 'ask AI about just those words'],
+            ['Click a speech bubble', 'edit / finish / delete a request to AI'],
             ['Hover the cover', 'add a subtitle / date / author'],
             ['E', 'read only on / off'],
             ['Double-click (outside text)', 'go to the source line'],

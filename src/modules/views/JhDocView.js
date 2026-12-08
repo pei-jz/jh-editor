@@ -36,6 +36,9 @@ function isCell(block, field) {
  * - 「HTML に書き出す」: 同じフォルダに .html を書く
  * もう一方のペインで同じファイルをテキストで開いていれば、そちらの入力に合わせて描き直す。
  */
+/** 頼みの文言を一覧・枠に出すときは、インライン記法の印 (** ` ~~) を外す */
+const plainQuote = (s) => String(s).replace(/\*\*|`|~~/g, '');
+
 export class JhDocView extends BaseView {
     constructor(container, options = {}) {
         super(container);
@@ -119,24 +122,135 @@ export class JhDocView extends BaseView {
         this.placeholder.textContent = t('Rendering…');
         stage.append(this.frame, this.placeholder);
 
-        this.problems = document.createElement('div');
-        this.problems.className = 'jhdoc-view-problems';
-        this.problems.hidden = true;
+        // 下 (または右) に開く枠。どれも境目をドラッグして大きさを変えられ、頼み・見た目・データは右にも置ける
+        this.problems = this._dock('problems', 'jhdoc-view-errors', 160);
+        this.requestsPanel = this._dock('requests', 'jhdoc-view-requests', 200);
+        this.lookPanel = this._dock('look', 'jhdoc-view-look', 320);
+        this.dataPanel = this._dock('data', 'jhdoc-view-data', 260);
 
-        this.requestsPanel = document.createElement('div');
-        this.requestsPanel.className = 'jhdoc-view-problems jhdoc-view-requests';
-        this.requestsPanel.hidden = true;
-
-        this.lookPanel = document.createElement('div');
-        this.lookPanel.className = 'jhdoc-view-problems jhdoc-view-look';
-        this.lookPanel.hidden = true;
-
-        this.dataPanel = document.createElement('div');
-        this.dataPanel.className = 'jhdoc-view-problems jhdoc-view-data';
-        this.dataPanel.hidden = true;
-
-        this.root.append(head, this.banner, stage, this.problems, this.requestsPanel, this.lookPanel, this.dataPanel);
+        const main = document.createElement('div');
+        main.className = 'jhdoc-view-main';
+        this.column = document.createElement('div');
+        this.column.className = 'jhdoc-view-column';
+        this.column.append(stage);
+        this.side = document.createElement('div');
+        this.side.className = 'jhdoc-view-side';
+        main.append(this.column, this.side);
+        this.root.append(head, this.banner, main);
+        this._placeDocks();
         this._syncButtons();
+    }
+
+    // -----------------------------------------------------------------
+    // 枠 (下か右に置く。大きさと置き場所は覚えておく)
+    // -----------------------------------------------------------------
+
+    static _dockState() {
+        try { return JSON.parse(localStorage.getItem('jhdoc.docks') || '{}') || {}; } catch { return {}; }
+    }
+
+    static _saveDock(name, patch) {
+        const all = JhDocView._dockState();
+        all[name] = { ...(all[name] || {}), ...patch };
+        try { localStorage.setItem('jhdoc.docks', JSON.stringify(all)); } catch { /* 覚えられなくても動く */ }
+    }
+
+    /** 枠を作る。中身は this._body(枠) に入れる */
+    _dock(name, cls, height) {
+        const el = document.createElement('div');
+        el.className = `jhdoc-view-problems jhdoc-dock ${cls}`;
+        el.hidden = true;
+        el.dataset.dock = name;
+        el._defaultH = height;
+        const grip = document.createElement('div');
+        grip.className = 'jhdoc-dock-grip';
+        grip.title = t('Drag to resize');
+        grip.addEventListener('mousedown', (e) => this._resizeDock(e, el));
+        const body = document.createElement('div');
+        body.className = 'jhdoc-dock-body';
+        el.append(grip, body);
+        el._body = body;
+        return el;
+    }
+
+    _body(panel) { return panel._body || panel; }
+
+    /** 枠を覚えている置き場所 (下・右) と大きさで並べる */
+    _placeDocks() {
+        const state = JhDocView._dockState();
+        for (const el of [this.problems, this.requestsPanel, this.lookPanel, this.dataPanel]) {
+            if (!el) continue;
+            const s = state[el.dataset.dock] || {};
+            const right = s.side === 'right' && el !== this.problems;
+            el.classList.toggle('is-side', right);
+            el.style.height = right ? '' : `${s.h || el._defaultH}px`;
+            el.style.width = right ? `${s.w || 380}px` : '';
+            (right ? this.side : this.column).append(el);
+        }
+        this._syncSide();
+    }
+
+    /** 右の欄は、開いている枠があるときだけ出す */
+    _syncSide() {
+        if (this.side) this.side.hidden = ![...this.side.children].some((c) => !c.hidden);
+    }
+
+    _setDockSide(panel, side) {
+        JhDocView._saveDock(panel.dataset.dock, { side });
+        this._placeDocks();
+        // 見出しの「右へ / 下へ」のボタンを描き直す
+        if (panel === this.requestsPanel) this._renderRequests();
+        else if (panel === this.lookPanel) this._renderLook();
+        else if (panel === this.dataPanel) this._renderData();
+    }
+
+    /** 境目のドラッグで大きさを変える (下の枠は高さ、右の枠は幅) */
+    _resizeDock(e, el) {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const right = el.classList.contains('is-side');
+        const start = right ? e.clientX : e.clientY;
+        const size0 = right ? el.offsetWidth : el.offsetHeight;
+        const box = right ? this.root.clientWidth : this.column.clientHeight;
+        if (this.frame) this.frame.style.pointerEvents = 'none';   // iframe にマウスを取られないように
+        document.body.classList.add(right ? 'jhdoc-resizing-x' : 'jhdoc-resizing-y');
+        const move = (ev) => {
+            const d = start - (right ? ev.clientX : ev.clientY);
+            const v = Math.max(right ? 240 : 80, Math.min(box - (right ? 240 : 120), size0 + d));
+            if (right) el.style.width = `${v}px`; else el.style.height = `${v}px`;
+        };
+        const up = () => {
+            window.removeEventListener('mousemove', move, true);
+            window.removeEventListener('mouseup', up, true);
+            if (this.frame) this.frame.style.pointerEvents = '';
+            document.body.classList.remove('jhdoc-resizing-x', 'jhdoc-resizing-y');
+            JhDocView._saveDock(el.dataset.dock, right ? { w: el.offsetWidth } : { h: el.offsetHeight });
+        };
+        window.addEventListener('mousemove', move, true);
+        window.addEventListener('mouseup', up, true);
+    }
+
+    /** 枠の見出し: 題・(右/下に置く)・閉じる */
+    _dockHead(panel, title, onClose, { movable = true } = {}) {
+        const head = document.createElement('div');
+        head.className = 'jhdoc-problems-head';
+        const label = document.createElement('span');
+        label.className = 'jhdoc-dock-title';
+        label.textContent = title;
+        const tools = document.createElement('span');
+        tools.className = 'jhdoc-dock-tools';
+        if (movable) {
+            const right = panel.classList.contains('is-side');
+            const mv = this._button('', right ? 'layout-rows' : 'layout-columns', () => this._setDockSide(panel, right ? 'bottom' : 'right'),
+                right ? t('Move to the bottom') : t('Move to the right'));
+            mv.classList.add('icon-only');
+            tools.append(mv);
+        }
+        const close = this._button('', 'close', onClose, t('Close'));
+        close.classList.add('icon-only');
+        tools.append(close);
+        head.append(label, tools);
+        return head;
     }
 
     _syncButtons() {
@@ -231,6 +345,7 @@ export class JhDocView extends BaseView {
 
     _openProblems(on) {
         this.problems.hidden = !on;
+        this._syncSide();
         this._renderProblems();
     }
 
@@ -258,15 +373,10 @@ export class JhDocView extends BaseView {
         };
         errors.forEach((p) => add(p, 'error'));
         warnings.forEach((p) => add(p, 'warning'));
-        const head = document.createElement('div');
-        head.className = 'jhdoc-problems-head';
-        head.textContent = rows.length ? t('Errors and warnings') : t('No problems');
-        const close = this._button('', 'close', () => this._openProblems(false), t('Close'));
-        close.classList.add('icon-only');
-        head.append(close);
+        const head = this._dockHead(this.problems, rows.length ? t('Errors and warnings') : t('No problems'), () => this._openProblems(false), { movable: false });
         const list = document.createElement('ul');
         list.append(...rows);
-        this.problems.replaceChildren(head, list);
+        this._body(this.problems).replaceChildren(head, list);
     }
 
     // -----------------------------------------------------------------
@@ -315,6 +425,8 @@ export class JhDocView extends BaseView {
                     'item-add': t('Add an item below'), 'item-del': t('Delete this item'), flag: t('Turn on / off'),
                     'flag.required': t('Required'), 'flag.accent': t('Accent'),
                     ask: t('Ask AI about the selected words'), 'ask.s': t('Ask AI about this'),
+                    'req.open': t('Requests to AI (edit / done / delete)'), 'req.edit': t('Edit'), 'req.done': t('Done'), 'req.del': t('Delete'),
+                    'req.nav': t('{n} request(s) to AI', { n: '{n}' }),
                     'meta.subtitle': t('+ Subtitle'), 'meta.docNo': t('+ Document number'), 'meta.date': t('+ Cover date'), 'meta.author': t('+ Cover author'),
                 });
                 this._postRequests();
@@ -350,6 +462,9 @@ export class JhDocView extends BaseView {
                 break;
             case 'ask-ai':
                 this._askAi(d.id, d.field, d.quote);
+                break;
+            case 'request-act':
+                this._requestAct(d.id, d.action);
                 break;
             default:
                 break;
@@ -505,11 +620,8 @@ export class JhDocView extends BaseView {
         } else if (action === 'data') {
             this._openData(id);
         } else if (action === 'request') {
-            const { showPrompt } = await import('../ui/Dialog.js');
-            const text = await showPrompt(t('What should be changed in {id}, and how? AI reads this through MCP and marks it done.', { id }), {
-                title: t('Ask AI'), placeholder: t('e.g. Make this shorter, in three bullet points'), okLabel: t('Add'), cancelLabel: t('Cancel'),
-            });
-            if (text == null || !String(text).trim()) return;
+            const text = await this._requestDialog({ about: id, placeholder: t('e.g. Make this shorter, in three bullet points') });
+            if (text == null) return;
             if (await this._applyOps([{ op: 'request', target: id, text: String(text).trim() }])) this._openRequests(true);
         }
     }
@@ -552,12 +664,8 @@ export class JhDocView extends BaseView {
         const alias = this._alias(id, field);
         if (alias) { id = alias.id; field = alias.field; } else if (this._realBlockId(id) !== id) { id = this._realBlockId(id); field = null; }
         const q = String(quote || '').trim();
-        const shown = q.length > 40 ? `${q.slice(0, 40)}…` : q;
-        const { showPrompt } = await import('../ui/Dialog.js');
-        const text = await showPrompt(t('What should AI do with "{quote}"? AI reads this through MCP and marks it done.', { quote: shown }), {
-            title: t('Ask AI'), placeholder: t('e.g. Say this more plainly'), okLabel: t('Add'), cancelLabel: t('Cancel'),
-        });
-        if (text == null || !String(text).trim()) return;
+        const text = await this._requestDialog({ about: q ? `「${plainQuote(q)}」` : id, placeholder: t('e.g. Say this more plainly') });
+        if (text == null) return;
         const op = { op: 'request', target: id, text: String(text).trim(), ...(field ? { field, ...(q ? { quote: q } : {}) } : {}) };
         if (await this._applyOps([op])) this._openRequests(true);
     }
@@ -628,6 +736,7 @@ export class JhDocView extends BaseView {
         if (!this.dataPanel) return;
         this._dataId = id || null;
         this.dataPanel.hidden = !id;
+        this._syncSide();
         if (id) this._renderData();
     }
 
@@ -639,19 +748,15 @@ export class JhDocView extends BaseView {
         // 文書に誤りがある間 (doc がない) は、前の表を残す。ブロックが消えたら閉じる
         if (!doc) return;
         if (!block || !def || !hasDataPanel(def)) { this._openData(null); return; }
-        const head = document.createElement('div');
-        head.className = 'jhdoc-problems-head';
-        head.textContent = t('Data of {id}', { id: `${block.id} (${block.part})` });
-        const close = this._button('', 'close', () => this._openData(null), t('Close'));
-        close.classList.add('icon-only');
-        head.append(close);
+        const head = this._dockHead(this.dataPanel, t('Data of {id}', { id: `${block.id} (${block.part})` }), () => this._openData(null));
         // 表の枠は作り直さずに中身だけ入れ替える (入力していた枠へフォーカスを戻すため、枠を外さない)
-        let body = this.dataPanel.querySelector('.jhdoc-data-body');
-        if (body) this.dataPanel.replaceChild(head, this.dataPanel.firstChild);
+        const box = this._body(this.dataPanel);
+        let body = box.querySelector('.jhdoc-data-body');
+        if (body) box.replaceChild(head, box.firstChild);
         else {
             body = document.createElement('div');
             body.className = 'jhdoc-data-body';
-            this.dataPanel.replaceChildren(head, body);
+            box.replaceChildren(head, body);
         }
         renderDataPanel(body, {
             // 当たらなかったら (検証の誤りなど)、枠を今の値に戻す
@@ -667,9 +772,14 @@ export class JhDocView extends BaseView {
     _openLook(on) {
         this.lookPanel.hidden = !on;
         this.lookBtn.classList.toggle('active', !!on);
+        this._syncSide();
         if (on) this._renderLook();
     }
 
+    /**
+     * 見た目の枠: 左に分類 (テーマ・スタイル・部品ごとの既定 > 部品・自作部品)、右に選んだ分類の設定。
+     * 選択肢が少ない設定はボタンを並べ、多いものは選ぶ枠にする。書いた値には印と「既定に戻す」を出す
+     */
     async _renderLook() {
         const doc = this.result && this.result.doc;
         if (!doc || !this.lookPanel) return;
@@ -679,105 +789,140 @@ export class JhDocView extends BaseView {
         const theme = doc.theme || {};
         const base = theme.base || 'default';
         const style = theme.style || {};
+        const own = theme.parts || {};
         const catalog = this.result.catalog || (await loadEngine()).catalog;
+        const forbid = (catalog.types && catalog.types[doc.type] && catalog.types[doc.type].forbid) || [];
+        const partChoices = Object.entries(partDefaultChoices(catalog)).filter(([name]) => !forbid.includes(name));
+        const mine = [...catalog.parts.values()].filter((p) => p.custom);
+        const setCount = (o) => Object.values(o || {}).filter((v) => v !== undefined && v !== null && v !== '').length;
+        const cat = this._lookCat || 'theme';
 
-        const select = (value, options, onChange) => {
-            const el = document.createElement('select');
-            el.className = 'jhdoc-look-select';
-            for (const [v, label] of options) {
-                const o = document.createElement('option');
-                o.value = v;
-                o.textContent = label;
-                el.append(o);
-            }
-            el.value = value;
-            el.onchange = () => onChange(el.value);
-            return el;
+        const el = (tag, cls, text) => {
+            const e = document.createElement(tag);
+            if (cls) e.className = cls;
+            if (text != null) e.textContent = text;
+            return e;
         };
-        const row = (label, control, hint) => {
-            const r = document.createElement('label');
-            r.className = 'jhdoc-look-row';
-            const l = document.createElement('span');
-            l.className = 'jhdoc-look-label';
-            l.textContent = label;
-            r.append(l, control);
-            if (hint) { const h = document.createElement('span'); h.className = 'jhdoc-look-hint'; h.textContent = hint; r.append(h); }
+        /** 選択肢: 6 個までならボタンを並べ、多ければ選ぶ枠 */
+        const choice = (value, options, onChange) => {
+            if (options.length > 6) {
+                const s = el('select', 'jhdoc-look-select');
+                for (const [v, label] of options) { const o = el('option', null, label); o.value = v; s.append(o); }
+                s.value = value;
+                s.onchange = () => onChange(s.value);
+                return s;
+            }
+            const g = el('div', 'jhdoc-look-seg');
+            g.setAttribute('role', 'radiogroup');
+            for (const [v, label] of options) {
+                const b = el('button', v === value ? 'is-on' : '', label);
+                b.type = 'button';
+                b.setAttribute('role', 'radio');
+                b.setAttribute('aria-checked', String(v === value));
+                b.onclick = () => { if (v !== value) onChange(v); };
+                g.append(b);
+            }
+            return g;
+        };
+        const row = (label, control, { set = false, onReset = null, hint = '' } = {}) => {
+            const r = el('div', `jhdoc-look-row${set ? ' is-set' : ''}`);
+            const l = el('div', 'jhdoc-look-label', label);
+            if (hint) l.title = hint;
+            const c = el('div', 'jhdoc-look-control');
+            c.append(control);
+            r.append(l, c);
+            if (set && onReset) {
+                const x = this._button('', 'close', onReset, t('Back to the default'));
+                x.classList.add('icon-only', 'jhdoc-look-reset');
+                r.append(x);
+            }
             return r;
         };
-        const section = (title) => {
-            const sec = document.createElement('div');
-            sec.className = 'jhdoc-look-section';
-            const h = document.createElement('div');
-            h.className = 'jhdoc-look-title';
-            h.textContent = title;
-            sec.append(h);
-            return sec;
+
+        // ---- 左: 分類 ----
+        const nav = el('div', 'jhdoc-look-nav');
+        nav.setAttribute('role', 'tree');
+        const item = (id, label, { count = 0, depth = 0, sub = '' } = {}) => {
+            const b = el('button', `jhdoc-look-cat${id === cat ? ' is-on' : ''}`);
+            b.type = 'button';
+            b.setAttribute('role', 'treeitem');
+            b.style.paddingLeft = `${8 + depth * 14}px`;
+            b.append(el('span', 'jhdoc-look-cat-name', label));
+            if (sub) b.append(el('span', 'jhdoc-look-cat-sub', sub));
+            if (count) b.append(el('span', 'jhdoc-look-count', String(count)));
+            b.title = count ? t('{n} value(s) set in this document', { n: count }) : label;
+            b.onclick = () => { this._lookCat = id; this._renderLook(); };
+            nav.append(b);
         };
+        item('theme', t('Theme'), { sub: base });
+        item('style', t('Style options'), { count: setCount(style) });
+        const partsOpen = cat === 'parts' || cat.startsWith('part:');
+        item('parts', t('Part defaults'), { count: Object.values(own).reduce((n, o) => n + setCount(o), 0) });
+        if (partsOpen) for (const [name] of partChoices) item(`part:${name}`, name, { depth: 1, count: setCount(own[name]) });
+        item('custom', t('Custom parts'), { count: mine.length });
 
-        // テーマ
-        const themeSec = section(t('Theme'));
-        const themeOpts = [...choices.builtin.map((id) => [id, id]), ...choices.custom.map((c) => [c.id, `${c.id} (${t('custom')})`])];
-        if (!themeOpts.some(([v]) => v === base)) themeOpts.push([base, `${base} (${t('not found')})`]);
-        themeSec.append(row(t('Theme'), select(base, themeOpts, (v) => this._applyLook([{ op: 'set-doc', path: 'theme.base', value: v === 'default' && !theme.base ? null : v }]))));
-        const saveTheme = this._button(t('Save this look as a custom theme…'), 'file-plus', () => this._saveCustomTheme(choices));
-        themeSec.append(saveTheme);
-
-        // スタイルの選択肢 (書かなければテーマの既定)
-        const styleSec = section(t('Style options'));
-        const defaults = choices.styleDefaults[choices.builtin.includes(base) ? base : 'default'] || {};
-        const STYLE_LABELS = { heading: t('Headings'), card: t('Cards'), table: t('Tables'), density: t('Spacing'), radius: t('Corners'), cover: t('Cover'), numbering: t('Chapter numbers'), width: t('Width') };
-        for (const [key, values] of Object.entries(choices.styleValues)) {
-            const opts = [['', `${t('Theme default')} (${defaults[key] || '-'})`], ...values.map((v) => [v, v])];
-            styleSec.append(row(STYLE_LABELS[key] || key, select(style[key] || '', opts, (v) => this._applyLook([{ op: 'set-doc', path: `theme.style.${key}`, value: v || null }]))));
-        }
-
-        // 部品ごとの既定
-        const partSec = section(t('Part defaults'));
-        const hint = document.createElement('div');
-        hint.className = 'jhdoc-look-hint';
-        hint.textContent = t('Applied to every block of the part that does not set the value itself.');
-        partSec.append(hint);
-        const own = theme.parts || {};
-        const forbid = (catalog.types && catalog.types[doc.type] && catalog.types[doc.type].forbid) || [];
-        for (const [name, keys] of Object.entries(partDefaultChoices(catalog))) {
-            if (forbid.includes(name)) continue;
-            for (const [key, values] of Object.entries(keys)) {
-                const list = values === 'boolean' ? ['true', 'false'] : values;
-                const cur = own[name] && own[name][key] !== undefined ? String(own[name][key]) : '';
-                const opts = [['', t('(not set)')], ...list.map((v) => [String(v), String(v)])];
-                partSec.append(row(`${name} · ${key}`, select(cur, opts, (v) => {
-                    const value = v === '' ? null : values === 'boolean' ? v === 'true' : v;
-                    this._applyLook([{ op: 'set-doc', path: `theme.parts.${name}.${key}`, value }]);
-                })));
+        // ---- 右: 設定 ----
+        const page = el('div', 'jhdoc-look-page');
+        const title = (text, note) => {
+            page.append(el('div', 'jhdoc-look-title', text));
+            if (note) page.append(el('div', 'jhdoc-look-hint', note));
+        };
+        if (cat === 'theme') {
+            title(t('Theme'), t('The base of colors, fonts and spacing. Style options and part defaults go on top of it.'));
+            const opts = [...choices.builtin.map((id) => [id, id]), ...choices.custom.map((c) => [c.id, `${c.id} (${t('custom')})`])];
+            if (!opts.some(([v]) => v === base)) opts.push([base, `${base} (${t('not found')})`]);
+            page.append(row(t('Theme'), choice(base, opts, (v) => this._applyLook([{ op: 'set-doc', path: 'theme.base', value: v === 'default' && !theme.base ? null : v }]))));
+            const save = this._button(t('Save this look as a custom theme…'), 'file-plus', () => this._saveCustomTheme(choices));
+            save.classList.add('jhdoc-look-action');
+            page.append(save);
+        } else if (cat === 'style') {
+            title(t('Style options'), t('Not set: the theme decides.'));
+            const defaults = choices.styleDefaults[choices.builtin.includes(base) ? base : 'default'] || {};
+            const LABELS = { heading: t('Headings'), card: t('Cards'), table: t('Tables'), density: t('Spacing'), radius: t('Corners'), cover: t('Cover'), numbering: t('Chapter numbers'), width: t('Width') };
+            for (const [key, values] of Object.entries(choices.styleValues)) {
+                const opts = [['', `${t('Theme default')} (${defaults[key] || '-'})`], ...values.map((v) => [v, v])];
+                const setOne = (v) => this._applyLook([{ op: 'set-doc', path: `theme.style.${key}`, value: v || null }]);
+                page.append(row(LABELS[key] || key, choice(style[key] || '', opts, setOne), { set: !!style[key], onReset: () => setOne(''), hint: key }));
             }
-        }
-
-        // 自作部品
-        const customSec = section(t('Custom parts'));
-        const mine = [...catalog.parts.values()].filter((p) => p.custom);
-        if (mine.length) {
-            for (const p of mine) {
-                const open = this._button(`${p.name} — ${p.label}`, 'file-code', () => window.app && window.app.openFile && window.app.openFile(p.file), p.file);
-                customSec.append(open);
+        } else if (cat === 'parts' || cat.startsWith('part:')) {
+            const list = cat === 'parts' ? partChoices : partChoices.filter(([n]) => `part:${n}` === cat);
+            if (cat === 'parts') title(t('Part defaults'), t('Applied to every block of the part that does not set the value itself. Pick a part on the left, or set them here.'));
+            for (const [name, keys] of list) {
+                const def = catalog.parts.get(name);
+                const box = el('div', 'jhdoc-look-part');
+                const h = el('div', 'jhdoc-look-part-name', name);
+                if (def && def.guide && def.guide.use) h.append(el('span', 'jhdoc-look-part-use', def.guide.use));
+                box.append(h);
+                for (const [key, values] of Object.entries(keys)) {
+                    const vals = values === 'boolean' ? ['true', 'false'] : values;
+                    const cur = own[name] && own[name][key] !== undefined ? String(own[name][key]) : '';
+                    const setOne = (v) => this._applyLook([{ op: 'set-doc', path: `theme.parts.${name}.${key}`, value: v === '' ? null : values === 'boolean' ? v === 'true' : v }]);
+                    box.append(row(key, choice(cur, [['', t('(not set)')], ...vals.map((v) => [String(v), String(v)])], setOne), { set: cur !== '', onReset: () => setOne('') }));
+                }
+                page.append(box);
             }
         } else {
-            const none = document.createElement('div');
-            none.className = 'jhdoc-look-hint';
-            none.textContent = t('No custom parts yet. A custom part arranges built-in parts and fills in values; it goes in parts/ next to the document or the workspace.');
-            customSec.append(none);
+            title(t('Custom parts'), t('A custom part arranges built-in parts and fills in values; it goes in parts/ next to the document or the workspace.'));
+            for (const p of mine) {
+                const open = this._button(`${p.name} — ${p.label}`, 'file-code', () => window.app && window.app.openFile && window.app.openFile(p.file), p.file);
+                open.classList.add('jhdoc-look-action');
+                page.append(open);
+            }
+            if (!mine.length) page.append(el('div', 'jhdoc-look-hint', t('No custom parts yet.')));
+            const create = this._button(t('Create a custom part…'), 'file-plus', () => this._createCustomPart());
+            create.classList.add('jhdoc-look-action');
+            page.append(create);
         }
-        customSec.append(this._button(t('Create a custom part…'), 'file-plus', () => this._createCustomPart()));
 
-        const head = document.createElement('div');
-        head.className = 'jhdoc-problems-head';
-        head.textContent = t('Look of this document');
-        const close = this._button('', 'close', () => this._openLook(false), t('Close'));
-        close.classList.add('icon-only');
-        head.append(close);
-        const body = document.createElement('div');
-        body.className = 'jhdoc-look-body';
-        body.append(themeSec, styleSec, partSec, customSec);
-        this.lookPanel.replaceChildren(head, body);
+        const head = this._dockHead(this.lookPanel, t('Look of this document'), () => this._openLook(false));
+        const body = el('div', 'jhdoc-look-body');
+        body.append(nav, page);
+        // 右の設定の読んでいた位置を、描き直しても保つ
+        const old = this.lookPanel.querySelector('.jhdoc-look-page');
+        const keep = old && this._lookShown === cat ? old.scrollTop : 0;
+        this._body(this.lookPanel).replaceChildren(head, body);
+        page.scrollTop = keep;
+        this._lookShown = cat;
     }
 
     async _applyLook(ops) {
@@ -860,23 +1005,76 @@ export class JhDocView extends BaseView {
         return doc && Array.isArray(doc.requests) ? doc.requests.filter((q) => q && typeof q === 'object') : [];
     }
 
+    /** 残っている頼みをプレビューへ (文言の印・ブロックの右の吹き出し・目次の件数になる) */
     _postRequests() {
-        const byTarget = new Map();
-        const fields = [];
-        for (const q of this._requests()) {
-            if (q.status !== 'open') continue;
-            // 欄への頼み (選んだ文言への頼み) は、その欄・その文言に印を付ける
-            if (q.field) { fields.push({ target: q.target, field: q.field, quote: q.quote || null, n: 1, text: q.text }); continue; }
-            const e = byTarget.get(q.target) || { target: q.target, n: 0, text: [] };
-            e.n++;
-            e.text.push(q.text);
-            byTarget.set(q.target, e);
+        const items = this._requests().filter((q) => q.status === 'open')
+            .map((q) => ({ id: q.id, target: q.target, text: q.text, field: q.field || null, quote: q.field ? q.quote || null : null }));
+        this._post({ type: 'requests', items });
+    }
+
+    /**
+     * 頼みを書く枠。about は何への頼みか (選んだ文言・ブロックの id)。value があれば直す。
+     * 書いた文 (前後の空白を除く) を返す。やめたとき・空のときは null
+     */
+    async _requestDialog({ about = '', value = '', placeholder = '', edit = false } = {}) {
+        const { showDialog } = await import('../ui/Dialog.js');
+        const wrap = document.createElement('div');
+        wrap.className = 'jhdoc-ask';
+        if (about) {
+            const a = document.createElement('div');
+            a.className = 'jhdoc-ask-about';
+            a.textContent = about;
+            a.title = about;
+            wrap.append(a);
         }
-        this._post({ type: 'requests', items: [...byTarget.values()].map((e) => ({ ...e, text: e.text.join('\n') })).concat(fields) });
+        const area = document.createElement('textarea');
+        area.className = 'app-dialog-input jhdoc-ask-text';
+        area.rows = 6;
+        area.value = value;
+        area.placeholder = placeholder;
+        const note = document.createElement('div');
+        note.className = 'jhdoc-ask-note';
+        note.textContent = t('AI reads this through MCP. Ctrl+Enter to save.');
+        wrap.append(area, note);
+        area.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                const ok = area.closest('.app-dialog') && area.closest('.app-dialog').querySelector('.app-dialog-btn.primary');
+                if (ok) ok.click();
+            }
+        });
+        const res = await showDialog({
+            title: edit ? t('Edit the request to AI') : t('Ask AI'), message: '', content: wrap, width: 'min(640px, 92vw)',
+            buttons: [{ label: t('Cancel'), value: null, cancel: true }, { label: edit ? t('Save') : t('Add'), value: 'ok', primary: true }],
+        });
+        const text = String(area.value || '').trim();
+        return res === 'ok' && text ? text : null;
+    }
+
+    /** 頼みの吹き出し・一覧のボタン: 直す・済みにする・消す */
+    async _requestAct(id, action) {
+        const all = this._requests();
+        const i = all.findIndex((q) => q.id === id);
+        if (i < 0) return;
+        if (action === 'done') await this._applyOps([{ op: 'resolve-request', id }]);
+        else if (action === 'delete') await this._applyOps([{ op: 'delete-request', id }]);
+        else if (action === 'edit') await this._editRequest(id);
+    }
+
+    async _editRequest(id) {
+        const doc = this.result && this.result.doc;
+        const list = doc && Array.isArray(doc.requests) ? doc.requests : [];
+        const i = list.findIndex((q) => q && q.id === id);
+        if (i < 0) return;
+        const q = list[i];
+        const text = await this._requestDialog({ about: q.quote ? `「${plainQuote(q.quote)}」` : q.target, value: q.text || '', edit: true });
+        if (text == null || text === q.text) return;
+        await this._applyOps([{ op: 'set-doc', path: `requests.${i}.text`, value: text }]);
     }
 
     _openRequests(on) {
         this.requestsPanel.hidden = !on;
+        this._syncSide();
         this._renderRequests();
     }
 
@@ -888,34 +1086,31 @@ export class JhDocView extends BaseView {
         this.requestsBtn.classList.toggle('has-warnings', open > 0);
         if (this.ready) this._postRequests();
         if (this.requestsPanel.hidden) return;
-        const head = document.createElement('div');
-        head.className = 'jhdoc-problems-head';
-        head.textContent = all.length ? t('Requests to AI') : t('No requests. Select words and press Ask AI, or press AI on a block handle.');
-        const close = this._button('', 'close', () => this._openRequests(false), t('Close'));
-        close.classList.add('icon-only');
-        head.append(close);
+        const head = this._dockHead(this.requestsPanel, all.length ? t('Requests to AI') : t('No requests. Select words and press Ask AI, or press AI on a block handle.'), () => this._openRequests(false));
         const list = document.createElement('ul');
         for (const q of all) {
             const li = document.createElement('li');
             li.className = `jhdoc-problem jhdoc-request is-${q.status === 'open' ? 'open' : 'done'}`;
             const msg = document.createElement('span');
             msg.className = 'jhdoc-problem-msg';
-            msg.textContent = (q.quote ? `「${q.quote}」 ` : '') + q.text + (q.reply ? `  →  ${q.reply}` : '');
+            msg.textContent = (q.quote ? `「${plainQuote(q.quote)}」 ` : '') + q.text + (q.reply ? `  →  ${q.reply}` : '');
             const where = document.createElement('span');
             where.className = 'jhdoc-problem-where';
             where.textContent = `${q.target}${q.field ? '.' + q.field : ''} · ${q.status === 'open' ? t('open') : t('done')}`;
             const acts = document.createElement('span');
             acts.className = 'jhdoc-request-acts';
+            acts.append(this._button(t('Edit'), null, (e) => { e.stopPropagation(); this._editRequest(q.id); }, t('Change what this request asks')));
             if (q.status === 'open') acts.append(this._button(t('Done'), null, (e) => { e.stopPropagation(); this._applyOps([{ op: 'resolve-request', id: q.id }]); }, t('Mark this request as done')));
             const del = this._button('', 'close', (e) => { e.stopPropagation(); this._applyOps([{ op: 'delete-request', id: q.id }]); }, t('Delete this request'));
             del.classList.add('icon-only');
             acts.append(del);
             li.append(iconEl(q.status === 'open' ? 'sparkles' : 'check', { size: 12 }), msg, where, acts);
-            li.title = t('Show the block');
+            li.title = t('Show the block. Double-click to edit the request.');
             li.onclick = () => this.highlight(q.target);
+            li.ondblclick = (e) => { e.preventDefault(); this._editRequest(q.id); };
             list.append(li);
         }
-        this.requestsPanel.replaceChildren(head, list);
+        this._body(this.requestsPanel).replaceChildren(head, list);
     }
 
     // -----------------------------------------------------------------
