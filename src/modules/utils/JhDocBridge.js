@@ -398,8 +398,22 @@ function selField(){
 }
 function updateAsk(){
   var f = drag ? null : selField();
-  // 直し始めたときに全体を選ぶのは、文言を選んだのではないので、ボタンを出さない
-  if (f && cur && f.el === cur.el && f.quote === norm(cur.el.textContent || '')) f = null;
+  // 直し始めに全体が選ばれているだけなら、文言ではなく欄への頼み (欄の右上に出す)
+  var whole = f && cur && f.el === cur.el && f.quote === norm(cur.el.textContent || '');
+  if (whole) f = null;
+  if (!f && cur && !drag) {
+    var cw = where(cur.el);
+    if (cw.id) {
+      askFor = { id: cw.id, field: cw.field, quote: '', about: norm(cur.el.textContent || '') };
+      attach(ask);
+      ask.textContent = L['ask.s']; ask.title = L.ask;
+      ask.style.display = 'block';
+      var r = cur.el.getBoundingClientRect(), hh = ask.offsetHeight, tt = r.top - hh - 4;
+      if (tt < 2) tt = r.bottom + 4;
+      place(ask, Math.min(window.innerWidth - ask.offsetWidth - 4, Math.max(4, r.right - ask.offsetWidth)), tt);
+      return;
+    }
+  }
   if (!f) { ask.style.display = 'none'; askFor = null; return; }
   var w = where(f.el);
   askFor = { id: w.id, field: w.field, quote: f.quote };
@@ -418,7 +432,7 @@ ask.addEventListener('click', function(ev){
   ask.style.display = 'none'; askFor = null;
   if (!a) return;
   if (cur) commit();
-  tell({ type: 'ask-ai', id: a.id, field: a.field, quote: a.quote });
+  tell({ type: 'ask-ai', id: a.id, field: a.field, quote: a.quote, about: a.about || '' });
 }, true);
 // 頼みの印を付ける。文言が見つかればその文言に、なければ欄に
 function stripMarks(s){ return String(s).replace(/\\*\\*|\\u0060|~~/g, '').replace(/\\[([^\\]]+)\\]\\([^)]*\\)/g, '$1'); }
@@ -646,6 +660,7 @@ function start(el, value, hint){
 function finish(restore){
   if (!cur) return;
   var c = cur; cur = null;
+  if (askFor && !askFor.quote) { ask.style.display = 'none'; askFor = null; }
   c.el.removeAttribute('contenteditable');
   c.el.removeAttribute('data-jh-host-editing');
   c.el.removeAttribute('data-jh-hint');

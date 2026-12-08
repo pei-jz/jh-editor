@@ -38,6 +38,8 @@ function isCell(block, field) {
  */
 /** 頼みの文言を一覧・枠に出すときは、インライン記法の印 (** ` ~~) を外す */
 const plainQuote = (s) => String(s).replace(/\*\*|`|~~/g, '');
+/** 長い文は先頭だけ見せる */
+const clip = (s, n) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
 export class JhDocView extends BaseView {
     constructor(container, options = {}) {
@@ -465,7 +467,7 @@ export class JhDocView extends BaseView {
                 this._itemAction(d);
                 break;
             case 'ask-ai':
-                this._askAi(d.id, d.field, d.quote);
+                this._askAi(d.id, d.field, d.quote, d.about);
                 break;
             case 'request-act':
                 this._requestAct(d.id, d.action);
@@ -770,12 +772,12 @@ export class JhDocView extends BaseView {
     }
 
     /** 選んだ文言について AI に頼む (頼みに field と quote を残す) */
-    async _askAi(id, field, quote) {
+    async _askAi(id, field, quote, about = '') {
         if (!id) return;
         const alias = this._alias(id, field);
         if (alias) { id = alias.id; field = alias.field; } else if (this._realBlockId(id) !== id) { id = this._realBlockId(id); field = null; }
         const q = String(quote || '').trim();
-        const text = await this._requestDialog({ about: q ? `「${plainQuote(q)}」` : id, placeholder: t('e.g. Say this more plainly') });
+        const text = await this._requestDialog({ about: q ? `「${plainQuote(q)}」` : (about ? `「${clip(plainQuote(about), 40)}」` : id), placeholder: t('e.g. Say this more plainly') });
         if (text == null) return;
         const op = { op: 'request', target: id, text: String(text).trim(), ...(field ? { field, ...(q ? { quote: q } : {}) } : {}) };
         if (await this._applyOps([op])) this._openRequests(true);
