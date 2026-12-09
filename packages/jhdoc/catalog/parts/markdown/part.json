@@ -1,0 +1,27 @@
+{
+  "name": "markdown",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "md": {
+        "type": "string",
+        "x-jh-edit": "block",
+        "x-jh-format": "markdown",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "md"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "自由なブロック。決まった部品では書きにくい、まとまった文章を Markdown で書く (見出し・段落・箇条書きの入れ子・チェック・引用・コード・表・区切り線)。見た目はテーマに合う",
+    "avoid": "決まった部品で書ける内容 (表は table、手順は procedure、注意は callout、図は flow など)。決まった部品のほうが、直す・比べる・検証するが細かくできる。章 (section) の代わりにしない (# の見出しは目次と章番号に入らない)",
+    "limits": "1 ブロックは 1 画面ほどまで。生の HTML は文字のまま出る。画像は image 部品で"
+  }
+}

@@ -1,0 +1,39 @@
+/* markdown 部品 (自由なブロック)。大きさは em で決め、スライドと文書の文字の大きさに合わせる */
+.jh-md { font-size: 32px; line-height: 1.6; }
+.jh-doc .jh-md { font-size: inherit; line-height: inherit; }
+.jh-md .md-body > :first-child { margin-top: 0; }
+.jh-md .md-body > :last-child { margin-bottom: 0; }
+.jh-md p, .jh-md ul, .jh-md ol, .jh-md blockquote, .jh-md pre, .jh-md .md-table-wrap { margin: 0 0 .75em; }
+.jh-md .md-h { margin: 1.1em 0 .45em; line-height: 1.35; font-weight: 700; }
+.jh-md .md-h1 { font-size: 1.45em; }
+.jh-md .md-h2 { font-size: 1.25em; }
+.jh-md .md-h3 { font-size: 1.1em; }
+.jh-md .md-h4, .jh-md .md-h5, .jh-md .md-h6 { font-size: 1em; }
+.jh-md ul, .jh-md ol { padding-left: 1.5em; }
+.jh-md li > ul, .jh-md li > ol { margin: .2em 0 .2em; }
+.jh-md li + li { margin-top: .2em; }
+.jh-md li.md-task { list-style: none; margin-left: -1.35em; }
+.jh-md .md-box {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.05em; height: 1.05em; margin-right: .45em; vertical-align: -.15em;
+  border: 1.5px solid var(--muted); border-radius: .2em;
+  font-size: .85em; line-height: 1; color: var(--accent);
+}
+.jh-md .md-task.is-done { color: var(--muted); }
+.jh-md .md-task.is-done .md-box { border-color: var(--accent); }
+.jh-md blockquote { padding: .1em 0 .1em 1em; border-left: .25em solid var(--accent); color: var(--muted); }
+.jh-md hr { margin: 1.2em 0; border: 0; border-top: 1px solid var(--border); }
+.jh-md code { font-family: var(--font-mono); font-size: .9em; }
+.jh-md .md-code {
+  padding: .8em 1em; border-radius: var(--radius); overflow-x: auto;
+  background: var(--code-bg); color: var(--code-fg);
+  font-size: .85em; line-height: 1.55; white-space: pre;
+}
+.jh-md .md-code code { font-size: inherit; }
+.jh-md .md-table-wrap { overflow-x: auto; }
+.jh-md .md-table { border-collapse: collapse; font-size: .95em; }
+.jh-md .md-table th, .jh-md .md-table td { padding: .45em .8em; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.jh-md .md-table th { font-weight: 700; border-bottom-width: 2px; }
+.jh-md .md-table .is-center { text-align: center; }
+.jh-md .md-table .is-right { text-align: right; }
+@media print { .jh-md .md-code { overflow: visible; white-space: pre-wrap; } }

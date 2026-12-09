@@ -126,6 +126,14 @@ function makeContext(state, block) {
     lines(s) { return trusted(escapeHtml(s ?? '').replace(/\r?\n/g, '<br>')); },
     /** インライン記法 (仕様 9 章) */
     inline(s) { return trusted(inlineToHtml(s ?? '', (id) => state.numbers.get(id)?.ref ?? null)); },
+    /**
+     * 自由な HTML (html 部品) を、スクリプトの動かない枠 (iframe sandbox) の中に描く。
+     * 部品から iframe・srcdoc は作れないので、エンジンが作る。中の HTML は外へ通信できない (CSP)。
+     * 高さは実行部品 (components.js) が中身に合わせる。height (px) を渡すとその高さで止める
+     */
+    sandbox(html, { height = null, title = '' } = {}) {
+      return trusted(sandboxFrame(html, { height, title }));
+    },
     /** 数値の表記 */
     number(v) { return formatNumber(v); },
     /** 番号 (章・図表・手順)。{ kind, label, ref, depth } */
@@ -161,6 +169,24 @@ function makeContext(state, block) {
     },
   };
   return ctx;
+}
+
+// 自由な HTML の枠。中の文書には、外へ通信させない CSP を付け、ページの移動 (meta refresh・base) を外す
+const FREE_CSP = "default-src 'none'; img-src data:; media-src data:; font-src data:; style-src 'unsafe-inline'";
+function sandboxFrame(html, { height, title }) {
+  const body = String(html ?? '')
+    .replace(/<meta\b[^>]*http-equiv[^>]*>/gi, '')
+    .replace(/<base\b[^>]*>/gi, '');
+  const doc = '<!DOCTYPE html><html><head><meta charset="utf-8">'
+    + `<meta http-equiv="Content-Security-Policy" content="${FREE_CSP}">`
+    + '<style>html,body{margin:0;padding:0;background:transparent}</style>'
+    + `</head><body>${body}</body></html>`;
+  const h = Number.isFinite(Number(height)) && Number(height) > 0 ? Math.round(Number(height)) : null;
+  // allow-same-origin だけを付ける (allow-scripts は付けない): 中のスクリプトは動かず、外側の実行部品が高さを測れる
+  return `<iframe class="jh-free-frame" sandbox="allow-same-origin" referrerpolicy="no-referrer"`
+    + ` title="${escapeHtml(title || 'HTML')}"`
+    + (h ? ` height="${h}" data-fixed-height=""` : ' height="120"')
+    + ` srcdoc="${escapeHtml(doc)}"></iframe>`;
 }
 
 function renderBlock(state, block) {

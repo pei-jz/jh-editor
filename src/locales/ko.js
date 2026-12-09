@@ -1293,6 +1293,7 @@ export default {
     'Width': '너비',
     'Part defaults': '부품 기본값',
     '(not set)': '(지정 안 함)',
+    'Free blocks': '자유 블록',
     'Custom parts': '사용자 부품',
     'Create a custom part…': '사용자 부품 만들기…',
     'Look of this document': '이 문서의 모양',

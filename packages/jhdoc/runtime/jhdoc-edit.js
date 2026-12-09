@@ -60,6 +60,8 @@
     obj[/^\d+$/.test(parts[parts.length - 1]) ? Number(parts[parts.length - 1]) : parts[parts.length - 1]] = value;
   }
   function target(el) {
+    // 自由なブロック (markdown / html) は、直したあとに描き直せないので、ブラウザだけでは直さない
+    if (el.hasAttribute('data-jh-free')) return null;
     var doc = el.getAttribute('data-jh-doc');
     if (doc) return { doc: doc, value: getPath(data, doc) };
     var id = el.getAttribute('data-jh-id'), field = el.getAttribute('data-jh-field');
@@ -86,6 +88,7 @@
     '#jh-edit-bar button.primary{background:#1f2937;color:#fff;border-color:#1f2937}',
     '#jh-edit-bar .msg{padding:5px 9px;border-radius:6px;background:rgba(31,41,55,.85);color:#fff}',
     'body.jh-editing [data-jh-field]:hover,body.jh-editing [data-jh-doc]:hover{outline:1px dashed rgba(217,119,6,.8);outline-offset:2px;cursor:text}',
+    'body.jh-editing [data-jh-free]:hover{outline:none;cursor:auto}',
     '[data-jh-editing]{outline:2px solid #d97706 !important;outline-offset:2px;background:rgba(251,191,36,.08);white-space:pre-wrap}',
     '@media print{#jh-edit-bar{display:none}}'
   ].join('\n');

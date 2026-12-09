@@ -1,0 +1,13 @@
+- id: sample-html
+  part: html
+  caption: 自由な HTML の例
+  html: |
+    <style>
+      .row { display: flex; gap: 12px; font: 15px/1.5 system-ui, sans-serif; }
+      .box { flex: 1; padding: 14px 16px; border-radius: 10px; background: #eef2ff; color: #1e293b; }
+      .box b { display: block; font-size: 22px; color: #4338ca; }
+    </style>
+    <div class="row">
+      <div class="box"><b>3 日</b>受付から回答まで</div>
+      <div class="box"><b>98%</b>期限内の回答</div>
+    </div>

@@ -1,0 +1,35 @@
+{
+  "name": "html",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": "figure",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "html": {
+        "type": "string",
+        "x-jh-edit": "block",
+        "x-jh-format": "html",
+        "minLength": 1
+      },
+      "height": {
+        "type": "integer",
+        "minimum": 40,
+        "maximum": 4000
+      },
+      "title": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "html"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "最後の逃げ道。決まった部品でも markdown でも表せない見た目を、HTML と CSS で書く (独自の配置・図解など)。スクリプトの動かない枠の中に描き、外へは通信しない",
+    "avoid": "決まった部品や markdown で書ける内容。テーマの色・文字・章番号は中に届かず、文字を細かく直す・比べる・検証することもできない。スクリプト (動かない)。外の画像・フォント (読み込めない。画像は data: で書く)",
+    "limits": "高さは中身に合わせる (height: px で止められる)。title は読み上げに使う題"
+  }
+}

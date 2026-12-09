@@ -5,6 +5,7 @@
  *   - タイプライター表示                           <span data-typewriter>テキスト</span>
  *   - .anim-stagger の子要素に順番 (--i) を付与
  *   - .anim-draw の SVG 図形に pathLength="1" を付与
+ *   - 自由な HTML の枠 (iframe.jh-free-frame) の高さを中身に合わせ、文字の色・書体をページに揃える
  *
  * DOM の変換はスクリプト読み込み時に即実行する (engine の初期化=ステップ計算より前に終わらせるため)。
  */
@@ -243,4 +244,35 @@
       });
     });
   }
+
+  // ------------------------------------------------------------------
+  // 自由な HTML の枠 (html 部品)。中のスクリプトは動かない (sandbox) ので、外から高さを測って合わせる。
+  // 中の文書で色・書体を書いていなければ、ページの文字の色・書体を引き継ぐ
+  // ------------------------------------------------------------------
+  function fitFrame(f) {
+    var d;
+    try { d = f.contentDocument; } catch (e) { d = null; }
+    if (!d || !d.body) return;
+    if (!f._jhStyled) {
+      f._jhStyled = true;
+      var cs = getComputedStyle(f.parentNode || document.body);
+      var st = d.createElement('style');
+      st.textContent = 'html{color:' + cs.color + ';font-family:' + cs.fontFamily + ';font-size:' + cs.fontSize + ';line-height:' + cs.lineHeight + '}';
+      if (d.head) d.head.insertBefore(st, d.head.firstChild);
+    }
+    if (f.hasAttribute('data-fixed-height')) return;
+    var h = Math.max(d.documentElement.scrollHeight, d.body.scrollHeight);
+    if (h > 0 && Math.abs(h - f.offsetHeight) > 1) f.style.height = h + 'px';
+  }
+  function watchFrame(f) {
+    f.addEventListener('load', function () {
+      fitFrame(f);
+      try {
+        if (window.ResizeObserver && f.contentDocument) new ResizeObserver(function () { fitFrame(f); }).observe(f.contentDocument.documentElement);
+      } catch (e) { /* 測れない枠は既定の高さのまま */ }
+    });
+    fitFrame(f);
+  }
+  document.querySelectorAll('iframe.jh-free-frame').forEach(watchFrame);
+  window.addEventListener('resize', function () { document.querySelectorAll('iframe.jh-free-frame').forEach(fitFrame); });
 })();

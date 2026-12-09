@@ -1293,6 +1293,7 @@ export default {
     'Width': '宽度',
     'Part defaults': '部件默认值',
     '(not set)': '(未设置)',
+    'Free blocks': '自由块',
     'Custom parts': '自定义部件',
     'Create a custom part…': '创建自定义部件…',
     'Look of this document': '此文档的外观',

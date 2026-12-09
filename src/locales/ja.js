@@ -1293,6 +1293,7 @@ export default {
     'Width': '幅',
     'Part defaults': '部品ごとの既定',
     '(not set)': '(指定なし)',
+    'Free blocks': '自由なブロック',
     'Custom parts': '自作部品',
     'Create a custom part…': '自作部品を作る…',
     'Look of this document': 'この文書の見た目',

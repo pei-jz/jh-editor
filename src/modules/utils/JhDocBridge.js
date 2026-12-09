@@ -93,6 +93,10 @@ css.textContent = [
   'html.jh-host-edit td[data-jh-field]:empty,html.jh-host-edit td[data-jh-doc]:empty{min-width:2em}',
   '[data-jh-host-editing]{outline:none !important;background:rgba(255,255,255,.96) !important;color:#111 !important;box-shadow:inset 0 -2px 0 #2563eb;border-radius:2px;white-space:pre-wrap !important;cursor:text;min-width:4em;display:inline-block}',
   '[data-jh-host-editing][data-jh-hint]:empty::before{content:attr(data-jh-hint);color:#888}',
+  // 自由なブロック (markdown / html): 枠 (iframe) の中のクリックは外に届かないので、直すモードでは枠を素通りさせる。
+  // 直すときは原文 (Markdown / HTML) を等幅で、ブロックの幅いっぱいに出す
+  'html.jh-host-edit [data-jh-free] iframe{pointer-events:none}',
+  '[data-jh-host-editing][data-jh-free]{display:block !important;font:13px/1.6 ui-monospace,Consolas,monospace !important;padding:8px 10px !important;text-align:left !important;tab-size:2}',
   '.jh-host-flash{animation:jhHostFlash 1.6s ease-out}',
   // 頼みの印は 1 種類: 頼みの付いた文言 (選んだ文言、文言がなければ欄全体) に黄色の地と下線。
   // どの頼みでも、ブロックの右に吹き出しが出て、押すと頼みを直す・済みにする・消すができる

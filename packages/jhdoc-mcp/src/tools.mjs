@@ -585,6 +585,7 @@ function customThemeIds(env) {
 
 export const GUIDE_RULES = [
   'データ (YAML) だけを書く。HTML・CSS・JS は書けない (文字に書いた <b> などは文字のまま出る)',
+  '決まった部品で書けない内容だけ、自由なブロックを使う。まとまった文章は markdown (テーマに合う)、それでも表せない見た目だけ html (HTML と CSS。スクリプトは動かず、外へ通信しない)。自由なブロックは細かく直す・比べる・検証することができないので、決まった部品で書けるならそちらを使う',
   '資料の種類に合うひな形があれば、create_doc の blueprint で作り、ひな形の規則 (rules) に従って placeholder を埋める',
   'すべてのブロックに id (英小文字・数字・-、1〜40 文字、文書全体で一意) を付ける。一度付けた id は変えない',
   'ブロックは { id, part, ...部品のデータ }。共通のキーは variant / step / hidden / note / children',

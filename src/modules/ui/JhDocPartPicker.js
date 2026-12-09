@@ -20,6 +20,7 @@ const CATEGORIES = [
     ['figures', ['flow', 'timeline', 'diagram', 'er-diagram', 'seq-diagram', 'swimlane', 'terminal']],
     ['work', ['procedure', 'checklist', 'image']],
     ['frame', ['section', 'toc', 'revision-history', 'slide', 'placeholder']],
+    ['free', ['markdown', 'html']],
 ];
 
 /** 分類の名前 (エディタの言語で。開くたびに引く) */
@@ -27,7 +28,7 @@ function categoryLabels() {
     return {
         text: t('Text and lists'), layout: t('Side by side'), numbers: t('Numbers and tables'),
         figures: t('Flows and figures'), work: t('Work'), frame: t('Document frame'),
-        custom: t('Custom parts'), other: t('Other'),
+        free: t('Free blocks'), custom: t('Custom parts'), other: t('Other'),
     };
 }
 

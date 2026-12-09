@@ -1,0 +1,20 @@
+- id: sample-markdown
+  part: markdown
+  md: |
+    ### 決めたこと
+    このブロックは **Markdown** で自由に書ける。`code` や [リンク](https://example.com) も使える。
+
+    - 入れ子の箇条書き
+      - 2 段目
+    - [x] 済んだこと
+    - [ ] まだのこと
+
+    > 引用は `>` で書く
+
+    | 項目 | 値 |
+    |---|--:|
+    | 件数 | 12 |
+
+    ```js
+    const ok = true;
+    ```
