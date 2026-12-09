@@ -120,6 +120,23 @@ export function jhdocPlugin() {
       if (id === '\0' + VALIDATORS) return validatorsModule(watch);
       return null;
     },
+    // addWatchFile は今あるファイルしか見ないので、パッケージにファイルを足した・消したときも作り直す
+    // (足した実行部品やテーマが、開発サーバーを立ち上げ直すまで「ファイルがありません」にならないように)
+    configureServer(server) {
+      const dirs = ['runtime', 'themes', 'blueprints', 'catalog', 'schema'].map((d) => path.join(PKG_ROOT, d) + path.sep);
+      const refresh = (file) => {
+        const f = path.resolve(file);
+        if (!dirs.some((d) => f.startsWith(d))) return;
+        for (const id of ['\0' + BUNDLE, '\0' + VALIDATORS]) {
+          const mod = server.moduleGraph.getModuleById(id);
+          if (mod) server.moduleGraph.invalidateModule(mod);
+        }
+        server.ws.send({ type: 'full-reload' });
+      };
+      server.watcher.add(dirs);
+      server.watcher.on('add', refresh);
+      server.watcher.on('unlink', refresh);
+    },
   };
 }
 
