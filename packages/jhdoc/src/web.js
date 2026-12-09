@@ -12,6 +12,7 @@ import { createWebEnv, createFileStore, fileKey } from './env-web.js';
 
 export { createFileStore, fileKey };
 export { parseSource, LoadError } from './load.js';
+export { isJhDocHtml, sourceFromHtml, editsFromHtml, applyEditsToDoc, replaceSourceInHtml } from './container.js';
 export { validate, partData } from './validate.js';
 export { render, ValidationError } from './render.js';
 export { patchSource, PatchError, nextVersion } from './patch.js';

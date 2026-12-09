@@ -24,7 +24,7 @@ node packages/jhdoc/bin/jhdoc.mjs render proposal.jhdoc.yaml -o proposal.html
 | オプション | 内容 |
 |---|---|
 | `-o <file>` | 出力先。省略すると入力と同じ名前の `.html` |
-| `--no-source` | 元データ (`application/jhdoc+json`) を埋め込まない |
+| `--no-source` | 原文と元データ (`text/x-jhdoc-yaml` / `application/jhdoc+json`) を埋め込まない (直せない HTML になる) |
 | `--brand <dir>` | 帯の中身 (`brand.json`: `name` / `label` / `logo`) のあるフォルダ |
 
 ブラウザを使う道具 (Chrome / Edge。環境変数 `CHROME_PATH` で指定できる):
@@ -52,6 +52,24 @@ const { text } = patchSource(src, [{ op: 'set', id: 'why-split', field: 'title',
 ```
 
 AI からは MCP サーバー (`packages/jhdoc-mcp`) を通して使う。
+
+## HTML を正にする (原文を埋めた 1 ファイル)
+
+書き出した HTML を、そのまま持ち回って直せる文書にする (`src/container.js`)。
+
+| 中身 | 役割 |
+|---|---|
+| `script#jhdoc-yaml` (`text/x-jhdoc-yaml`) | 原文の YAML をそのまま埋める。コメント・書き方・頼みも残る (正)。`render` の `sourceText` に原文を渡すと入る |
+| `script#jhdoc-source` (`application/jhdoc+json`) | 原文を読んだデータ。ブラウザだけで文言を直すときに、元の値を引く |
+| `script#jhdoc-edits` | ブラウザだけで直した文言の記録 (`set` / `set-doc`)。開く側が原文に当て、描き直すと消える |
+
+- 原文は script の中に生のまま書く。`</`・`<!`・`<\` だけを `<\/`・`<\!`・`<\\` にして、行の形は変えない (git の差分でも原文の変化が読める)
+- 書き出した document 型の HTML は、右下の「直す」で文言をその場で直し、「保存」で HTML を書ける (`runtime/jhdoc-edit.js`)。
+  上書きできるブラウザ (Chromium 系) は保存先を選んで書き、ほかはダウンロードになる。エディタのプレビューの中では出ない
+- `loadFile` / `readDocText` は `.html` も読む (直した記録を当てたもの)。CLI の `render` は原文を埋める
+- MCP の道具は `.html` の文書も読み書きする。`patch_doc` は直した記録と操作を原文に当て、描き直した HTML に原文を埋めて書く
+- jh-editor は JH Doc の HTML を開くと原文を中身にして JH Doc View で開き、保存すると描き直した HTML を書く
+  (原文に誤りがあって描けなければ、前の HTML の原文だけを差し替える)
 
 ## エディタ (jh-editor) の中で使う
 
@@ -127,7 +145,8 @@ template:                        # 同梱の部品だけ。section / slide / toc
 
 ## 頼み (requests)
 
-文書の最上位の `requests` は、人 (と AI) が残す直しの頼み。描画には出ず、書き出す HTML の元データからも外す。
+文書の最上位の `requests` は、人 (と AI) が残す直しの頼み。描画には出ず、書き出す HTML の元データ (JSON) からも外す。
+埋め込む原文 (YAML) には残るので、HTML を渡すときは、頼みも中に入っていることに気を付ける。
 
 ```yaml
 requests:

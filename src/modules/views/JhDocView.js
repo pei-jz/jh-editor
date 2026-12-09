@@ -100,6 +100,8 @@ export class JhDocView extends BaseView {
             t('Mark what changed since the last commit (git HEAD)'));
         const exportBtn = this._button(t('Export HTML'), 'export', () => this._exportHtml(),
             t('Write the rendered HTML next to this file'));
+        // HTML を正にした文書は、保存がそのまま HTML を書くので、書き出しはいらない
+        if (this.file.jhdocHtml) exportBtn.style.display = 'none';
         const sourceBtn = this._button(t('Source'), 'file-code', () => this._showSource(), 'Ctrl+Shift+E');
         this.requestsBtn = this._button(t('Requests'), 'sparkles', () => this._openRequests(this.requestsPanel.hidden),
             t('Requests to AI left in this document (not shown in the output)'));
@@ -1318,7 +1320,8 @@ export class JhDocView extends BaseView {
             if (window.showToast) window.showToast(t('Save the file first.'));
             return;
         }
-        const r = await buildDoc(file.content || '', file.path);
+        // 原文の YAML も埋める (書き出した HTML をそのまま持ち回って、また開いて直せる)
+        const r = await buildDoc(file.content || '', file.path, { sourceText: /\.json$/i.test(file.path) ? null : (file.content || '') });
         if (!r.html) {
             this._openProblems(true);
             if (window.showToast) window.showToast(t('The document has errors, so it was not exported.'));

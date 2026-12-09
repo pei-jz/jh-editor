@@ -8,6 +8,7 @@
 import { withCustomParts, applyPartDefaults, resolvePartDefaults } from './custom-parts.js';
 import { SafeHtml, isSafe, escapeHtml, element, trusted, scriptJson, joinChildren } from './html.js';
 import { inlineToHtml } from './inline.js';
+import { yamlScript } from './container.js';
 import { validate, numberBlocks, COMMON_KEYS, assetNames, partData } from './validate.js';
 import { walkBlocks } from './walk.js';
 import { computeNumbers } from './numbers.js';
@@ -388,7 +389,7 @@ function sourceForOutput(doc) {
   return rest;
 }
 
-export function render(docIn, catalog, { baseDir, brand = null, source = true, themeDirs = [], partDirs = [], compare = null } = {}) {
+export function render(docIn, catalog, { baseDir, brand = null, source = true, sourceText = null, themeDirs = [], partDirs = [], compare = null } = {}) {
   const result = validate(docIn, catalog, { baseDir, themeDirs, partDirs });
   if (!result.ok) throw new ValidationError(result.errors, result.warnings);
   const warnings = [...result.warnings];
@@ -488,7 +489,8 @@ ${themeCss(custom ? custom.base : doc.theme?.base || 'default')}
 </style>
 ${tokenCss}</head>`;
 
-  const data = `${source ? `<script type="application/jhdoc+json" id="jhdoc-source">${scriptJson(sourceForOutput(docIn))}</script>\n` : ''}`
+  // sourceText: 原文の YAML をそのまま埋める (HTML を正にして持ち回る。container.js)
+  const data = `${source && typeof sourceText === 'string' ? `${yamlScript(sourceText)}\n` : ''}${source ? `<script type="application/jhdoc+json" id="jhdoc-source">${scriptJson(sourceForOutput(docIn))}</script>\n` : ''}`
     + (isDoc ? '' : `<script type="application/json" id="jh-brand">${scriptJson({ name: brand?.name || '', label: brand?.label || '', logo: brand?.logo || '' })}</script>\n`)
     + `<script type="application/json" id="jh-assets">${scriptJson(assets)}</script>`;
 
@@ -509,6 +511,7 @@ ${bodyHtml}
 ${data}
 ${diff ? changesPanel(diff, doc, catalog) : ''}${LICENSE}
 <script>
+${source ? safeScript(readPkg('runtime', 'jhdoc-edit.js')) : ''}
 ${safeScript(readPkg('runtime', 'components.js'))}
 ${runtimeJs.map(safeScript).join('\n')}
 ${safeScript(readPkg('runtime', 'jhdoc-doc.js'))}

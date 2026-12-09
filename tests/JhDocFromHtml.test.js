@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { parse } from 'yaml';
-import { buildDoc, hasJhDocSource, yamlFromHtml, jhdocNameForHtml } from '../src/modules/utils/JhDocHost.js';
+import { buildDoc, hasJhDocSource, yamlFromHtml, jhdocNameForHtml, adoptJhDocHtml, jhdocHtmlForSave } from '../src/modules/utils/JhDocHost.js';
+import { sourceFromHtml } from '../packages/jhdoc/src/container.js';
 
 /*
    書き出した HTML に埋め込んだ元データ (script#jhdoc-source) から、.jhdoc.yaml の原文に戻す。
@@ -53,5 +54,37 @@ describe('editing an exported HTML as JH Doc', () => {
         expect(jhdocNameForHtml('C:/work/report.html')).toBe('report.jhdoc.yaml');
         expect(jhdocNameForHtml('deck.HTM')).toBe('deck.jhdoc.yaml');
         expect(jhdocNameForHtml('')).toBe('document.jhdoc.yaml');
+    });
+});
+
+describe('an HTML file kept as the JH Doc itself', () => {
+    it('opens as its YAML source, with the edits made in the browser applied', async () => {
+        const r = await buildDoc(SRC, null, { sourceText: SRC });
+        const edits = '<script type="application/json" id="jhdoc-edits">[{"op":"set","id":"t1","field":"text","value":"直した"}]</script>\n';
+        const html = r.html.replace('<script type="application/jhdoc+json"', `${edits}<script type="application/jhdoc+json"`);
+        const file = { path: 'C:/w/report.html', content: html };
+        expect(await adoptJhDocHtml(file, file.path)).toBe(1);
+        expect(file.jhdocHtml.disk).toBe(html);
+        expect(file.content).toContain('requests:');
+        expect(parse(file.content).body[0].text).toBe('直した');
+    });
+
+    it('leaves other files alone', async () => {
+        const plain = { path: 'C:/w/page.html', content: '<html></html>' };
+        expect(await adoptJhDocHtml(plain, plain.path)).toBeNull();
+        expect(plain.jhdocHtml).toBeUndefined();
+        const yaml = { path: 'C:/w/doc.jhdoc.yaml', content: SRC };
+        expect(await adoptJhDocHtml(yaml, yaml.path)).toBeNull();
+    });
+
+    it('saves the page drawn again with the source inside, or only the source when it cannot be drawn', async () => {
+        const next = SRC.replace('直して', '短くして');
+        const ok = await jhdocHtmlForSave(next, null, '');
+        expect(ok.stale).toBe(false);
+        expect(sourceFromHtml(ok.html).text).toBe(next);
+        const broken = await jhdocHtmlForSave('jhdoc: 1\nbody: [', null, ok.html);
+        expect(broken.stale).toBe(true);
+        expect(sourceFromHtml(broken.html).text).toBe('jhdoc: 1\nbody: [');
+        expect(broken.html).toContain('戻す確認');
     });
 });

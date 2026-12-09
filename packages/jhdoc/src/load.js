@@ -4,6 +4,7 @@
 // 重複したキーも yaml パッケージの既定でエラーになる。
 import { env } from './env.js';
 import { parseDocument, visit, isAlias, isNode, isScalar } from 'yaml';
+import { sourceFromHtml, applyEditsToDoc } from './container.js';
 
 /** 読み込みの誤り。errors には検証と同じ形の誤りを入れる */
 export class LoadError extends Error {
@@ -64,8 +65,13 @@ export function parseSource(src, { format = 'yaml' } = {}) {
   return doc.toJS({ maxAliasCount: 0 });
 }
 
-/** ファイルから読む。拡張子が .json なら JSON として読む */
+/** ファイルから読む。拡張子が .json なら JSON として、.html なら埋めた原文 (と、ブラウザで直した文言) を読む */
 export function loadFile(file) {
   const src = env().readText(file);
+  if (/\.html?$/i.test(file)) {
+    const s = sourceFromHtml(src);
+    if (!s) throw new LoadError([{ code: 'syntax', message: 'この HTML には JH Doc の原文が入っていません' }]);
+    return applyEditsToDoc(parseSource(s.text, { format: s.format }), s.edits);
+  }
   return parseSource(src, { format: /\.json$/i.test(file) ? 'json' : 'yaml' });
 }

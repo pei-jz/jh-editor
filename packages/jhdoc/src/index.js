@@ -11,9 +11,13 @@ import { loadCatalog } from './catalog.js';
 import { loadFile, parseSource, LoadError } from './load.js';
 import { validate } from './validate.js';
 import { render, ValidationError } from './render.js';
+import { stringify } from 'yaml';
+import { sourceFromHtml } from './container.js';
+import { patchSource } from './patch.js';
 
 export { loadCatalog, loadFile, parseSource, LoadError, validate, render, ValidationError };
 export { parseInline, inlineToHtml } from './inline.js';
+export { isJhDocHtml, sourceFromHtml, editsFromHtml, applyEditsToDoc, replaceSourceInHtml, encodeScriptText, decodeScriptText } from './container.js';
 export { checkTokens, builtinThemes, checkCustomTheme, loadCustomTheme } from './theme.js';
 export { diffDocs, diffSummary, wordDiff } from './diff.js';
 export { listBlueprints, findBlueprint, docFromBlueprint, checkBlueprint } from './blueprints.js';
@@ -69,11 +73,27 @@ export function loadPrevious(spec, { cwd = process.cwd() } = {}) {
   return parseSource(text, { format: /\.json$/i.test(spec) ? 'json' : 'yaml' });
 }
 
-/** ファイルを読んで描画する。自作テーマはワークスペースの themes/ から探す */
+/**
+ * 文書のファイルの原文 (YAML)。.html なら埋めた原文に、ブラウザで直した文言を当てたもの。
+ * 原文を埋める前に書き出した HTML (読んだデータしかない) は、データを YAML にして返す。
+ * .jhdoc.json と、原文の入っていない HTML は null
+ */
+export function readDocText(file, catalog) {
+  const src = fs.readFileSync(file, 'utf8');
+  if (!/\.html?$/i.test(file)) return /\.json$/i.test(file) ? null : src;
+  const s = sourceFromHtml(src);
+  if (!s) return null;
+  const text = s.format === 'json' ? stringify(JSON.parse(s.text), { lineWidth: 0, flowCollectionPadding: false }) : s.text;
+  if (!s.edits.length) return text;
+  return patchSource(text, s.edits, catalog, { baseDir: path.dirname(path.resolve(file)), validate: false }).text;
+}
+
+/** ファイルを読んで描画する。自作テーマはワークスペースの themes/ から探す。原文の YAML も HTML に埋める */
 export async function renderFile(file, opts = {}) {
   const catalog = await loadCatalog();
   const doc = loadFile(file);
-  return render(doc, catalog, { baseDir: path.dirname(path.resolve(file)), themeDirs: workspaceDirs(file, 'themes'), partDirs: workspaceDirs(file, 'parts'), ...opts });
+  const sourceText = opts.source === false ? null : readDocText(file, catalog);
+  return render(doc, catalog, { baseDir: path.dirname(path.resolve(file)), themeDirs: workspaceDirs(file, 'themes'), partDirs: workspaceDirs(file, 'parts'), sourceText, ...opts });
 }
 
 /** ファイルを読んで検証する (読み込みの誤りも同じ形で返す) */

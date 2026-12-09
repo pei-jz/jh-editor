@@ -1207,12 +1207,14 @@ function setupCloseListener() {
 async function jhdocFromHtml(file = null) {
     const f = file || getActiveFile();
     const { hasJhDocSource, yamlFromHtml, jhdocNameForHtml } = await import('../utils/JhDocHost.js');
-    if (!f || typeof f.content !== 'string' || !hasJhDocSource(f.content)) {
+    // HTML を正にした文書として開いているタブは、中身がもう原文
+    const own = f && f.jhdocHtml && typeof f.content === 'string';
+    if (!own && (!f || typeof f.content !== 'string' || !hasJhDocSource(f.content))) {
         if (window.showToast) window.showToast(t('This HTML has no JH Doc data in it (it was not written by JH Doc, or was written without the source).'));
         return;
     }
     const htmlName = (f.path || f.name || '').replace(/^.*[\\/]/, '');
-    const text = await yamlFromHtml(f.content, htmlName);
+    const text = own ? f.content : await yamlFromHtml(f.content, htmlName);
     if (!text) { if (window.showToast) window.showToast(t('The JH Doc data in this HTML could not be read.')); return; }
     let target = jhdocNameForHtml(htmlName);
     if (f.path) {

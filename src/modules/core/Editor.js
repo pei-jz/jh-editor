@@ -57,7 +57,8 @@ import { showAlert, showConfirm, showDialog } from '../ui/Dialog.js';
 import { largeFileThresholdBytes } from '../utils/LargeFileSetting.js';
 import { isDeckFile, slideIndexAt } from '../utils/DeckHost.js';
 import { isMarkdownFile, hasStructureView, viewSwitchTarget, currentViewLabel, isJhDocName } from '../utils/ViewSwitch.js';
-import { blockRanges, hasJhDocSource } from '../utils/JhDocHost.js';
+import { blockRanges, hasJhDocSource, adoptJhDocHtml, jhdocHtmlForSave } from '../utils/JhDocHost.js';
+import { sourceFromHtml } from '../../../packages/jhdoc/src/container.js';
 
 // Initialize Plugins
 initDefaultPlugins();
@@ -1039,10 +1040,6 @@ export function renderEditor(targetPane = null) {
             else if (isCsv || isMarkdown) file.viewMode = 'structure';
             else if (isHtml && isDeckFile(file)) file.viewMode = 'deck';
             else file.viewMode = 'text';
-            // JH Doc から書き出した HTML は、元データ (YAML) に戻して直せることを一度だけ知らせる
-            if (isHtml && hasJhDocSource(file.content) && window.showToast) {
-                window.showToast(t('This HTML was written by JH Doc. To edit it, run "Edit This HTML as JH Doc (YAML)" from the + menu or the command palette.'));
-            }
         }
 
         if (file.viewMode === 'deck') {
@@ -1623,6 +1620,22 @@ export async function openFile(path, forceEncoding = false, gotoLine = null, for
                 stats: stats || { size: 0, mtime: 0 }
             };
             if (read.lossy) fileData.decodeLossy = true;
+        }
+
+        // An HTML file written by JH Doc carries its YAML source. The tab holds
+        // that source and opens in JH Doc View; saving draws the document again
+        // with the source inside it (saveFile). jhdocHtml.disk is the HTML on
+        // disk, which "changed on disk?" compares against. Opened as plain text,
+        // it stays HTML.
+        if (!forcePlainText && !fileData.isLarge && /\.html?$/i.test(resolvedPath) && hasJhDocSource(fileData.content)) {
+            try {
+                const edits = await adoptJhDocHtml(fileData, resolvedPath);
+                if (edits && window.showToast) {
+                    window.showToast(t('Applied {n} edits made in the browser. Save to write them into the document.', { n: edits }));
+                }
+            } catch (e) {
+                console.warn('JH Doc: could not read the source in the HTML, opening as text', e);
+            }
         }
 
         // What is on disk right now. Edits are compared against it, so undoing
@@ -3311,7 +3324,7 @@ export async function confirmOverwrite(file) {
     // line and claim every Windows file had been rewritten.
     const disk = await FS.readFileText(file.path);
     if (disk === null) return true;
-    if (FS.normalizeToLF(disk) === FS.normalizeToLF(file.content)) {
+    if (FS.normalizeToLF(disk) === FS.normalizeToLF(diskTextOf(file))) {
         file.stats = curStats;
         return true;
     }
@@ -3324,6 +3337,15 @@ export async function confirmOverwrite(file) {
     );
     if (overwrite) file.stats = curStats;
     return overwrite;
+}
+
+/**
+ * What this tab's file holds on disk when it is in step with the buffer. For a
+ * JH Doc kept as HTML that is the HTML last read or written, not the YAML
+ * source the tab shows.
+ */
+function diskTextOf(file) {
+    return file.jhdocHtml ? file.jhdocHtml.disk : file.content;
 }
 
 // Watcher Logic (Native Tauri Events)
@@ -3430,6 +3452,12 @@ async function watchFile(initial) {
 
             const diskContent = await FS.readFileText(file.path);
             if (diskContent === null) return;
+            // A JH Doc kept as HTML is compared with the HTML last read or
+            // written, not with the YAML source the tab holds.
+            if (file.jhdocHtml && FS.normalizeToLF(diskContent) === FS.normalizeToLF(file.jhdocHtml.disk)) {
+                file.stats = curStats;
+                return;
+            }
             // A newer timestamp is not a newer file: only a real difference is
             // worth interrupting anyone over — and the comparison is done in LF
             // on both sides, or every CRLF file would look rewritten.
@@ -3768,6 +3796,11 @@ export async function saveCurrentFileAs() {
     }
     if (!selectedPath) return; // user cancelled
 
+    // A JH Doc kept as HTML saved as .html gets the drawn document with the
+    // source inside; saved under any other name it is the YAML source alone.
+    if (source.jhdocHtml && /\.html?$/i.test(selectedPath)) {
+        contentToSave = (await jhdocHtmlForSave(contentToSave, selectedPath, source.jhdocHtml.disk)).html;
+    }
     let toWrite = contentToSave;
     if (source.eol && source.eol !== '\n') {
         toWrite = toWrite.replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\n/g, source.eol);
@@ -3992,6 +4025,15 @@ async function saveFileNow(file, view, { refresh = true } = {}) {
     }
 
     let contentToSave = file.content;
+    // A JH Doc kept as HTML: the tab holds the YAML source; the file gets the
+    // document drawn again with that source inside it.
+    let jhdocHtml = null;
+    if (file.jhdocHtml) {
+        const out = await jhdocHtmlForSave(file.content, file.path, file.jhdocHtml.disk);
+        jhdocHtml = out.html;
+        contentToSave = out.html;
+        if (out.stale && window.showToast) window.showToast(t('The document has errors, so only its source was saved. The page shows the last version that could be drawn.'));
+    }
     if (file.eol && file.eol !== '\n') {
         // Normalize to LF FIRST so any stray CR/CRLF already in the buffer
         // isn't doubled (a plain \n→\r\n on content that already has \r\n
@@ -4028,6 +4070,7 @@ async function saveFileNow(file, view, { refresh = true } = {}) {
 
     try {
         await FS.writeFile(file.path, contentToSave, file.encoding);
+        if (jhdocHtml != null) file.jhdocHtml.disk = FS.normalizeToLF(jhdocHtml);
         if (file.content === savedText && file.eol === savedEol) {
             file.isDirty = false;
             markSaved(file);
@@ -4619,6 +4662,12 @@ export async function compareWithDisk(file) {
         } catch (e) {
             const res = await FS.readFileAutoDetect(file.path);
             savedContent = FS.normalizeToLF(res.content);
+        }
+        // A JH Doc kept as HTML: the tab holds the source, so show the source
+        // inside the file on disk as well.
+        if (file.jhdocHtml) {
+            const own = sourceFromHtml(savedContent);
+            if (own && own.format === 'yaml') savedContent = FS.normalizeToLF(own.text);
         }
         const name = FS.getBasename(file.path);
         // Left: what is on disk, read-only — this comparison reviews the edits.

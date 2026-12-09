@@ -43,8 +43,13 @@ export function isMarkdownFile(file) {
     return name.endsWith('.md') || name.endsWith('.markdown');
 }
 
-/** A JH Doc (.jhdoc.yaml / .jhdoc.yml / .jhdoc.json), by name. */
+/**
+ * A JH Doc (.jhdoc.yaml / .jhdoc.yml / .jhdoc.json), by name — or an HTML file
+ * written by JH Doc with its YAML source inside, which the editor opens as that
+ * source (file.jhdocHtml is set when it is read; see Editor.openFile).
+ */
 export function isJhDocName(file) {
+    if (file && file.jhdocHtml) return true;
     return /\.jhdoc\.(ya?ml|json)$/.test(nameOf(file));
 }
 
