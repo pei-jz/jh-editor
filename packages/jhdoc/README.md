@@ -26,6 +26,8 @@ node packages/jhdoc/bin/jhdoc.mjs render proposal.jhdoc.yaml -o proposal.html
 | `-o <file>` | 出力先。省略すると入力と同じ名前の `.html` |
 | `--no-source` | 原文と元データ (`text/x-jhdoc-yaml` / `application/jhdoc+json`) を埋め込まない (直せない HTML になる) |
 | `--brand <dir>` | 帯の中身 (`brand.json`: `name` / `label` / `logo`) のあるフォルダ |
+| `--draw client` | 本文を HTML に書かず、開いたときにブラウザが元データから描く (下の「データだけの HTML」) |
+| `--engine shared` | 表示の仕組み (CSS・JS) を出力先の横の `jhdoc-engine/` に置き、HTML からは参照だけにする |
 
 ブラウザを使う道具 (Chrome / Edge。環境変数 `CHROME_PATH` で指定できる):
 
@@ -70,6 +72,27 @@ AI からは MCP サーバー (`packages/jhdoc-mcp`) を通して使う。
 - MCP の道具は `.html` の文書も読み書きする。`patch_doc` は直した記録と操作を原文に当て、描き直した HTML に原文を埋めて書く
 - jh-editor は JH Doc の HTML を開くと原文を中身にして JH Doc View で開き、保存すると描き直した HTML を書く
   (原文に誤りがあって描けなければ、前の HTML の原文だけを差し替える)
+
+## データだけの HTML (draw: client と engine: shared)
+
+既定の HTML は 1 ファイルで、描いた本文と表示の仕組みを全部含む (300KB ほど)。2 つの選択で、HTML をデータだけに近づけられる。
+
+| 選択 | HTML に入るもの | 使いどころ |
+|---|---|---|
+| 既定 (`draw: server`, `engine: inline`) | 原文・データ・描いた本文・CSS・JS | 1 ファイルで渡す |
+| `draw: client` | 原文・データ・CSS・JS (本文は開いたときに描く) | 差分を原文の変化だけにしたい |
+| `engine: shared` | 原文・データ・描いた本文 (CSS と JS は `jhdoc-engine/` を参照) | 同じフォルダの資料で仕組みを共有する |
+| 両方 | 原文・データだけ (数 KB〜数十 KB) | リポジトリに置く資料。差分はデータだけに出る |
+
+- `draw: client` の HTML は、開くと `src/client.js` の束 (`src/body.js` と全部の部品の `render.js`) が本文を描き、そのあとで図などの実行部品が動く。
+  描く処理はサーバーと同じコード (`renderBodyMarkup`) なので、描いた本文は同じになる (`test/client-draw.test.js`)
+- 束は esbuild で作る (Node では `env-node.js` の `clientBundle`、エディタでは `vite-plugin.js` が作って渡す)
+- 前の版との比較 (`compare`) と自作部品 (`x-`) は束に入らないので、そのときはサーバーで描く (注意を返す)
+- JavaScript が動かない環境では本文が出ない (`noscript` で知らせる)。印刷・PDF・監査はブラウザで開くので問題ない
+- ブラウザで直して保存しても、本文は書き足さない (データと直した記録だけが変わる)
+- `engine: shared` の `jhdoc-engine/` の名前は中身の hash。同じ版のエンジンなら、ほかの文書と同じファイルを使う
+- MCP の `patch_doc` と `render_doc` (省略時) は、前の HTML と同じ持ち方で書く。エディタで保存すると `draw` は保つが、
+  `engine: shared` は保てない (エディタはファイルの横に `jhdoc-engine/` を書けないので、仕組みを埋める)
 
 ## エディタ (jh-editor) の中で使う
 

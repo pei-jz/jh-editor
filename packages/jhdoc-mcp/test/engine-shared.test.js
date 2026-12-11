@@ -35,8 +35,8 @@ describe('engine: shared', () => {
     expect(a.engineFiles[1].name).toBe(b.engineFiles[1].name);
     expect(a.html.length).toBeLessThan(40_000);
     expect(sourceFromHtml(a.html).text).toBe(src('A', 'あ'));
-    expect(engineModeOf(a.html)).toEqual({ engine: 'shared', engineDir: 'jhdoc-engine' });
-    expect(engineModeOf(render(parseSource(src('A', 'あ')), catalog).html)).toEqual({ engine: 'inline' });
+    expect(engineModeOf(a.html)).toEqual({ engine: 'shared', engineDir: 'jhdoc-engine', draw: 'server' });
+    expect(engineModeOf(render(parseSource(src('A', 'あ')), catalog).html)).toEqual({ engine: 'inline', draw: 'server' });
   });
 
   it('render_doc で書き、patch_doc で直しても shared のまま (差分はデータと本文だけ)', async () => {
@@ -61,5 +61,20 @@ describe('engine: shared', () => {
     const r2 = json(await tools.render_doc.handler({ file: 'a.jhdoc.yaml', out: 'a.html' }));
     expect(r2.engine).toBe('shared');
     expect(r2.engineWritten).toBeUndefined();
+  });
+
+  it('draw: client で書き、patch_doc で直してもブラウザで描く HTML のまま', async () => {
+    const tools = createTools({ root: dir });
+    fs.writeFileSync(path.join(dir, 'c.jhdoc.yaml'), src('C', 'あ'));
+    const r1 = json(await tools.render_doc.handler({ file: 'c.jhdoc.yaml', out: 'c.html', draw: 'client', engine: 'shared' }));
+    expect(r1.draw).toBe('client');
+    const p = await tools.patch_doc.handler({ file: 'c.html', ops: [{ op: 'set', id: 't1', field: 'text', value: 'かわった' }] });
+    expect(p.isError, p.content[0].text).toBeFalsy();
+    const after = fs.readFileSync(path.join(dir, 'c.html'), 'utf8');
+    expect(engineModeOf(after)).toMatchObject({ engine: 'shared', draw: 'client' });
+    expect(after).toContain('かわった');
+    expect(after).toContain('<div id="jh-client-root"></div>');
+    // HTML の中身はデータと参照だけ (本文も仕組みも入らない)
+    expect(after.length).toBeLessThan(8000);
   });
 });

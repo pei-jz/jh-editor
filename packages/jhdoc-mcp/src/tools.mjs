@@ -405,9 +405,10 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
         pdf: z.boolean().optional(),
         no_source: z.boolean().optional().describe('元データを HTML に埋め込まない'),
         compare: z.string().optional().describe('前の版: 作業フォルダの中のファイル、または git の版 (例 HEAD~1:docs/plan.jhdoc.yaml)'),
+        draw: z.enum(['server', 'client']).optional().describe('本文の描き方。server (既定) は描いた本文を HTML に書く。client は本文を書かず、開いたときにブラウザが元データから描く (HTML はデータと仕組みだけになり、差分はデータだけに出る。JavaScript が要る)。省略すると、出力先が既にあればその描き方に合わせる'),
         engine: z.enum(['inline', 'shared']).optional().describe('表示の仕組み (CSS・JS)。inline (既定) は HTML に埋めた 1 ファイル。shared は出力先の横の jhdoc-engine/ に別ファイルで置き、HTML はデータと本文だけになる (同じフォルダの資料で共有でき、差分はデータだけに出る)。省略すると、出力先が既にあればその持ち方に合わせる'),
       },
-      async handler({ file, out, pdf, no_source, compare, engine }, env) {
+      async handler({ file, out, pdf, no_source, compare, engine, draw }, env) {
         const abs = env.resolve(file, { doc: true });
         const outAbs = env.resolve(out || abs.replace(DOC_RE, '.html'));
         if (!/\.html?$/i.test(outAbs)) throw new ToolError('out は .html で終わるファイルにしてください');
@@ -417,12 +418,14 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
         const catalog = await loadCatalog();
         const prev = compare ? env.previous(compare) : null;
         const sourceText = no_source || /\.json$/i.test(abs) ? null : withEdits(read, catalog, abs);
-        const mode = engine ? { engine } : fs.existsSync(outAbs) ? engineModeOf(fs.readFileSync(outAbs, 'utf8')) : { engine: 'inline' };
+        const prevMode = fs.existsSync(outAbs) ? engineModeOf(fs.readFileSync(outAbs, 'utf8')) : { engine: 'inline', draw: 'server' };
+        const mode = { ...prevMode, ...(engine ? { engine } : {}), ...(draw ? { draw } : {}) };
+        if (engine === 'inline') delete mode.engineDir;
         const r = renderOrFail(doc, catalog, { baseDir: path.dirname(abs), source: !no_source, sourceText, themeDirs: env.themeDirs, partDirs: env.partDirs, compare: prev, ...mode });
         fs.mkdirSync(path.dirname(outAbs), { recursive: true });
         fs.writeFileSync(outAbs, r.html);
         const engineWritten = writeEngineFiles(outAbs, r.engineFiles);
-        const res = { html: env.rel(outAbs), bytes: Buffer.byteLength(r.html), engine: mode.engine, warnings: brief(r.warnings) };
+        const res = { html: env.rel(outAbs), bytes: Buffer.byteLength(r.html), engine: mode.engine, draw: r.draw, warnings: brief(r.warnings) };
         if (r.engineFiles) res.engineFiles = r.engineFiles.map((f) => f.name);
         if (engineWritten.length) res.engineWritten = engineWritten.map((f) => env.rel(f));
         if (r.diff) res.changes = diffSummary(r.diff, doc, catalog);

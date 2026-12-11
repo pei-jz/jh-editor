@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // JH Doc の CLI
 //
-//   jhdoc render <in.jhdoc.yaml> [-o <out.html>] [--no-source] [--brand <dir>] [--compare <前の版のファイル | git の版>] [--engine shared]
+//   jhdoc render <in.jhdoc.yaml> [-o <out.html>] [--no-source] [--brand <dir>] [--compare <前の版のファイル | git の版>] [--engine shared] [--draw client]
+//     --draw client: 本文を HTML に書かず、開いたときにブラウザで描く (HTML はデータと仕組みだけになる)
 //     --engine shared: 表示の仕組み (CSS・JS) を出力先の横の jhdoc-engine/ に別ファイルで置き、HTML はデータと本文だけにする
 //   jhdoc validate <in.jhdoc.yaml>
 //   jhdoc audit <in.jhdoc.yaml | out.html>                 ブラウザで開いて監査 (はみ出し・未記入など)
@@ -66,6 +67,7 @@ async function main(argv) {
     else if (a === '--mobile') args.mobile = true;
     else if (a === '--compare') args.compare = rest[++i];
     else if (a === '--engine') args.engine = rest[++i];
+    else if (a === '--draw') args.draw = rest[++i];
     else if (a.startsWith('-')) { console.error(`知らないオプションです: ${a}\n${USAGE}`); return 2; }
     else args._.push(a);
   }
@@ -87,7 +89,8 @@ async function main(argv) {
       // --compare: 前の版と比べ、出力に「変更点を表示」の切り替えと印を入れる (仕様 16.3)
       const compare = args.compare ? loadPrevious(args.compare, { cwd: path.dirname(path.resolve(input)) }) : null;
       if (args.engine && !['inline', 'shared'].includes(args.engine)) { console.error(`--engine は inline か shared です: ${args.engine}`); return 2; }
-      const { html, warnings, diff, engineFiles } = await renderFile(input, { source: !args.noSource, brand, compare, engine: args.engine || 'inline' });
+      if (args.draw && !['server', 'client'].includes(args.draw)) { console.error(`--draw は server か client です: ${args.draw}`); return 2; }
+      const { html, warnings, diff, engineFiles } = await renderFile(input, { source: !args.noSource, brand, compare, engine: args.engine || 'inline', draw: args.draw || 'server' });
       fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
       fs.writeFileSync(out, html);
       for (const f of writeEngineFiles(out, engineFiles)) console.log(`表示の仕組みを書きました: ${path.relative(process.cwd(), f)}`);

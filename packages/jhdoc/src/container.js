@@ -113,10 +113,13 @@ export function replaceSourceInHtml(html, text) {
 
 /**
  * 表示の仕組みをどう持っているか。shared なら仕組みは別ファイル (render の engine: 'shared')。
+ * draw: 'client' なら本文はブラウザで描く (render の draw: 'client')。
  * 直して書き直すときに、前と同じ持ち方にするために使う
- * @returns {{ engine: 'inline' } | { engine: 'shared', engineDir: string }}
+ * @returns {{ engine: 'inline'|'shared', engineDir?: string, draw: 'server'|'client' }}
  */
 export function engineModeOf(html) {
-  const m = /<script src="([^"]+)\/jhdoc-(?:doc|slides)-[0-9a-f]+\.js"><\/script>/.exec(String(html || ''));
-  return m ? { engine: 'shared', engineDir: m[1] } : { engine: 'inline' };
+  const text = String(html || '');
+  const m = /<script src="([^"]+)\/jhdoc-(?:doc|slides)(?:-client)?-[0-9a-f]+\.js"><\/script>/.exec(text);
+  const draw = /<div id="jh-client-root"><\/div>/.test(text) ? 'client' : 'server';
+  return m ? { engine: 'shared', engineDir: m[1], draw } : { engine: 'inline', draw };
 }

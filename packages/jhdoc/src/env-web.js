@@ -51,6 +51,8 @@ export function createWebEnv({ files, validators, store }) {
       return Object.keys(files).filter((k) => k.startsWith(prefix) && !k.slice(prefix.length).includes('/')).map((k) => k.slice(prefix.length)).sort();
     },
     pkgVersion: () => JSON.parse(pkgText('package.json')).version,
+    // 本文をブラウザで描く束 (vite-plugin.js が作って files に入れる)
+    clientBundle: () => pkgText('client', 'jhdoc-client.js'),
     exists: (file) => store.texts.has(fileKey(file)) || store.bins.has(fileKey(file)),
     readText: (file) => {
       const t = store.texts.get(fileKey(file));

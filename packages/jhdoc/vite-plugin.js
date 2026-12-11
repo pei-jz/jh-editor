@@ -4,6 +4,8 @@
 //   virtual:jhdoc-bundle      パッケージの中のファイル (カタログ・実行部品・テーマ・スキーマ・ひな形) と、
 //                             各部品の render.js / check.js
 //   virtual:jhdoc-validators  スキーマの検証関数 (ajv の standalone で前もって作ったコード)
+// 本文をブラウザで描く束 (render の draw: 'client') も、files の client/jhdoc-client.js として渡す
+// (エディタは esbuild を動かせないので、ここで作っておく)
 // を作って渡す。画面の側では src/web.js がこれを受け取り、エンジンの環境にする。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import Ajv2020 from 'ajv/dist/2020.js';
 import standaloneCodeMod from 'ajv/dist/standalone/index.js';
 import { partDataSchema, AJV_OPTIONS, AJV_KEYWORDS } from './src/schema-util.js';
+import { buildClientBundle } from './src/env-node.js';
 
 const standaloneCode = standaloneCodeMod.default || standaloneCodeMod;
 const PKG_ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -48,6 +51,9 @@ function bundleModule(watch) {
   const files = bundleFiles();
   const out = {};
   for (const f of files) { watch(f); out[rel(f)] = readText(f); }
+  // 束の元 (src の描く部分と部品の render.js) が変わったら作り直す
+  for (const f of list(path.join(PKG_ROOT, 'src'), /\.js$/)) watch(f);
+  out['client/jhdoc-client.js'] = buildClientBundle();
   const lines = [];
   const mods = [];
   partNames().forEach((name, i) => {
@@ -123,7 +129,7 @@ export function jhdocPlugin() {
     // addWatchFile は今あるファイルしか見ないので、パッケージにファイルを足した・消したときも作り直す
     // (足した実行部品やテーマが、開発サーバーを立ち上げ直すまで「ファイルがありません」にならないように)
     configureServer(server) {
-      const dirs = ['runtime', 'themes', 'blueprints', 'catalog', 'schema'].map((d) => path.join(PKG_ROOT, d) + path.sep);
+      const dirs = ['runtime', 'themes', 'blueprints', 'catalog', 'schema', 'src'].map((d) => path.join(PKG_ROOT, d) + path.sep);
       const refresh = (file) => {
         const f = path.resolve(file);
         if (!dirs.some((d) => f.startsWith(d))) return;

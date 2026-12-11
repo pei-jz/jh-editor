@@ -11,7 +11,7 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import { parseDocument, isMap, isSeq, isScalar } from 'yaml';
-import { isJhDocHtml, sourceFromHtml, replaceSourceInHtml } from '../../../packages/jhdoc/src/container.js';
+import { isJhDocHtml, sourceFromHtml, replaceSourceInHtml, engineModeOf } from '../../../packages/jhdoc/src/container.js';
 
 // ---------------------------------------------------------------------------
 // 書き出した HTML から、元の文書 (YAML) に戻す
@@ -64,7 +64,10 @@ export async function adoptJhDocHtml(file, filePath = '') {
  * @returns {Promise<{ html: string, stale: boolean }>}
  */
 export async function jhdocHtmlForSave(text, filePath, prevHtml = '') {
-    const r = await buildDoc(text, filePath, { sourceText: text });
+    // 本文をブラウザで描く HTML (draw: client) は、同じ描き方で書く。表示の仕組みはいつも HTML に埋める
+    // (エディタはファイルの横の jhdoc-engine/ を書けないため、engine: shared は保てない)
+    const { draw } = engineModeOf(prevHtml);
+    const r = await buildDoc(text, filePath, { sourceText: text, draw });
     if (r.html) return { html: r.html, stale: false };
     return { html: replaceSourceInHtml(prevHtml, text), stale: true };
 }
@@ -293,7 +296,7 @@ export function buildDoc(src, filePath, opts = {}) {
     return serial(() => buildDocNow(src, filePath, opts));
 }
 
-async function buildDocNow(src, filePath, { previous = null, sourceText = null } = {}) {
+async function buildDocNow(src, filePath, { previous = null, sourceText = null, draw = 'server' } = {}) {
     const { engine, catalog, store } = await loadEngine();
     let doc;
     try {
@@ -317,7 +320,7 @@ async function buildDocNow(src, filePath, { previous = null, sourceText = null }
         aliases = engine.customAliases(doc, full);
     } catch (_) { /* 自作部品の誤りは検証が知らせる */ }
     try {
-        const r = engine.render(doc, catalog, { baseDir, themeDirs, partDirs, compare: compare || undefined, ...(sourceText != null ? { sourceText } : {}) });
+        const r = engine.render(doc, catalog, { baseDir, themeDirs, partDirs, compare: compare || undefined, ...(sourceText != null ? { sourceText } : {}), ...(draw === 'client' ? { draw } : {}) });
         return { doc, html: r.html, errors: [], warnings: r.warnings || [], diff: r.diff || null, catalog: full, aliases };
     } catch (e) {
         // 検証の誤り (render は描く前に検証する) と、描画の途中の誤り

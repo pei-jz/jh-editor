@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { partDataSchema, AJV_OPTIONS, AJV_KEYWORDS } from './schema-util.js';
 
@@ -42,4 +43,35 @@ export const nodeEnv = {
   readBase64: (file) => fs.readFileSync(file).toString('base64'),
   listDir: (dir) => (fs.existsSync(dir) && fs.statSync(dir).isDirectory() ? fs.readdirSync(dir).sort() : []),
   validators: () => (validators ||= buildValidators()),
+  clientBundle: () => (clientBundleText ??= buildClientBundle()),
 };
+
+let clientBundleText = null;
+
+/**
+ * 本文をブラウザで描く束 (render の draw: 'client')。src/client.js と、カタログの全部の部品の render.js を
+ * esbuild で 1 つの script にする。部品の part.json は描くのに使う値だけを入れる (スキーマやガイドは入れない)。
+ * 1 プロセスで 1 回だけ作る。esbuild は開発用の依存なので、無ければ分かる言葉で止める
+ */
+export function buildClientBundle() {
+  let esbuild;
+  try { esbuild = createRequire(import.meta.url)('esbuild'); } catch (e) {
+    throw new Error('本文をブラウザで描く (draw: client) には esbuild が要ります (npm install で入ります)');
+  }
+  const conf = JSON.parse(readText(path.join(PKG_ROOT, 'catalog', 'catalog.json')));
+  const KEEP = ['name', 'children', 'caption', 'numberItems', 'slots', 'uses', 'variants'];
+  const lines = [`import { boot } from ${JSON.stringify(path.join(PKG_ROOT, 'src', 'client.js'))};`, 'const parts = new Map();'];
+  conf.parts.forEach((name, i) => {
+    const dir = path.join(PKG_ROOT, 'catalog', 'parts', name);
+    const def = JSON.parse(readText(path.join(dir, 'part.json')));
+    const meta = Object.fromEntries(KEEP.filter((k) => k in def).map((k) => [k, def[k]]));
+    lines.push(`import r${i} from ${JSON.stringify(path.join(dir, 'render.js'))};`);
+    lines.push(`parts.set(${JSON.stringify(name)}, Object.assign(${JSON.stringify(meta)}, { render: r${i} }));`);
+  });
+  lines.push('boot(parts);');
+  const out = esbuild.buildSync({
+    stdin: { contents: lines.join('\n'), resolveDir: PKG_ROOT, sourcefile: 'jhdoc-client-entry.js', loader: 'js' },
+    bundle: true, write: false, format: 'iife', target: 'es2019', minify: true, legalComments: 'none', charset: 'utf8',
+  });
+  return out.outputFiles[0].text;
+}
