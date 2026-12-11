@@ -37,7 +37,9 @@
     for (var i = 0; i < str.length; i++) w += str.charCodeAt(i) > 255 ? fs : fs * 0.58;
     return w;
   }
-  function editing() { return document.documentElement.classList.contains('jh-host-edit') || !!document.querySelector('[data-jh-editing]'); }
+  // 文字を打っている間だけ操作を止める。エディタの「直す」モード (jh-host-edit) そのものでは止めない
+  // (再生・タブ・コピーなどは文書を書き換えないので、直しながらでも使えるようにする)
+  function editing() { return !!document.querySelector('[data-jh-editing], [data-jh-host-editing]'); }
 
   /** 箱の外周と、中心から dir 方向へ伸ばした線の交点 */
   function clip(n, dx, dy) {

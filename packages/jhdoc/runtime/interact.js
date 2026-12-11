@@ -40,7 +40,9 @@
     });
   }
   // 編集中 (エディタの表示・ブラウザの「直す」) は操作を止める
-  function editing() { return document.documentElement.classList.contains('jh-host-edit') || !!document.querySelector('[data-jh-editing]'); }
+  // 文字を打っている間だけ操作を止める。エディタの「直す」モード (jh-host-edit) そのものでは止めない
+  // (再生・タブ・コピーなどは文書を書き換えないので、直しながらでも使えるようにする)
+  function editing() { return !!document.querySelector('[data-jh-editing], [data-jh-host-editing]'); }
 
   // ---- コピー -----------------------------------------------------------------
   document.addEventListener('click', function (ev) {
