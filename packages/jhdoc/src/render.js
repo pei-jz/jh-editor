@@ -125,7 +125,21 @@ function makeContext(state, block) {
     /** 改行を <br> にする文字 */
     lines(s) { return trusted(escapeHtml(s ?? '').replace(/\r?\n/g, '<br>')); },
     /** インライン記法 (仕様 9 章) */
-    inline(s) { return trusted(inlineToHtml(s ?? '', (id) => state.numbers.get(id)?.ref ?? null)); },
+    inline(s) { return trusted(inlineToHtml(s ?? '', (id) => state.numbers.get(id)?.ref ?? null, (name) => state.vars?.get(name) ?? null)); },
+    /**
+     * コマンドや出力の文字。{{name}} (vars 部品で宣言した変数) だけを、読む人が入れた値に置き換わる印にする。
+     * 記法 (**太字** など) は効かせない (コマンドの文字をそのまま見せるため)
+     */
+    plainWithVars(s) {
+      return trusted(String(s ?? '').split(/(\{\{[a-z][a-z0-9_-]{0,39}\}\})/).map((part, i) => {
+        if (i % 2 === 0) return escapeHtml(part);
+        const name = part.slice(2, -2);
+        if (!state.vars?.has(name)) return escapeHtml(part);
+        return `<span class="jh-var" data-var="${escapeHtml(name)}">${escapeHtml(state.vars.get(name))}</span>`;
+      }).join(''));
+    },
+    /** 文書の変数の既定値 (vars 部品) */
+    vars(name) { return state.vars?.get(name) ?? null; },
     /**
      * 自由な HTML (html 部品) を、スクリプトの動かない枠 (iframe sandbox) の中に描く。
      * 部品から iframe・srcdoc は作れないので、エンジンが作る。中の HTML は外へ通信できない (CSP)。
@@ -187,6 +201,33 @@ function sandboxFrame(html, { height, title }) {
     + ` title="${escapeHtml(title || 'HTML')}"`
     + (h ? ` height="${h}" data-fixed-height=""` : ' height="120"')
     + ` srcdoc="${escapeHtml(doc)}"></iframe>`;
+}
+
+/** 中身から決まる短い名前 (FNV-1a 64 ビット相当を 2 つの 32 ビットで)。ブラウザでも動くよう crypto は使わない */
+function shortHash(text) {
+  let h1 = 0x811c9dc5, h2 = 0x01000193;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ c, 0x5bd1e995) >>> 0;
+  }
+  return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0').slice(0, 4);
+}
+
+/** 読む人のブラウザに残す状態 (変数・手順の完了・タブ) のキー。文書番号 (なければ題) と版。版が上がると別のキーになる */
+function storeKey(doc) {
+  const m = doc.meta || {};
+  return 'jhdoc:' + (m.docNo || m.title || '') + ':' + (m.version || '');
+}
+
+/** vars 部品で宣言した変数の既定値。name → 既定値 (文字) */
+function collectVars(doc, catalog) {
+  const map = new Map();
+  walkBlocks(doc, catalog, (b) => {
+    if (b.part !== 'vars' || b.hidden || !Array.isArray(b.items)) return;
+    for (const it of b.items) if (it && typeof it.name === 'string' && !map.has(it.name)) map.set(it.name, String(it.default ?? ''));
+  });
+  return map;
 }
 
 function renderBlock(state, block) {
@@ -415,7 +456,14 @@ function sourceForOutput(doc) {
   return rest;
 }
 
-export function render(docIn, catalog, { baseDir, brand = null, source = true, sourceText = null, themeDirs = [], partDirs = [], compare = null } = {}) {
+/**
+ * engine: 'inline' (既定) は表示の仕組み (CSS と JS) を HTML に埋める 1 ファイル。
+ *   'shared' は仕組みを engineDir (既定 jhdoc-engine) の別ファイルにし、HTML からは参照だけにする。
+ *   shared のファイルは全部の部品を含み、中身の hash を名前にするので、同じ版のエンジンで作った文書どうしで共有でき、
+ *   文書の差分にはデータと本文だけが出る。返す engineFiles を出力先の横に書く (writeEngineFiles)
+ */
+export function render(docIn, catalog, { baseDir, brand = null, source = true, sourceText = null, themeDirs = [], partDirs = [], compare = null, engine = 'inline', engineDir = 'jhdoc-engine' } = {}) {
+  const shared = engine === 'shared';
   const result = validate(docIn, catalog, { baseDir, themeDirs, partDirs });
   if (!result.ok) throw new ValidationError(result.errors, result.warnings);
   const warnings = [...result.warnings];
@@ -427,7 +475,7 @@ export function render(docIn, catalog, { baseDir, brand = null, source = true, s
   const style = resolveStyle(doc, custom);
 
   const nums = computeNumbers(doc, catalog, { numbering: style.numbering });
-  const state = { doc, catalog, style, numbers: nums.map, sections: nums.sections, usedParts: new Set() };
+  const state = { doc, catalog, style, numbers: nums.map, sections: nums.sections, usedParts: new Set(), vars: collectVars(doc, catalog) };
 
   // 前の版との比較: 追加・変更のブロックに印、削除したブロックは元の位置に (表示を切り替えたときだけ見える)
   let diff = null;
@@ -452,7 +500,7 @@ export function render(docIn, catalog, { baseDir, brand = null, source = true, s
   // part.json の uses: 見た目を借りる部品 (stats は stat の CSS を使う)
   for (const name of [...state.usedParts]) for (const dep of catalog.parts.get(name).uses || []) state.usedParts.add(dep);
   for (const [name, part] of catalog.parts) {
-    if (!state.usedParts.has(name)) continue;
+    if (!shared && !state.usedParts.has(name)) continue; // shared は全部の部品を入れる (どの文書からも同じファイルを使う)
     if (part.css) partCss.push(`/* part: ${name} */\n${part.css}`);
     for (const r of part.runtime || []) runtimes.add(r);
   }
@@ -488,18 +536,7 @@ export function render(docIn, catalog, { baseDir, brand = null, source = true, s
   const styleAttrs = STYLE_KEYS.map((k) => ` data-style-${k}="${escapeHtml(style[k])}"`).join('');
   const statusAttr = meta.status ? ` data-status="${escapeHtml(meta.status)}"` : '';
 
-  const head = `<!DOCTYPE html>
-<html lang="${escapeHtml(lang)}" data-jhdoc="${doc.jhdoc}" data-catalog="${doc.catalog}" data-type="${escapeHtml(doc.type)}" data-theme="${escapeHtml(doc.theme?.base || 'default')}"${styleAttrs}${statusAttr}>
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="generator" content="jhdoc-render ${pkgVersion()}">
-<title>${escapeHtml(meta.title)}</title>
-${isDoc
-    ? `<style>@layer engine, theme-base, components, theme, doc, style;\n${printPageCss(doc)}</style>`
-    : '<style>@layer engine, theme-base, components, theme, doc, style; @page { size: 1920px 1080px; margin: 0; } html:not(.deck-ready) .deck { visibility: hidden; }</style>'}
-<style>
-${isDoc ? '' : `@layer engine {\n${readPkg('runtime', 'engine.css').replace(/@page\s*\{[^}]*\}\s*/g, '')}\n}\n`}@layer components {
+  const engineCss = `${isDoc ? '' : `@layer engine {\n${readPkg('runtime', 'engine.css').replace(/@page\s*\{[^}]*\}\s*/g, '')}\n}\n`}@layer components {
 ${readPkg('runtime', 'base.css')}
 ${readPkg('runtime', 'jhdoc.css')}
 ${runtimeCss.join('\n')}
@@ -508,11 +545,39 @@ ${partCss.join('\n')}
 ${isDoc ? `@layer doc {\n${readPkg('runtime', 'document.css')}\n}\n` : ''}@layer style {
 ${readPkg('runtime', 'styles.css')}
 }
-${diff ? readPkg('runtime', 'changes.css') : ''}
-</style>
-<style>
-${themeCss(custom ? custom.base : doc.theme?.base || 'default')}
-</style>
+${diff || shared ? readPkg('runtime', 'changes.css') : ''}`;
+  const themeText = themeCss(custom ? custom.base : doc.theme?.base || 'default');
+  const engineJs = isDoc
+    ? [source ? readPkg('runtime', 'jhdoc-edit.js') : '', readPkg('runtime', 'components.js'), ...runtimeJs, readPkg('runtime', 'jhdoc-doc.js'), diff || shared ? readPkg('runtime', 'changes.js') : '']
+    : [readPkg('runtime', 'engine.js'), readPkg('runtime', 'components.js'), ...runtimeJs, readPkg('runtime', 'jhdoc.js'), diff || shared ? readPkg('runtime', 'changes.js') : ''];
+  const engineFiles = [];
+  let engineCssTags, engineJsTags;
+  if (shared) {
+    // 名前は中身の hash。同じ中身なら同じ名前になるので、ほかの文書と共有できる
+    const kind = isDoc ? 'doc' : 'slides';
+    const cssName = `${engineDir}/jhdoc-${kind}-${shortHash(engineCss)}.css`;
+    const themeName = `${engineDir}/theme-${shortHash(themeText)}.css`;
+    const jsText = engineJs.filter(Boolean).map(safeScript).join('\n');
+    const jsName = `${engineDir}/jhdoc-${kind}-${shortHash(jsText)}.js`;
+    engineFiles.push({ name: cssName, text: engineCss }, { name: themeName, text: themeText }, { name: jsName, text: jsText });
+    engineCssTags = `<link rel="stylesheet" href="${escapeHtml(cssName)}">\n<link rel="stylesheet" href="${escapeHtml(themeName)}">`;
+    engineJsTags = `<script src="${escapeHtml(jsName)}"></script>`;
+  } else {
+    engineCssTags = `<style>\n${engineCss}\n</style>\n<style>\n${themeText}\n</style>`;
+    engineJsTags = `<script>\n${engineJs.map((t) => (t ? safeScript(t) : '')).join('\n')}\n</script>`;
+  }
+
+  const head = `<!DOCTYPE html>
+<html lang="${escapeHtml(lang)}" data-jhdoc="${doc.jhdoc}" data-catalog="${doc.catalog}" data-type="${escapeHtml(doc.type)}" data-theme="${escapeHtml(doc.theme?.base || 'default')}" data-jh-store="${escapeHtml(storeKey(doc))}"${styleAttrs}${statusAttr}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="jhdoc-render ${pkgVersion()}">
+<title>${escapeHtml(meta.title)}</title>
+${isDoc
+    ? `<style>@layer engine, theme-base, components, theme, doc, style;\n${printPageCss(doc)}</style>`
+    : '<style>@layer engine, theme-base, components, theme, doc, style; @page { size: 1920px 1080px; margin: 0; } html:not(.deck-ready) .deck { visibility: hidden; }</style>'}
+${engineCssTags}
 ${tokenCss}</head>`;
 
   // sourceText: 原文の YAML をそのまま埋める (HTML を正にして持ち回る。container.js)
@@ -536,13 +601,7 @@ ${bodyHtml}
 </div>
 ${data}
 ${diff ? changesPanel(diff, doc, catalog) : ''}${LICENSE}
-<script>
-${source ? safeScript(readPkg('runtime', 'jhdoc-edit.js')) : ''}
-${safeScript(readPkg('runtime', 'components.js'))}
-${runtimeJs.map(safeScript).join('\n')}
-${safeScript(readPkg('runtime', 'jhdoc-doc.js'))}
-${diff ? safeScript(readPkg('runtime', 'changes.js')) : ''}
-</script>
+${engineJsTags}
 </body>`;
   } else {
     body = `<body>
@@ -551,16 +610,10 @@ ${bodyHtml}
 </div>
 ${data}
 ${diff ? changesPanel(diff, doc, catalog) : ''}${LICENSE}
-<script>
-${safeScript(readPkg('runtime', 'engine.js'))}
-${safeScript(readPkg('runtime', 'components.js'))}
-${runtimeJs.map(safeScript).join('\n')}
-${safeScript(readPkg('runtime', 'jhdoc.js'))}
-${diff ? safeScript(readPkg('runtime', 'changes.js')) : ''}
-</script>
+${engineJsTags}
 </body>`;
   }
-  return { html: `${head}\n${body}\n</html>\n`, warnings, ...(diff ? { diff } : {}) };
+  return { html: `${head}\n${body}\n</html>\n`, warnings, ...(diff ? { diff } : {}), ...(shared ? { engineFiles } : {}) };
 }
 
 export { SafeHtml, joinChildren, COMMON_KEYS, numberBlocks };

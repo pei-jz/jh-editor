@@ -71,6 +71,12 @@
           "type": "integer",
           "minimum": 1
         }
+      },
+      "filter": {
+        "type": "boolean"
+      },
+      "filterPlaceholder": {
+        "type": "string"
       }
     },
     "required": [
@@ -80,8 +86,11 @@
     "additionalProperties": false
   },
   "guide": {
-    "use": "比較表・一覧。accentRows (1 から数える行番号) で強調する行を示す",
+    "use": "比較表・一覧。accentRows (1 から数える行番号) で強調する行を示す。filter: true で、読む人が文字を入れて行を絞り込める (エラーの対処表など行が多い表)",
     "avoid": "2 列だけのキーと値 (list か card)。図で示せる関係",
     "limits": "6 行・5 列程度まで"
-  }
+  },
+  "runtime": [
+    "interact"
+  ]
 }

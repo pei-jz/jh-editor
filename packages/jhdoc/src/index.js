@@ -17,7 +17,7 @@ import { patchSource } from './patch.js';
 
 export { loadCatalog, loadFile, parseSource, LoadError, validate, render, ValidationError };
 export { parseInline, inlineToHtml } from './inline.js';
-export { isJhDocHtml, sourceFromHtml, editsFromHtml, applyEditsToDoc, replaceSourceInHtml, encodeScriptText, decodeScriptText } from './container.js';
+export { isJhDocHtml, sourceFromHtml, editsFromHtml, applyEditsToDoc, replaceSourceInHtml, encodeScriptText, decodeScriptText, engineModeOf } from './container.js';
 export { checkTokens, builtinThemes, checkCustomTheme, loadCustomTheme } from './theme.js';
 export { diffDocs, diffSummary, wordDiff } from './diff.js';
 export { listBlueprints, findBlueprint, docFromBlueprint, checkBlueprint } from './blueprints.js';
@@ -94,6 +94,23 @@ export async function renderFile(file, opts = {}) {
   const doc = loadFile(file);
   const sourceText = opts.source === false ? null : readDocText(file, catalog);
   return render(doc, catalog, { baseDir: path.dirname(path.resolve(file)), themeDirs: workspaceDirs(file, 'themes'), partDirs: workspaceDirs(file, 'parts'), sourceText, ...opts });
+}
+
+/**
+ * render の engine: 'shared' が返した仕組みのファイルを、HTML の出力先の横に書く。
+ * 名前が中身の hash なので、同じ名前のファイルが既にあれば書かない
+ * @returns {string[]} 書いたファイル
+ */
+export function writeEngineFiles(htmlFile, engineFiles = []) {
+  const written = [];
+  for (const f of engineFiles) {
+    const abs = path.join(path.dirname(path.resolve(htmlFile)), f.name);
+    if (fs.existsSync(abs)) continue;
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, f.text);
+    written.push(abs);
+  }
+  return written;
 }
 
 /** ファイルを読んで検証する (読み込みの誤りも同じ形で返す) */

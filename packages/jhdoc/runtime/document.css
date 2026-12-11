@@ -82,7 +82,8 @@ html[data-type="document"] {
   [data-jh-part="table"], [data-jh-part="columns"], [data-jh-part="compare"], [data-jh-part="stats"],
   [data-jh-part="diagram"], [data-jh-part="swimlane"], [data-jh-part="er-diagram"], [data-jh-part="seq-diagram"],
   [data-jh-part="chart"], [data-jh-part="timeline"], [data-jh-part="flow"], [data-jh-part="stack3d"],
-  [data-jh-part="image"], [data-jh-part="code"], [data-jh-part="terminal"]) { max-width: none; }
+  [data-jh-part="image"], [data-jh-part="code"], [data-jh-part="terminal"],
+  [data-jh-part="system-map"], [data-jh-part="tabs"], [data-jh-part="command"]) { max-width: none; }
 .jh-doc-main > :not(.jh-cover) { scroll-margin-top: calc(var(--bar-h) + 12px); }
 
 /* ---- 表紙 (文書の先頭) ----------------------------------------------------- */

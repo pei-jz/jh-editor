@@ -1,6 +1,8 @@
 // インライン記法 (仕様 9 章)。Markdown の小さな部分集合と、役割の指定だけを HTML にする。
 //
 //   **太字**  *斜体*  `code`  [文字](https://...)  [文字](#id)  [](#id)  [文字]{.accent}  改行
+//   [文字](other.html) [文字](other.html#id)   同じフォルダ (または下・上のフォルダ) の別の資料へのリンク
+//   {{name}}   文書の変数 (vars 部品で宣言したもの)。読む人が入れた値に置き換わる
 //
 // それ以外の文字はすべてエスケープする。<b> と書いても太字にはならず、文字のまま出る。
 // \ を前に置くと記法の文字をそのまま書ける (\* \` \[ \] \\)。
@@ -39,6 +41,10 @@ export function parseInline(src) {
     if (c === '[') {
       const m = matchBracket(s, i);
       if (m) { flush(); out.push(m.node); i = m.end; continue; }
+    }
+    if (c === '{' && s[i + 1] === '{') {
+      const m = /^\{\{([a-z][a-z0-9_-]{0,39})\}\}/.exec(s.slice(i));
+      if (m) { flush(); out.push({ t: 'var', name: m[1] }); i += m[0].length; continue; }
     }
     buf += c;
     i++;
@@ -85,6 +91,7 @@ function matchBracket(s, i) {
       return { node: { t: 'link', href: url, id, c: parseInline(label) }, end: close + 1 };
     }
     if (/^https?:\/\/[^\s"'<>]+$/i.test(url) && label) return { node: { t: 'link', href: url, c: parseInline(label) }, end: close + 1 };
+    if (isDocLink(url) && label) return { node: { t: 'link', href: url, file: true, c: parseInline(label) }, end: close + 1 };
     return null; // 使えないリンク先 (javascript: など) は文字のまま出す
   }
   if (after === '{') {
@@ -95,6 +102,14 @@ function matchBracket(s, i) {
     return null;
   }
   return null;
+}
+
+/**
+ * 別の資料へのリンクか。相対パスの .html / .htm だけを許す (#id を付けてもよい)。
+ * スキーム (javascript: など)・絶対パス・\\ は許さない
+ */
+export function isDocLink(url) {
+  return /^(?:\.{1,2}\/)*(?:[\w.\u3000-\u9fff\uff00-\uffef-]+\/)*[\w.\u3000-\u9fff\uff00-\uffef-]+\.html?(?:#[\w-]+)?$/i.test(url) && !/^\.+$/.test(url);
 }
 
 /** 解析結果からブロック id への参照を集める (検証用) */
@@ -110,8 +125,9 @@ export function collectRefs(nodes, acc = []) {
 /**
  * HTML にする。
  * @param {(id: string) => string|null} refLabel 番号の参照 ([](#id)) を「図 3」などに置き換える関数
+ * @param {(name: string) => string|null} [vars] 変数の既定値 (読む人が値を入れる前に見せるもの)
  */
-export function inlineToHtml(src, refLabel = () => null) {
+export function inlineToHtml(src, refLabel = () => null, vars = null) {
   const walk = (nodes) => nodes.map((n) => {
     switch (n.t) {
       case 'text': return escapeHtml(n.v);
@@ -122,7 +138,12 @@ export function inlineToHtml(src, refLabel = () => null) {
       case 'role': return `<span class="${n.role}">${walk(n.c)}</span>`;
       case 'link': {
         const internal = n.href.startsWith('#');
-        return `<a href="${escapeHtml(n.href)}"${internal ? ' class="jh-ref"' : ' rel="noopener noreferrer" target="_blank"'}>${walk(n.c)}</a>`;
+        const attrs = internal ? ' class="jh-ref"' : n.file ? ' class="jh-doclink"' : ' rel="noopener noreferrer" target="_blank"';
+        return `<a href="${escapeHtml(n.href)}"${attrs}>${walk(n.c)}</a>`;
+      }
+      case 'var': {
+        const v = vars ? vars(n.name) : null;
+        return `<span class="jh-var" data-var="${escapeHtml(n.name)}">${escapeHtml(v ?? '{{' + n.name + '}}')}</span>`;
       }
       case 'ref': {
         const label = refLabel(n.id);

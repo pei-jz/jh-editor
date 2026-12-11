@@ -1,0 +1,215 @@
+{
+  "name": "system-map",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": "figure",
+  "runtime": [
+    "sysmap"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "data": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "system",
+              "screens"
+            ]
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "inside",
+                    "outside",
+                    "dev"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nodes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sub": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 20
+                  }
+                },
+                "group": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "component",
+                    "actor",
+                    "store",
+                    "external",
+                    "dev",
+                    "screen",
+                    "start"
+                  ]
+                },
+                "detail": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "at"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+                },
+                "to": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "style": {
+                  "type": "string",
+                  "enum": [
+                    "solid",
+                    "dashed"
+                  ]
+                },
+                "both": {
+                  "type": "boolean"
+                },
+                "bend": {
+                  "type": "number",
+                  "minimum": -1,
+                  "maximum": 1
+                },
+                "labelAt": {
+                  "type": "number",
+                  "minimum": 0.1,
+                  "maximum": 0.9
+                },
+                "detail": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "scenarios": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "path": {
+                  "type": "array",
+                  "minItems": 2,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+                  }
+                },
+                "notes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "label",
+                "path"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 200,
+            "maximum": 1600
+          }
+        },
+        "required": [
+          "nodes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "data"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "システム関連図と画面遷移図。箱 (nodes) を格子の位置 at: [列, 行] に置き、線 (edges) でつなぐ。group で囲み (利用者の PC・外部など) を作る。クリックで箱の説明・入ってくる線・出ていく線・根拠 (source) が出る。scenarios に「保存」「AI に依頼」などの流れを path (箱の id の並び) で書くと、読む人がボタンで流れを再生できる。kind: screens で画面遷移図 (箱が画面の形、start で起動の黒丸)",
+    "avoid": "処理の手順 (flow・swimlane)。データの構造 (er-diagram)。やり取りの順番 (seq-diagram)",
+    "limits": "箱は 16 個程度まで。列は 0〜6、行は 0〜5 程度。0.5 刻みで置ける。線のラベルは 12 文字程度まで。重なったら bend (-1〜1) で曲げるか labelAt (0.1〜0.9) でラベルを動かす",
+    "keys": "nodes[]: id, label, sub (小さい説明), at [列, 行], group, type (component / actor / store / external / dev / screen / start), detail, source。edges[]: from, to, label, style (solid / dashed), both, bend, labelAt, detail。groups[]: id, label, type (inside / outside / dev)。scenarios[]: id, label, path [id...], notes [線ごとの説明]"
+  }
+}

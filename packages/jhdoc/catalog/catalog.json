@@ -42,6 +42,21 @@
         "runtime/checklist.js"
       ],
       "note": "チェックリストの操作 (localStorage・結果のコピー)"
+    },
+    "interact": {
+      "css": [
+        "runtime/interact.css"
+      ],
+      "js": [
+        "runtime/interact.js"
+      ],
+      "note": "読む人が操作する部品 (command・procedure の完了・vars・tabs・table の絞り込み) の共有の操作"
+    },
+    "sysmap": {
+      "js": [
+        "runtime/sysmap.js"
+      ],
+      "note": "システム関連図・画面遷移図 (system-map) の描画と操作"
     }
   },
   "parts": [
@@ -60,9 +75,11 @@
     "flow",
     "timeline",
     "code",
+    "command",
     "markdown",
     "html",
     "image",
+    "system-map",
     "diagram",
     "er-diagram",
     "seq-diagram",
@@ -76,6 +93,8 @@
     "deflist",
     "glossary",
     "procedure",
+    "vars",
+    "tabs",
     "checklist",
     "placeholder",
     "swimlane"

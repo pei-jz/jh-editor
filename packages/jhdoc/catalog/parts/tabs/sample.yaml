@@ -1,0 +1,7 @@
+- id: sample-tabs
+  part: tabs
+  group: publish
+  labels: [GitHub Actions, ローカルのスクリプト]
+  children:
+    - { id: sample-tab-a, part: text, text: タグを push すると Actions が公開する }
+    - { id: sample-tab-b, part: text, text: publish-release.ps1 を手元で実行する }

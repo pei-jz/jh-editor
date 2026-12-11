@@ -267,7 +267,7 @@ body:
             }
         }
         expect(failed).toEqual([]);
-    });
+    }, 20000); // 部品ごとに 2 回、検証つきで差し込むので、部品が増えるほど時間がかかる
 
     it('lets the preview send block actions and receive request marks', () => {
         const html = withBridge('<html><body></body></html>');

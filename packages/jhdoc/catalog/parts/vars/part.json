@@ -1,0 +1,88 @@
+{
+  "name": "vars",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "runtime": [
+    "interact"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "x-jh-edit": "inline"
+      },
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,39}$"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "x-jh-edit": "inline"
+            },
+            "default": {
+              "type": "string"
+            },
+            "pattern": {
+              "type": "string"
+            },
+            "patternMessage": {
+              "type": "string"
+            },
+            "help": {
+              "type": "string",
+              "x-jh-edit": "inline"
+            },
+            "warn": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "values": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "values",
+                  "message"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "name",
+            "label"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "文書の変数 (版番号・環境名など)。読む人が値を入れると、本文・command・procedure の {{name}} がその値に変わる。値は読む人のブラウザにだけ残る。warn で使えない値 (既にあるタグなど) に注意を出す",
+    "avoid": "読む人が変えない値 (本文に書く)",
+    "limits": "変数は 5 つ程度まで。文書の最初のほうに 1 つだけ置く"
+  }
+}

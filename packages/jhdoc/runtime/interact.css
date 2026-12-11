@@ -1,0 +1,73 @@
+/* 読む人が操作する部品の共有の見た目 (catalog.json の runtimes.interact)
+ * 文書 (本文の大きさ) を基準にし、スライドでは em で大きくなる */
+
+/* ---- コマンド (command 部品・procedure の run) ---------------------------------- */
+.jh-cmd { display: flex; flex-direction: column; gap: .5em; }
+.jh-cmd-box { position: relative; border-radius: 8px; background: var(--code-bg); color: var(--code-fg); overflow: hidden; }
+.jh-cmd-head { display: flex; align-items: center; gap: .6em; padding: .45em .6em 0 .9em; font-size: .78em; color: var(--code-muted); }
+.jh-cmd-shell { font-family: var(--font-mono); letter-spacing: .02em; }
+.jh-cmd-title { color: var(--code-fg); opacity: .85; }
+.jh-copy {
+  margin-left: auto; padding: .25em .8em; border: 1px solid color-mix(in srgb, var(--code-fg) 30%, transparent); border-radius: 6px;
+  font: inherit; font-size: .95em; color: var(--code-fg); background: color-mix(in srgb, var(--code-fg) 8%, transparent); cursor: pointer;
+}
+.jh-copy:hover { background: color-mix(in srgb, var(--code-fg) 18%, transparent); }
+.jh-copy.is-done { border-color: var(--tok-s); color: var(--tok-s); }
+.jh-cmd-code {
+  margin: 0; padding: .35em .9em .8em; white-space: pre-wrap; overflow-wrap: anywhere; font: .92em/1.6 var(--font-mono); /* 長いコマンドは折り返す (コピーする文字は変わらない。印刷でも切れない) */
+  font-variant-ligatures: none; color: #fff; font-weight: 600;
+}
+.jh-cmd-code code { padding: 0; background: none; color: inherit; font: inherit; }
+.jh-cmd-comment { color: var(--code-muted); font-weight: 400; }
+
+/* 実行予測結果 */
+.jh-expect { border: 1px dashed var(--border); border-radius: 8px; background: color-mix(in srgb, var(--surface) 60%, transparent); font-size: .92em; }
+.jh-expect > summary { padding: .45em .8em; color: var(--muted); cursor: pointer; list-style: none; user-select: none; }
+.jh-expect > summary::-webkit-details-marker { display: none; }
+.jh-expect > summary::before { content: '▶'; display: inline-block; margin-right: .45em; font-size: .75em; transition: transform .2s; }
+.jh-expect[open] > summary::before { transform: rotate(90deg); }
+.jh-expect-out { margin: 0; padding: 0 .9em .6em; white-space: pre-wrap; word-break: break-all; font: .92em/1.55 var(--font-mono); font-variant-ligatures: none; color: var(--fg); }
+.jh-expect-note { padding: 0 .9em .6em; color: var(--muted); font-size: .9em; }
+
+/* 変数 */
+.jh-var { padding: 0 .15em; border-radius: 3px; background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--accent) 50%, transparent); }
+.jh-cmd-code .jh-var { color: #ffd479; background: rgba(255, 212, 121, .14); box-shadow: inset 0 -1px 0 rgba(255, 212, 121, .5); }
+.jh-var.is-changed { animation: jh-var-flash .6s ease-out; }
+@keyframes jh-var-flash { from { background: color-mix(in srgb, var(--accent) 45%, transparent); } }
+
+.jh-vars { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .8em 1.6em; padding: .9em 1.1em; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 8px; background: var(--surface); }
+.jh-vars-title { flex-basis: 100%; font-weight: 700; }
+.jh-var-item { display: flex; flex-direction: column; gap: .25em; min-width: 12em; }
+.jh-var-label { font-size: .88em; color: var(--muted); }
+.jh-var-item input {
+  padding: .35em .6em; border: 1px solid var(--border); border-radius: 6px; font: 1em var(--font-mono); color: var(--fg); background: var(--bg);
+}
+.jh-var-item input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 1px; }
+.jh-var-item input.is-invalid { border-color: #d1242f; }
+.jh-var-help { font-size: .82em; color: var(--muted); }
+.jh-var-msg { min-height: 1em; font-size: .82em; color: #d1242f; }
+.jh-vars-reset { align-self: center; margin-left: auto; padding: .3em .8em; border: 1px solid var(--border); border-radius: 6px; font: inherit; font-size: .85em; color: var(--muted); background: var(--bg); cursor: pointer; }
+
+/* ---- タブ (tabs 部品) --------------------------------------------------------- */
+.jh-tabs { display: flex; flex-direction: column; }
+.jh-tab-bar { display: flex; flex-wrap: wrap; gap: .25em; border-bottom: 2px solid var(--border); }
+.jh-tab {
+  margin-bottom: -2px; padding: .45em 1em; border: 0; border-bottom: 2px solid transparent; font: inherit; font-weight: 600;
+  color: var(--muted); background: none; cursor: pointer;
+}
+.jh-tab:hover { color: var(--fg); }
+.jh-tab.is-active { color: var(--accent); border-bottom-color: var(--accent); }
+.jh-tab-panel { display: flex; flex-direction: column; gap: var(--jh-gap, 1em); padding-top: 1em; animation: jh-tab-in .25s ease-out; }
+.jh-tab-panel[hidden] { display: none; }
+@keyframes jh-tab-in { from { opacity: 0; transform: translateY(4px); } }
+
+/* ---- 表の絞り込み ---------------------------------------------------------------- */
+.jh-table-tools { display: flex; align-items: center; gap: .8em; margin-bottom: .5em; }
+.jh-table-filter { flex: 0 1 22em; padding: .35em .7em; border: 1px solid var(--border); border-radius: 6px; font: inherit; color: var(--fg); background: var(--bg); }
+.jh-table-filter-count { color: var(--muted); font-size: .88em; }
+
+@media print {
+  .jh-copy, .jh-vars-reset, .jh-table-tools, .jh-tab-bar { display: none !important; }
+  .jh-tab-panel[hidden] { display: flex !important; }
+  .jh-expect:not([open]) > :not(summary) { display: block; }
+}

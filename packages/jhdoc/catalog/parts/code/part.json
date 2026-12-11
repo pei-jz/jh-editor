@@ -22,6 +22,8 @@
           "rust",
           "py",
           "bash",
+          "cmd",
+          "powershell",
           "sql",
           "json",
           "text"

@@ -110,3 +110,13 @@ export function replaceSourceInHtml(html, text) {
   const at = s.lastIndexOf('</body>');
   return at < 0 ? `${s}\n${block}\n` : `${s.slice(0, at)}${block}\n${s.slice(at)}`;
 }
+
+/**
+ * 表示の仕組みをどう持っているか。shared なら仕組みは別ファイル (render の engine: 'shared')。
+ * 直して書き直すときに、前と同じ持ち方にするために使う
+ * @returns {{ engine: 'inline' } | { engine: 'shared', engineDir: string }}
+ */
+export function engineModeOf(html) {
+  const m = /<script src="([^"]+)\/jhdoc-(?:doc|slides)-[0-9a-f]+\.js"><\/script>/.exec(String(html || ''));
+  return m ? { engine: 'shared', engineDir: m[1] } : { engine: 'inline' };
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // JH Doc の MCP サーバー (stdio)
 //
-//   node packages/jhdoc-mcp/server.mjs [--root <作業フォルダ>]
+//   node packages/jhdoc-mcp/server.mjs [--root <作業フォルダ>] [--root <ほかに使うフォルダ> ...]
 //
 // 作業フォルダ (既定はカレント) の中の .jhdoc.yaml だけを読み書きする。道具の中身は src/tools.mjs。
 import fs from 'node:fs';
@@ -21,38 +21,43 @@ export const INSTRUCTIONS =
 
 /**
  * サーバーを作る (テストからは transport を差し替えて使う)。
- * 作業フォルダは、クライアントが roots を出していればその最初の file: フォルダ、出していなければ root。
+ * 作業フォルダは、クライアントが roots を出していればその file: フォルダのすべて (最初のものが相対パスの起点)、
+ * 出していなければ root。--root で書いたフォルダ (root と roots) は、どちらの場合もいつも使える。
  */
-export function createServer({ root, useRoots = true } = {}) {
+export function createServer({ root, roots = [], useRoots = true } = {}) {
   const server = new McpServer({ name: 'jhdoc', version: pkg.version }, { instructions: INSTRUCTIONS });
-  async function clientRoot() {
+  async function clientRoots() {
     if (!useRoots) return null;
     const caps = server.server.getClientCapabilities && server.server.getClientCapabilities();
     if (!caps || !caps.roots) return null;
     try {
       const { roots } = await server.server.listRoots(undefined, { timeout: 3000 });
-      const first = (roots || []).find((r) => /^file:/i.test(r.uri));
-      return first ? fileURLToPath(first.uri) : null;
+      const dirs = (roots || []).filter((r) => /^file:/i.test(r.uri)).map((r) => fileURLToPath(r.uri));
+      return dirs.length ? dirs : null;
     } catch (e) {
       console.error('[jhdoc-mcp] roots を取得できません', e.message || e);
       return null;
     }
   }
-  const tools = createTools({ root, getRoot: clientRoot });
+  const tools = createTools({ root, roots, getRoots: clientRoots });
   for (const [name, t] of Object.entries(tools)) {
     server.registerTool(name, { description: t.description, inputSchema: t.inputSchema }, t.handler);
   }
   return server;
 }
 
-function argRoot(argv) {
-  const i = argv.indexOf('--root');
-  return i >= 0 && argv[i + 1] ? path.resolve(argv[i + 1]) : process.env.JHDOC_ROOT || process.cwd();
+/** --root は何度でも書ける (最初のものが既定の作業フォルダ)。JHDOC_ROOTS (; 区切り) でも足せる */
+export function argRoots(argv, env = process.env) {
+  const out = [];
+  argv.forEach((a, i) => { if (a === '--root' && argv[i + 1]) out.push(path.resolve(argv[i + 1])); });
+  if (!out.length) out.push(path.resolve(env.JHDOC_ROOT || process.cwd()));
+  for (const d of String(env.JHDOC_ROOTS || '').split(path.delimiter)) if (d.trim()) out.push(path.resolve(d.trim()));
+  return [...new Set(out)];
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const root = argRoot(process.argv.slice(2));
-  const server = createServer({ root });
+  const [root, ...roots] = argRoots(process.argv.slice(2));
+  const server = createServer({ root, roots });
   await server.connect(new StdioServerTransport());
-  console.error(`[jhdoc-mcp] 作業フォルダ: ${root}`);
+  console.error(`[jhdoc-mcp] 作業フォルダ: ${[root, ...roots].join(' / ')}`);
 }

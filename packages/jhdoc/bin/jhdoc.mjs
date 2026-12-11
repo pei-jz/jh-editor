@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // JH Doc の CLI
 //
-//   jhdoc render <in.jhdoc.yaml> [-o <out.html>] [--no-source] [--brand <dir>] [--compare <前の版のファイル | git の版>]
+//   jhdoc render <in.jhdoc.yaml> [-o <out.html>] [--no-source] [--brand <dir>] [--compare <前の版のファイル | git の版>] [--engine shared]
+//     --engine shared: 表示の仕組み (CSS・JS) を出力先の横の jhdoc-engine/ に別ファイルで置き、HTML はデータと本文だけにする
 //   jhdoc validate <in.jhdoc.yaml>
 //   jhdoc audit <in.jhdoc.yaml | out.html>                 ブラウザで開いて監査 (はみ出し・未記入など)
 //   jhdoc pdf <in.jhdoc.yaml | out.html> [-o <out.pdf>]    PDF (document は A4 縦、slides は 1 枚 1 ページ)
@@ -13,10 +14,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { renderFile, validateFile, loadBrand, loadPrevious, LoadError, ValidationError } from '../src/index.js';
+import { renderFile, validateFile, loadBrand, loadPrevious, LoadError, ValidationError, writeEngineFiles } from '../src/index.js';
 
 const USAGE = `使い方:
-  jhdoc render <in.jhdoc.yaml> [-o <out.html>] [--no-source] [--brand <brand フォルダ>] [--compare <前の版 | HEAD~1:path>]
+  jhdoc render <in.jhdoc.yaml> [-o <out.html>] [--no-source] [--brand <brand フォルダ>] [--compare <前の版 | HEAD~1:path>] [--engine inline|shared]
   jhdoc validate <in.jhdoc.yaml>
   jhdoc audit <in.jhdoc.yaml | out.html>
   jhdoc pdf <in.jhdoc.yaml | out.html> [-o <out.pdf>]
@@ -64,6 +65,7 @@ async function main(argv) {
     else if (a === '--pages') args.pages = String(rest[++i] || '').split(',').map(Number).filter((n) => n > 0);
     else if (a === '--mobile') args.mobile = true;
     else if (a === '--compare') args.compare = rest[++i];
+    else if (a === '--engine') args.engine = rest[++i];
     else if (a.startsWith('-')) { console.error(`知らないオプションです: ${a}\n${USAGE}`); return 2; }
     else args._.push(a);
   }
@@ -84,9 +86,11 @@ async function main(argv) {
       const brand = args.brand ? loadBrand(args.brand) : null;
       // --compare: 前の版と比べ、出力に「変更点を表示」の切り替えと印を入れる (仕様 16.3)
       const compare = args.compare ? loadPrevious(args.compare, { cwd: path.dirname(path.resolve(input)) }) : null;
-      const { html, warnings, diff } = await renderFile(input, { source: !args.noSource, brand, compare });
+      if (args.engine && !['inline', 'shared'].includes(args.engine)) { console.error(`--engine は inline か shared です: ${args.engine}`); return 2; }
+      const { html, warnings, diff, engineFiles } = await renderFile(input, { source: !args.noSource, brand, compare, engine: args.engine || 'inline' });
       fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
       fs.writeFileSync(out, html);
+      for (const f of writeEngineFiles(out, engineFiles)) console.log(`表示の仕組みを書きました: ${path.relative(process.cwd(), f)}`);
       report([], warnings);
       console.log(`書き出しました: ${out}`);
       if (diff) console.log(`前の版からの変更: 追加 ${diff.added.length} / 変更 ${diff.changed.length} / 削除 ${diff.removed.length} / 文書の設定 ${diff.meta.length}`);

@@ -1,0 +1,37 @@
+{
+  "name": "tabs",
+  "since": 1,
+  "children": "required",
+  "variants": [],
+  "caption": null,
+  "runtime": [
+    "interact"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "labels": {
+        "type": "array",
+        "minItems": 2,
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "x-jh-edit": "inline"
+        }
+      },
+      "group": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+      }
+    },
+    "required": [
+      "labels"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "読む人が選ぶ分かれ道 (公開の方法・OS など)。labels と children を同じ数だけ書く (children の 1 つが 1 つのタブ。複数のブロックは group で包む)。同じ group のタブは文書の中で一緒に切り替わり、選んだものを覚える。印刷では全部を出す",
+    "avoid": "全員が読むべき内容を隠すこと。章の代わりに使うこと",
+    "limits": "タブは 2〜4 つ。タブの中に section は置かない"
+  }
+}

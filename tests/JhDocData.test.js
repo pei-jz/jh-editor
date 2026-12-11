@@ -30,7 +30,7 @@ body:
 describe('data panel model', () => {
     it('is offered for the figure and chart parts only', () => {
         const names = [...catalog.parts.values()].filter((p) => hasDataPanel(p)).map((p) => p.name).sort();
-        expect(names).toEqual(['chart', 'diagram', 'er-diagram', 'seq-diagram', 'swimlane', 'terminal']);
+        expect(names).toEqual(['chart', 'diagram', 'er-diagram', 'seq-diagram', 'swimlane', 'system-map', 'terminal']);
     });
 
     it('lays a diagram out as node and edge tables, main fields first', async () => {

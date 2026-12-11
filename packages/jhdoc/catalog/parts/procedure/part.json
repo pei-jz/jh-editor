@@ -21,6 +21,19 @@
       "start": {
         "type": "integer",
         "minimum": 1
+      },
+      "interactive": {
+        "type": "boolean"
+      },
+      "shell": {
+        "type": "string",
+        "enum": [
+          "powershell",
+          "cmd",
+          "bash",
+          "sh",
+          "text"
+        ]
       }
     },
     "required": [
@@ -39,7 +52,8 @@
           "title": {
             "type": "string",
             "x-jh-edit": "inline",
-            "minLength": 1
+            "minLength": 1,
+            "x-jh-format": "inline-markup"
           },
           "body": {
             "type": "string",
@@ -61,6 +75,22 @@
             "x-jh-edit": "inline",
             "x-jh-format": "inline-markup"
           },
+          "run": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/run"
+            }
+          },
+          "expect": {
+            "type": "string",
+            "x-jh-edit": "block"
+          },
+          "expectNote": {
+            "type": "string",
+            "x-jh-edit": "inline",
+            "x-jh-format": "inline-markup"
+          },
           "items": {
             "type": "array",
             "minItems": 1,
@@ -73,12 +103,43 @@
           "title"
         ],
         "additionalProperties": false
+      },
+      "run": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "x-jh-edit": "block"
+          },
+          "shell": {
+            "type": "string",
+            "enum": [
+              "powershell",
+              "cmd",
+              "bash",
+              "sh",
+              "text"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "x-jh-edit": "inline"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false
       }
     }
   },
   "guide": {
-    "use": "番号付きの手順。1 つの手順に 1 つの操作。caution で注意、check で確認ポイント、items で下位の手順 (1-1, 1-2)",
-    "avoid": "1 つの手順に操作を 2 つ以上書くこと。順番のない項目 (list)",
-    "limits": "本文は 120 文字程度まで。下位の手順は 1 段まで"
-  }
+    "use": "番号付きの手順。1 つの手順に 1 つの操作。run でコピーできるコマンド、expect で実行予測結果、caution で注意、check で確認ポイント、items で下位の手順 (1-1, 1-2)。interactive: true で、読む人が手順ごとに「完了」を付けられ、進み具合が出る",
+    "avoid": "1 つの手順に操作を 2 つ以上書くこと。順番のない項目 (list)。手順と手順の間に code を挟むこと (run と expect を使う)",
+    "limits": "本文は 120 文字程度まで。下位の手順は 1 段まで。run は 1 手順に 3 つまで"
+  },
+  "runtime": [
+    "interact"
+  ]
 }

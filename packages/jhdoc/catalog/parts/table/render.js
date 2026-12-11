@@ -12,5 +12,11 @@ export default function render(b, ctx) {
         return ctx.el('td', { class: alignCls(c.align), field: `rows.${r}.${i}` }, typeof v === 'number' ? ctx.number(v) : v == null ? '' : ctx.inline(v));
       })))),
   ]);
-  return b.caption ? ctx.figure(table, { class: 'jh-table' }) : ctx.el('div', { root: true, class: 'jh-table' }, table);
+  // filter: 読む人が文字を入れて行を絞る (runtime/interact.js)。JS がなければ欄は使えないが表はそのまま読める
+  const tools = b.filter ? ctx.el('div', { class: 'jh-table-tools' }, [
+    ctx.el('input', { type: 'search', class: 'jh-table-filter', placeholder: b.filterPlaceholder || '絞り込む (空白で区切ると全部を含む行)', 'aria-label': '表を絞り込む' }),
+    ctx.el('span', { class: 'jh-table-filter-count', 'aria-live': 'polite' }),
+  ]) : null;
+  const body = tools ? [tools, table] : table;
+  return b.caption ? ctx.figure(body, { class: 'jh-table' }) : ctx.el('div', { root: true, class: 'jh-table' }, body);
 }

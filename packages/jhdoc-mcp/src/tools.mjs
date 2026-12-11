@@ -14,8 +14,9 @@
 //   create_part      自作部品 (parts/<name>.part.yaml) を作る。同梱の部品の骨組みと差し込む値だけ
 //   preview_themes   資料を複数のテーマで描き、並べた 1 枚の画像を返す
 //
-// 作業フォルダは呼ぶたびに決める (getRoot。MCP の roots に追従する)。読み書きできるのはその中の .jhdoc.yaml / .jhdoc.json と、
-// その出力・themes/・blueprints/ だけ。
+// 作業フォルダは呼ぶたびに決める (getRoots。MCP の roots に追従する)。相対パスは最初の作業フォルダから数える。
+// 読み書きできるのは、作業フォルダ (クライアントの roots のすべてと、--root / JHDOC_ROOTS で足したフォルダ) の中の
+// .jhdoc.yaml / .jhdoc.json と、その出力・themes/・blueprints/ だけ。ほかのフォルダは絶対パスで指す。
 // JH Doc から書き出した .html (原文の YAML を埋めたもの) も文書として読み書きできる。読むときはブラウザで直した文言を当て、
 // 書くときは描き直した HTML に原文を埋めて書く (HTML を正にして持ち回る)。
 import fs from 'node:fs';
@@ -27,7 +28,7 @@ import {
   loadCatalog, parseSource, LoadError, validate, render, ValidationError, builtinThemes, loadPrevious,
   listBlueprints, findBlueprint, docFromBlueprint, diffDocs, diffSummary, checkCustomTheme, loadCustomTheme,
   withCustomParts, defaultableKeys, checkPartDefaults, checkCustomPart,
-  sourceFromHtml, applyEditsToDoc, replaceSourceInHtml,
+  sourceFromHtml, applyEditsToDoc, replaceSourceInHtml, engineModeOf, writeEngineFiles,
 } from '../../jhdoc/src/index.js';
 import { patchSource, PatchError } from '../../jhdoc/src/patch.js';
 import { walkBlocks } from '../../jhdoc/src/walk.js';
@@ -58,10 +59,14 @@ const STYLE_VALUES = {
 };
 
 /** 1 回の呼び出しの作業フォルダと、その中のパスの扱い */
-function makeEnv(rootDir) {
+function makeEnv(rootDir, extraDirs = []) {
   const ROOT = path.resolve(rootDir);
+  const ALLOWED = [ROOT, ...extraDirs.map((d) => path.resolve(d)).filter((d) => d !== ROOT)];
+  const inAllowed = (abs) => ALLOWED.some((d) => isInside(abs, d));
+  const outside = (p) => new ToolError(`作業フォルダの外のファイルは扱えません: ${p} (使えるフォルダ: ${ALLOWED.join(' / ')}。足すには MCP の設定で --root を増やす)`);
   const env = {
     root: ROOT,
+    roots: ALLOWED,
     themeDirs: [path.join(ROOT, 'themes')],
     partDirs: [path.join(ROOT, 'parts')],
     blueprintDirs: [path.join(ROOT, 'blueprints')],
@@ -69,11 +74,12 @@ function makeEnv(rootDir) {
     resolve(p, { doc = false } = {}) {
       if (typeof p !== 'string' || !p.trim()) throw new ToolError('file を書いてください');
       const abs = path.resolve(ROOT, p);
-      if (!isInside(abs, ROOT)) throw new ToolError(`作業フォルダ (${ROOT}) の外のファイルは扱えません: ${p}`);
+      if (!inAllowed(abs)) throw outside(p);
       if (doc && !DOC_RE.test(abs) && !HTML_RE.test(abs)) throw new ToolError(`文書のファイル名は .jhdoc.yaml (または .jhdoc.json、JH Doc から書き出した .html) にしてください: ${p}`);
       return abs;
     },
-    rel(abs) { return path.relative(ROOT, abs).split(path.sep).join('/'); },
+    /** 返す値に書くパス。最初の作業フォルダの中なら相対、ほかのフォルダなら絶対 */
+    rel(abs) { return (isInside(abs, ROOT) ? path.relative(ROOT, abs) : abs).split(path.sep).join('/'); },
     read(abs) {
       if (!fs.existsSync(abs)) throw new ToolError(`文書がありません: ${env.rel(abs)}`);
       const raw = fs.readFileSync(abs, 'utf8');
@@ -96,7 +102,7 @@ function makeEnv(rootDir) {
       if (typeof spec !== 'string' || !spec) throw new ToolError('比べる前の版 (against / compare) を書いてください');
       const asFile = path.resolve(ROOT, spec);
       if (fs.existsSync(asFile)) {
-        if (!isInside(asFile, ROOT)) throw new ToolError(`作業フォルダの外のファイルは扱えません: ${spec}`);
+        if (!inAllowed(asFile)) throw outside(spec);
         return env.read(asFile).doc;
       }
       try { return loadPrevious(spec, { cwd: ROOT }); } catch (e) { throw new ToolError(e.message); }
@@ -112,7 +118,10 @@ function writeDoc(abs, text, doc, catalog, env, prevHtml = '') {
   if (!HTML_RE.test(abs)) { fs.writeFileSync(abs, text); return; }
   let html;
   try {
-    html = render(doc, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs, partDirs: env.partDirs, sourceText: text }).html;
+    // 前の HTML が表示の仕組みを別ファイルにしていれば (engine: shared)、同じ持ち方で書き直す
+    const r = render(doc, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs, partDirs: env.partDirs, sourceText: text, ...engineModeOf(prevHtml) });
+    html = r.html;
+    writeEngineFiles(abs, r.engineFiles);
   } catch (e) {
     if (!(e instanceof ValidationError) || !prevHtml) throw e;
     html = replaceSourceInHtml(prevHtml, text);
@@ -174,11 +183,13 @@ function diffForAi(d, after, catalog) {
 }
 
 /**
- * @param {{ root?: string, getRoot?: () => Promise<string|null> }} [opts]
- *   getRoot: 呼ぶたびの作業フォルダ (MCP の roots)。null なら root を使う
+ * @param {{ root?: string, roots?: string[], getRoot?: () => Promise<string|null>, getRoots?: () => Promise<string[]|null> }} [opts]
+ *   getRoots: 呼ぶたびの作業フォルダ (MCP の roots のすべて)。最初のものが相対パスの起点。null なら root を使う
+ *   roots:    いつも使えるフォルダ (--root を複数書いたもの・JHDOC_ROOTS)。root もいつも使える
+ *   getRoot:  (古い形) 最初の作業フォルダだけを返す
  * @returns {Record<string, { description: string, inputSchema: object, handler: (args) => Promise<object> }>}
  */
-export function createTools({ root = process.cwd(), getRoot = null } = {}) {
+export function createTools({ root = process.cwd(), roots = [], getRoot = null, getRoots = null } = {}) {
   const tools = {
     get_guide: {
       description: '資料を書く前に必ず呼ぶ。型 (slides / document) の説明、データの書き方の規則、部品カタログ (各部品の使いどころ・避けること)、ひな形の一覧を返す。parts に部品名を渡すとその部品のスキーマと見本、blueprint にひな形の id を渡すとそのひな形の書き方の規則も返す。',
@@ -394,8 +405,9 @@ export function createTools({ root = process.cwd(), getRoot = null } = {}) {
         pdf: z.boolean().optional(),
         no_source: z.boolean().optional().describe('元データを HTML に埋め込まない'),
         compare: z.string().optional().describe('前の版: 作業フォルダの中のファイル、または git の版 (例 HEAD~1:docs/plan.jhdoc.yaml)'),
+        engine: z.enum(['inline', 'shared']).optional().describe('表示の仕組み (CSS・JS)。inline (既定) は HTML に埋めた 1 ファイル。shared は出力先の横の jhdoc-engine/ に別ファイルで置き、HTML はデータと本文だけになる (同じフォルダの資料で共有でき、差分はデータだけに出る)。省略すると、出力先が既にあればその持ち方に合わせる'),
       },
-      async handler({ file, out, pdf, no_source, compare }, env) {
+      async handler({ file, out, pdf, no_source, compare, engine }, env) {
         const abs = env.resolve(file, { doc: true });
         const outAbs = env.resolve(out || abs.replace(DOC_RE, '.html'));
         if (!/\.html?$/i.test(outAbs)) throw new ToolError('out は .html で終わるファイルにしてください');
@@ -405,10 +417,14 @@ export function createTools({ root = process.cwd(), getRoot = null } = {}) {
         const catalog = await loadCatalog();
         const prev = compare ? env.previous(compare) : null;
         const sourceText = no_source || /\.json$/i.test(abs) ? null : withEdits(read, catalog, abs);
-        const r = renderOrFail(doc, catalog, { baseDir: path.dirname(abs), source: !no_source, sourceText, themeDirs: env.themeDirs, partDirs: env.partDirs, compare: prev });
+        const mode = engine ? { engine } : fs.existsSync(outAbs) ? engineModeOf(fs.readFileSync(outAbs, 'utf8')) : { engine: 'inline' };
+        const r = renderOrFail(doc, catalog, { baseDir: path.dirname(abs), source: !no_source, sourceText, themeDirs: env.themeDirs, partDirs: env.partDirs, compare: prev, ...mode });
         fs.mkdirSync(path.dirname(outAbs), { recursive: true });
         fs.writeFileSync(outAbs, r.html);
-        const res = { html: env.rel(outAbs), bytes: Buffer.byteLength(r.html), warnings: brief(r.warnings) };
+        const engineWritten = writeEngineFiles(outAbs, r.engineFiles);
+        const res = { html: env.rel(outAbs), bytes: Buffer.byteLength(r.html), engine: mode.engine, warnings: brief(r.warnings) };
+        if (r.engineFiles) res.engineFiles = r.engineFiles.map((f) => f.name);
+        if (engineWritten.length) res.engineWritten = engineWritten.map((f) => env.rel(f));
         if (r.diff) res.changes = diffSummary(r.diff, doc, catalog);
         if (pdf) {
           const { pdfHtml } = await import('../../jhdoc/src/browser.js');
@@ -559,8 +575,9 @@ ${stringify(def, STRINGIFY)}`);
     const h = t.handler;
     t.handler = async (args) => {
       try {
-        const dir = (getRoot && (await getRoot())) || root;
-        return await h(args || {}, makeEnv(dir));
+        const client = (getRoots && (await getRoots())) || (getRoot && [await getRoot()].filter(Boolean)) || [];
+        const primary = client[0] || root;
+        return await h(args || {}, makeEnv(primary, [...client.slice(1), root, ...roots]));
       } catch (e) {
         if (e instanceof ToolError) return fail(e.message, e.extra);
         return fail(String(e && e.message ? e.message : e));
@@ -590,7 +607,11 @@ export const GUIDE_RULES = [
   'すべてのブロックに id (英小文字・数字・-、1〜40 文字、文書全体で一意) を付ける。一度付けた id は変えない',
   'ブロックは { id, part, ...部品のデータ }。共通のキーは variant / step / hidden / note / children',
   '部品のデータは部品のスキーマに合わせる (知らないキーは誤りになる)。迷ったら get_guide の parts で見本を見る',
-  '文字の装飾はインライン記法だけ: **太字** *斜体* `code` [文字](https://...) [文字](#id) [](#id) (番号に置き換わる) [文字]{.accent} [Ctrl]{.kbd} [NEW]{.badge}',
+  '文字の装飾はインライン記法だけ: **太字** *斜体* `code` [文字](https://...) [文字](#id) [](#id) (番号に置き換わる) [文字](02-other.html) (同じフォルダの別の資料) [文字]{.accent} [Ctrl]{.kbd} [NEW]{.badge} {{name}} (vars の変数)',
+  '読む人が貼り付けるコマンドは command (手順の中なら procedure の run) に書き、結果は expect に書く。code はコードを説明するときだけ。手順書の procedure は interactive: true にすると、読む人が手順ごとに「完了」を付けられる。手順の間に code を挟まない',
+  '版番号・環境名など読む人が決める値は vars で宣言し、本文・command・expect では {{name}} と書く (読む人が入れた値に置き換わる)',
+  '読む人が選ぶ分かれ道 (公開の方法・OS など) は tabs にする。並べて両方を読ませない。同じ選択の tabs には同じ group を付ける',
+  'システム関連図と画面遷移図は system-map。箱を at: [列, 行] に置き (自動配置はしない)、代表的な流れを scenarios に書く。図の文字が重なったら bend / labelAt で直し、screenshot_doc で確かめる',
   '画像は assets に名前で登録し、部品からは名前で参照する (URL を直接書かない)',
   '見た目は theme (base・style・tokens) だけで変える。tokens は色・フォント・長さだけ。組織の見た目は create_theme で自作テーマにする',
   '数値・実行結果は与えられた事実だけを書く。作らない',

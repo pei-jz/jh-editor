@@ -12,3 +12,44 @@
 .slide .jh-procedure { font-size: 30px; }
 .slide .jh-proc-list { gap: 14px; }
 .slide .jh-proc-step { padding: 14px 20px; }
+
+/* コマンドと実行予測 (run / expect)。見た目の土台は runtime/interact.css */
+.jh-proc-content > .jh-cmd-box + .jh-cmd-box { margin-top: .1em; }
+
+/* 読む人が完了を付ける手順 (interactive) */
+.jh-proc-head { display: flex; align-items: flex-start; gap: .6em; }
+.jh-proc-head .jh-proc-title { flex: 1; min-width: 0; }
+.jh-proc-check { flex: none; width: 1.25em; height: 1.25em; margin: .3em 0 0; accent-color: var(--accent); cursor: pointer; }
+.jh-proc-fold { flex: none; width: 1.8em; height: 1.8em; font-size: 1.1em; border: 0; border-radius: 6px; color: var(--muted); background: none; cursor: pointer; }
+.jh-proc-fold::before { content: '▾'; display: inline-block; transition: transform .2s; }
+.jh-proc-fold:hover { background: var(--surface-2); }
+.jh-proc-step.is-collapsed > .jh-proc-content > :not(.jh-proc-head) { display: none; }
+.jh-proc-step.is-collapsed > .jh-proc-content > .jh-proc-head .jh-proc-fold::before { transform: rotate(-90deg); }
+.jh-proc-step { transition: opacity .3s, border-color .3s, box-shadow .3s; scroll-margin-top: calc(var(--bar-h, 0px) + 64px); }
+.jh-proc-step.is-done { opacity: .62; }
+.jh-proc-step.is-done > .jh-proc-no { background: var(--muted); }
+.jh-proc-step.is-done > .jh-proc-content > .jh-proc-head .jh-proc-title { text-decoration: line-through; text-decoration-color: var(--muted); }
+.jh-proc-step.is-next { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.jh-proc-done-row { display: flex; justify-content: flex-end; }
+.jh-proc-done {
+  padding: .4em 1.4em; border: 0; border-radius: 999px; font: inherit; font-weight: 700; color: var(--on-accent); background: var(--accent); cursor: pointer;
+  transition: transform .15s, filter .15s;
+}
+.jh-proc-done:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.jh-proc-step.is-done .jh-proc-done { color: var(--muted); background: var(--surface-2); }
+.jh-proc-bar {
+  position: sticky; top: calc(var(--bar-h, 0px) + 8px); z-index: 3; display: flex; align-items: center; gap: .8em; margin-bottom: .8em;
+  padding: .5em .9em; border: 1px solid var(--border); border-radius: 999px; background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(6px); font-size: .92em;
+}
+.jh-proc-bar-label { color: var(--muted); }
+.jh-proc-count { font-weight: 700; font-variant-numeric: tabular-nums; }
+.jh-proc-meter { flex: 1; height: .5em; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.jh-proc-meter > i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--accent); transition: width .4s ease-out; }
+.jh-proc-bar.is-complete .jh-proc-meter > i { background: var(--success); }
+.jh-proc-bar button { padding: .25em .8em; border: 1px solid var(--border); border-radius: 999px; font: inherit; font-size: .92em; color: var(--fg); background: var(--bg); cursor: pointer; }
+@media print {
+  .jh-proc-bar, .jh-proc-done-row, .jh-proc-fold, .jh-proc-check { display: none !important; }
+  .jh-proc-step.is-collapsed > .jh-proc-content > :not(.jh-proc-head) { display: revert; }
+  .jh-proc-step.is-done { opacity: 1; }
+}

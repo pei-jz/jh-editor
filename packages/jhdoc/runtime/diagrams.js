@@ -2355,7 +2355,7 @@
   function auditFigures() {
     var out = dataIssues.map(function (d) { return { type: 'data', container: d.container, message: d.message }; });
     function visible(el) { var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }
-    document.querySelectorAll('.dg, .dg-terminal, .dg-stack').forEach(function (c) {
+    document.querySelectorAll('.dg, .dg-terminal, .dg-stack, .system-map.is-ready').forEach(function (c) {
       if (c.querySelector('.dg-error')) return; // 誤りは data で出している
       if (c.querySelector('.dg-step:not(.visible)')) return; // スライドで → キーを待っている段がある (空で始まるのは意図どおり)
       if (IN_DOC && c.querySelector('.is-hidden')) out.push({ type: 'hidden', container: c, message: '図の一部が隠れたまま描かれています (段階表示の残り)' });

@@ -117,7 +117,7 @@
   if (search) search.addEventListener('input', applyFilter);
 
   // ---- 図の全画面 ------------------------------------------------------------
-  var FIGS = '.diagram, .er-diagram, .seq-diagram, .chart, .swimlane, .stack3d, .compare, .terminal';
+  var FIGS = '.system-map, .diagram, .er-diagram, .seq-diagram, .chart, .swimlane, .stack3d, .compare, .terminal';
   document.querySelectorAll('.jh-fig').forEach(function (fig) {
     if (!fig.querySelector(FIGS)) return;
     var btn = document.createElement('button');

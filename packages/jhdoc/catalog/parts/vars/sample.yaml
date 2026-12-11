@@ -1,0 +1,11 @@
+- id: sample-vars
+  part: vars
+  title: この手順書の値
+  items:
+    - name: version
+      label: 今回の版
+      default: 0.1.3
+      pattern: "^\\d+\\.\\d+\\.\\d+$"
+      patternMessage: 0.1.3 のように 3 つの数字で書く
+      warn:
+        - { values: ["0.1.2"], message: この版のタグは既にある }

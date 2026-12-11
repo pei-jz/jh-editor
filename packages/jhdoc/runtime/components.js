@@ -27,12 +27,14 @@
     rust: Object.assign({ kw: 'fn let mut pub struct enum impl trait use mod match if else for in while loop return self Self true false as where async await move ref crate dyn const static' }, C_LIKE),
     py: { kw: 'def return if elif else for while break continue class import from as with try except finally raise lambda None True False and or not in is pass yield async await self global nonlocal', line: '#' },
     bash: { kw: 'if then else elif fi for in do done while case esac function return export local echo cd exit', line: '#' },
+    powershell: { kw: 'if else elseif foreach for while do until switch function param return begin process end try catch finally throw break continue exit in true false null', line: '#', ci: true },
+    cmd: { kw: 'if else for in do goto call set echo exit not exist errorlevel defined', line: 'REM ', ci: true },
     sql: { kw: 'select from where and or not insert into values update set delete join left right inner outer full on group by order having limit offset as create table alter drop index view null is in like between distinct count sum avg max min case when then else end union all with primary key foreign references default', line: '--', block: true, ci: true },
     html: { kw: '', block: false },
     json: { kw: 'true false null' },
   };
   LANGS.javascript = LANGS.js; LANGS.typescript = LANGS.ts; LANGS.csharp = LANGS.cs;
-  LANGS.python = LANGS.py; LANGS.sh = LANGS.bash; LANGS.shell = LANGS.bash;
+  LANGS.python = LANGS.py; LANGS.sh = LANGS.bash; LANGS.shell = LANGS.bash; LANGS.ps1 = LANGS.powershell; LANGS.pwsh = LANGS.powershell;
 
   function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
   function reEsc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
@@ -54,7 +56,7 @@
     else parts.push('(?!)');
     parts.push(lang.line ? '(' + reEsc(lang.line) + '.*)' : '(?!)');
     parts.push('("(?:\\\\.|[^"\\\\\\n])*"|\'(?:\\\\.|[^\'\\\\\\n])*\'|`(?:\\\\.|[^`\\\\])*`)');
-    parts.push('(\\b\\d+(?:\\.\\d+)?\\b)');
+    parts.push('(\\b\\d+(?:\\.\\d+)*\\b)'); // 0.1.2 のような版番号も 1 つの数にする
     parts.push('([A-Za-z_$][\\w$]*)');
     var re = new RegExp(parts.join('|'), 'g');
     var kw = {};
