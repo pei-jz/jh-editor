@@ -89,7 +89,7 @@
 
     var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     function grow(x0, y0, x1, y1) { minX = Math.min(minX, x0); minY = Math.min(minY, y0); maxX = Math.max(maxX, x1); maxY = Math.max(maxY, y1); }
-    nodes.forEach(function (n) { grow(n.cx - n.w / 2, n.cy - n.h / 2, n.cx + n.w / 2 + (n.type === 'start' ? textWidth(n.raw.label, 13) + 16 : 0), n.cy + n.h / 2); });
+    nodes.forEach(function (n) { var lw = n.type === 'start' ? textWidth(n.raw.label, 13) / 2 : 0; grow(n.cx - n.w / 2 - lw, n.cy - n.h / 2, n.cx + n.w / 2 + lw, n.cy + n.h / 2 + (n.type === 'start' ? 22 : 0)); });
     groups.forEach(function (g) { grow(g.x, g.y, g.x + g.w, g.y + g.h); });
 
     // ---- 画面の組み立て ---------------------------------------------------------
@@ -162,7 +162,7 @@
       var x = n.cx - n.w / 2, y = n.cy - n.h / 2;
       if (n.type === 'start') {
         s('circle', { cx: n.cx, cy: n.cy, r: 11 }, g);
-        s('text', { class: 'smap-label', x: n.cx + 20, y: n.cy + 1 }, g).textContent = n.raw.label;
+        s('text', { class: 'smap-label', x: n.cx, y: n.cy + 26 }, g).textContent = n.raw.label; // 線は横へ出るので、名前は黒丸の下に置く
       } else {
         s('rect', { class: 'smap-box', x: x, y: y, width: n.w, height: n.h, rx: n.type === 'actor' ? n.h / 2 : 10 }, g);
         var top = 0;

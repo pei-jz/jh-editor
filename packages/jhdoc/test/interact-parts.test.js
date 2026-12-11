@@ -139,4 +139,11 @@ describe('system-map', () => {
     expect(msgs).toContain('edges[1].to が nodes にありません: zz');
     expect(msgs).toContain('b → c をつなぐ線');
   });
+  it('囲みどうしが重なる置き方を誤りにする', () => {
+    const v = validate(doc(map({
+      groups: [{ id: 'g1', label: '中' }, { id: 'g2', label: '外' }],
+      nodes: [{ id: 'a', label: 'A', at: [0, 0], group: 'g1' }, { id: 'b', label: 'B', at: [1, 0], group: 'g2' }, { id: 'c', label: 'C', at: [2, 0], group: 'g1' }],
+    })), catalog);
+    expect(v.errors.map((e) => e.message).join('\n')).toContain('囲み「中」と「外」が重なります');
+  });
 });
