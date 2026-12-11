@@ -74,7 +74,8 @@ describe('engine: shared', () => {
     expect(engineModeOf(after)).toMatchObject({ engine: 'shared', draw: 'client' });
     expect(after).toContain('かわった');
     expect(after).toContain('<div id="jh-client-root"></div>');
-    // HTML の中身はデータと参照だけ (本文も仕組みも入らない)
-    expect(after.length).toBeLessThan(8000);
+    // HTML の中身は原文の YAML と参照だけ (本文も仕組みも、読んだ JSON も入らない)
+    expect(after).not.toContain('id="jhdoc-source"');
+    expect(after.length).toBeLessThan(6000);
   });
 });

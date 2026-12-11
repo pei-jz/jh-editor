@@ -9,14 +9,21 @@
 (function () {
   'use strict';
   if (window.top !== window) return;
+  // 元の値は、読んだデータ (script#jhdoc-source) か、ブラウザで描く束が原文の YAML から読んだ文書 (window.JhDocSource) から引く。
+  // 束はこのスクリプトのあとで動くので、YAML だけの HTML では使うときに取りに行く
   var srcEl = document.getElementById('jhdoc-source');
-  if (!srcEl || !document.body.classList.contains('jh-doc')) return;
+  var yamlEl = document.getElementById('jhdoc-yaml');
+  if ((!srcEl && !yamlEl) || !document.body.classList.contains('jh-doc')) return;
 
   // 描く前の HTML (このあとの部品のスクリプトが図などを描き足す前)。保存はこれに直した文言を当てて書く
   var original = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
 
-  var data;
-  try { data = JSON.parse(srcEl.textContent); } catch (e) { return; }
+  var data = null;
+  if (srcEl) { try { data = JSON.parse(srcEl.textContent); } catch (e) { return; } }
+  function getData() {
+    if (!data && window.JhDocSource) data = window.JhDocSource.doc;
+    return data;
+  }
   var edits = [];
   try {
     var prev = document.getElementById('jhdoc-edits');
@@ -62,6 +69,7 @@
   function target(el) {
     // 自由なブロック (markdown / html) は、直したあとに描き直せないので、ブラウザだけでは直さない
     if (el.hasAttribute('data-jh-free')) return null;
+    if (!getData()) return null;
     var doc = el.getAttribute('data-jh-doc');
     if (doc) return { doc: doc, value: getPath(data, doc) };
     var id = el.getAttribute('data-jh-id'), field = el.getAttribute('data-jh-field');
@@ -183,13 +191,15 @@
         if (sameField(fields[i], e)) fields[i].innerHTML = inline(e.value == null ? '' : e.value, fields[i].hasAttribute('data-jh-multi'));
       }
     });
+    // 読んだデータ (JSON) があれば、直した値を当てたものにする。YAML だけの HTML では原文に触らず、記録だけを書く
     var src = d.getElementById('jhdoc-source');
     if (src) src.textContent = jsonText(data);
     var log = d.getElementById('jhdoc-edits');
     if (!log) {
       log = d.createElement('script');
       log.type = 'application/json'; log.id = 'jhdoc-edits';
-      src.parentNode.insertBefore(log, src);
+      var at = src || d.getElementById('jhdoc-yaml');
+      at.parentNode.insertBefore(log, at);
     }
     log.textContent = jsonText(edits);
     return '<!DOCTYPE html>\n' + d.documentElement.outerHTML;

@@ -53,7 +53,7 @@ function bundleModule(watch) {
   for (const f of files) { watch(f); out[rel(f)] = readText(f); }
   // 束の元 (src の描く部分と部品の render.js) が変わったら作り直す
   for (const f of list(path.join(PKG_ROOT, 'src'), /\.js$/)) watch(f);
-  out['client/jhdoc-client.js'] = buildClientBundle();
+  out['client/jhdoc-client.js'] = buildClientBundle({ kind: 'json' });
   const lines = [];
   const mods = [];
   partNames().forEach((name, i) => {

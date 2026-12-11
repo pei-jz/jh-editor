@@ -43,24 +43,28 @@ export const nodeEnv = {
   readBase64: (file) => fs.readFileSync(file).toString('base64'),
   listDir: (dir) => (fs.existsSync(dir) && fs.statSync(dir).isDirectory() ? fs.readdirSync(dir).sort() : []),
   validators: () => (validators ||= buildValidators()),
-  clientBundle: () => (clientBundleText ??= buildClientBundle()),
+  clientBundle: (kind = 'json') => (clientBundleText[kind] ??= buildClientBundle({ kind })),
 };
 
-let clientBundleText = null;
+const clientBundleText = {};
 
 /**
  * 本文をブラウザで描く束 (render の draw: 'client')。src/client.js と、カタログの全部の部品の render.js を
  * esbuild で 1 つの script にする。部品の part.json は描くのに使う値だけを入れる (スキーマやガイドは入れない)。
- * 1 プロセスで 1 回だけ作る。esbuild は開発用の依存なので、無ければ分かる言葉で止める
+ * kind: 'json' は読んだデータ (JSON) から描く束、'yaml' は原文の YAML も読める束 (YAML の読み込みが入り 100KB ほど大きい)。
+ * 1 プロセスで種類ごとに 1 回だけ作る。esbuild は開発用の依存なので、無ければ分かる言葉で止める
  */
-export function buildClientBundle() {
+export function buildClientBundle({ kind = 'json' } = {}) {
   let esbuild;
   try { esbuild = createRequire(import.meta.url)('esbuild'); } catch (e) {
     throw new Error('本文をブラウザで描く (draw: client) には esbuild が要ります (npm install で入ります)');
   }
   const conf = JSON.parse(readText(path.join(PKG_ROOT, 'catalog', 'catalog.json')));
   const KEEP = ['name', 'children', 'caption', 'numberItems', 'slots', 'uses', 'variants'];
-  const lines = [`import { boot } from ${JSON.stringify(path.join(PKG_ROOT, 'src', 'client.js'))};`, 'const parts = new Map();'];
+  const entry = kind === 'yaml'
+    ? `import { bootYaml as boot } from ${JSON.stringify(path.join(PKG_ROOT, 'src', 'client-yaml.js'))};`
+    : `import { boot } from ${JSON.stringify(path.join(PKG_ROOT, 'src', 'client.js'))};`;
+  const lines = [entry, 'const parts = new Map();'];
   conf.parts.forEach((name, i) => {
     const dir = path.join(PKG_ROOT, 'catalog', 'parts', name);
     const def = JSON.parse(readText(path.join(dir, 'part.json')));

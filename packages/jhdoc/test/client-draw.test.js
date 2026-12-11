@@ -54,6 +54,8 @@ describe('draw: client', () => {
     expect(client.html).toContain('<div id="jh-client-root"></div>');
     expect(new JSDOM(client.html).window.document.querySelector('.jh-doc-main')).toBeNull(); // 描く前の HTML に本文はない
     expect(client.html).toContain('id="jhdoc-client"');
+    // 1 ファイルのときは読んだ JSON も持つ (YAML を読む処理を HTML ごとに入れないため)
+    expect(client.html).toContain('id="jhdoc-source"');
     // 使う部品の CSS はサーバーで描くときと同じだけ入る
     expect(client.html).toContain('/* part: system-map */');
     expect(new JSDOM(server).window.document.querySelector('.jh-doc-main')).not.toBeNull();
@@ -76,12 +78,35 @@ describe('draw: client', () => {
     expect(got.querySelector('[data-jh-id="t1"] .jh-var').textContent).toBe('0.1.3');
   });
 
-  it('ブラウザで直した記録 (jhdoc-edits) は、既定を当てた文書にも当てて描く', () => {
-    const html = render(parseSource(SRC), catalog, { draw: 'client', sourceText: SRC }).html
-      .replace('<script type="application/jhdoc+json"', `<script type="application/json" id="jhdoc-edits">${JSON.stringify([{ op: 'set', id: 'c1', field: 'text', value: '直した' }])}</script>\n<script type="application/jhdoc+json"`);
+  it('engine: shared では原文の YAML だけを持ち、ブラウザが YAML を読んで描く', () => {
+    const doc = parseSource(SRC);
+    const r = render(doc, catalog, { draw: 'client', engine: 'shared', sourceText: SRC });
+    expect(r.html).toContain('id="jhdoc-yaml"');
+    expect(r.html).not.toContain('id="jhdoc-source"');
+    // HTML は原文と数 KB の枠だけ
+    expect(r.html.length).toBeLessThan(SRC.length + 6000);
+    const js = r.engineFiles.find((f) => f.name.endsWith('.js'));
+    expect(js.name).toMatch(/jhdoc-doc-client-/);
+    // 描く束 (共有のファイルの中、ほかの実行部品の前) だけを動かして比べる
+    const dom = new JSDOM(r.html, { runScripts: 'outside-only' });
+    dom.window.eval(env().clientBundle('yaml'));
+    const server = new JSDOM(render(doc, catalog).html).window.document;
+    expect(bodyMarkup(dom.window.document)).toBe(bodyMarkup(server));
+  });
+
+  it('YAML だけの HTML では、ブラウザで直した記録を YAML から読んだ文書に当てて描く', () => {
+    const html = render(parseSource(SRC), catalog, { draw: 'client', engine: 'shared', sourceText: SRC }).html
+      .replace('<script type="text/x-jhdoc-yaml"', `<script type="application/json" id="jhdoc-edits">${JSON.stringify([
+        { op: 'set', id: 'c1', field: 'text', value: '直した' }, { op: 'set', id: 't1', field: 'text', value: '本文も直した' }])}</script>\n<script type="text/x-jhdoc-yaml"`);
     const dom = new JSDOM(html, { runScripts: 'outside-only' });
-    dom.window.eval(env().clientBundle());
-    expect(dom.window.document.querySelector('[data-jh-id="c1"]').textContent).toContain('直した');
+    dom.window.eval(env().clientBundle('yaml'));
+    const d = dom.window.document;
+    expect(d.querySelector('[data-jh-id="c1"]').textContent).toContain('直した');
+    expect(d.querySelector('[data-jh-id="t1"]').textContent).toBe('本文も直した');
+    // ブラウザで直す仕組みが元の値を引く文書 (YAML を読み、直した記録を当てたもの。部品の既定は当たっていない)
+    const src = dom.window.JhDocSource.doc;
+    expect(src.body[1].children[1].text).toBe('本文も直した');
+    expect(src.body[1].children[2].variant).toBeUndefined();
   });
 
   it('スライドもブラウザで描ける', () => {

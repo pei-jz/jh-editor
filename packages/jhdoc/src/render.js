@@ -313,7 +313,10 @@ ${diff || shared ? readPkg('runtime', 'changes.css') : ''}`;
   const themeText = themeCss(custom ? custom.base : doc.theme?.base || 'default');
   // ブラウザで描くときは、描く束 (client) を、ほかの実行部品より先に置く (実行部品は描いた本文を前提に動く)。
   // jhdoc-edit.js はさらにその前 (描く前の HTML を保存の元にするため)
-  const clientJs = client ? [env().clientBundle()] : [];
+  // YAML だけを持つのは、表示の仕組みを共有するとき (engine: shared) だけ。YAML を読む処理 (100KB ほど) が共有のファイルに入るので、
+  // HTML ごとには増えない。1 ファイルのときは読んだ JSON も入れ、YAML を読む処理のない小さい束で描く
+  const yamlOnly = client && shared && source && typeof sourceText === 'string';
+  const clientJs = client ? [env().clientBundle(yamlOnly ? 'yaml' : 'json')] : [];
   const engineJs = isDoc
     ? [source ? readPkg('runtime', 'jhdoc-edit.js') : '', ...clientJs, readPkg('runtime', 'components.js'), ...runtimeJs, readPkg('runtime', 'jhdoc-doc.js'), diff || shared ? readPkg('runtime', 'changes.js') : '']
     : [...clientJs, readPkg('runtime', 'engine.js'), readPkg('runtime', 'components.js'), ...runtimeJs, readPkg('runtime', 'jhdoc.js'), diff || shared ? readPkg('runtime', 'changes.js') : ''];
@@ -348,7 +351,10 @@ ${engineCssTags}
 ${tokenCss}</head>`;
 
   // sourceText: 原文の YAML をそのまま埋める (HTML を正にして持ち回る。container.js)
-  const data = `${source && typeof sourceText === 'string' ? `${yamlScript(sourceText)}\n` : ''}${source ? `<script type="application/jhdoc+json" id="jhdoc-source">${scriptJson(sourceForOutput(docIn))}</script>\n` : ''}`
+  // YAML だけを持つとき (yamlOnly) は、ブラウザが YAML を読む。読んだ JSON を重ねて持たない
+  const withYaml = source && typeof sourceText === 'string';
+  const withJson = source && !yamlOnly;
+  const data = `${withYaml ? `${yamlScript(sourceText)}\n` : ''}${withJson ? `<script type="application/jhdoc+json" id="jhdoc-source">${scriptJson(sourceForOutput(docIn))}</script>\n` : ''}`
     + (isDoc ? '' : `<script type="application/json" id="jh-brand">${scriptJson({ name: brand?.name || '', label: brand?.label || '', logo: brand?.logo || '' })}</script>\n`)
     + `<script type="application/json" id="jh-assets">${scriptJson(assets)}</script>`;
 
