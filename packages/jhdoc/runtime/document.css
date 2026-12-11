@@ -179,7 +179,7 @@ html[data-type="document"] ::-webkit-scrollbar-thumb:active { background-color: 
 html[data-type="document"] ::-webkit-scrollbar-button { display: none; height: 0; width: 0; }
 /* 3D 分解図: スライド向けの大きさ (幅 860px・文字 40px・層の間 190px) のままだと図の高さからはみ出して
    本文に重なるので、文書では図の枠に収まる大きさにする */
-.jh-doc .dg-stack { --gap-closed: 14px; --gap-open: 92px; overflow: hidden; }
+.jh-doc .dg-stack { --gap-closed: 14px; --gap-open: 92px; --gap-open-base: 92px; overflow: hidden; }
 .jh-doc .stack3d-inner { width: min(620px, 82%); height: 104px; }
 .jh-doc .layer3d { padding: 0 20px; border-width: 2px; font-size: 21px; box-shadow: 0 14px 30px rgba(0, 0, 0, .14); }
 .jh-doc .dg-stack.is-exploded .layer3d.is-selected { transform: translateZ(calc(var(--z) * var(--gap-open) + 30px)); }
@@ -196,6 +196,7 @@ html[data-type="document"] ::-webkit-scrollbar-button { display: none; height: 0
 .jh-fig.is-full > :is(.dg, .dg-stack, .compare, .swimlane, .terminal) { flex: 1 1 0; height: auto; min-height: 0; }
 /* 業務フローは図の縦横比のまま幅いっぱいに出す (高さを固定すると上下が空く) */
 .jh-doc .jh-fig > .swimlane { height: auto; }
+.jh-doc .jh-fig > .terminal { height: auto; } /* 端末は中身の行数だけの高さにする */
 .jh-doc .jh-fig > .swimlane .sl-svg { flex: none; height: auto; max-height: 75vh; }
 .jh-fig:fullscreen > .swimlane .sl-svg, .jh-fig.is-full > .swimlane .sl-svg { flex: 1 1 0; height: auto; max-height: none; }
 /* 文書型にはスライドのステップがないので、図の中の dg-step の目印も使わない */

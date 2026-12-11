@@ -180,6 +180,8 @@
       if (subs.length === 1) add('structure', sec, '節が 1 つだけの階層です');
       if (Number(sec.getAttribute('data-depth')) >= 3) add('structure', sec, '章の深さが 4 以上です');
     });
+    // 図の監査 (データの誤り・隠れたままの段・空の図)。図の仕組みは diagrams.js が持つ
+    if (window.JhDiagrams) window.JhDiagrams.audit().forEach(function (d) { add(d.type, d.container, d.message); });
     return out;
   }
   window.JhDoc = { audit: audit, jump: jump };

@@ -20,7 +20,7 @@
   --emph-bg: rgba(215, 38, 61, .14);
   --code-bg: #161616;
   --radius: 0px;
-  --font-heading: "BIZ UDPMincho", "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif JP", serif;
+  --font-heading: "JH Glyph", "BIZ UDPMincho", "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif JP", serif;
 }
 
 :where(.slide) strong { color: var(--accent-3); }

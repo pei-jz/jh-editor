@@ -84,9 +84,12 @@
   function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
 
   /** 部品のステップ用の目印。エンジンはこれを .step として数え、→ キーで visible を付ける */
+  // 文書 (body.jh-doc) には → キーのステップがない。段階に分けた図は最初から最後の段まで見せる
+  // (目印を見えた扱いにしておかないと、seq-diagram や terminal が空のまま描かれる)
+  var IN_DOC = !!(document.body && document.body.classList.contains('jh-doc'));
   function addStepMarkers(container, count) {
     var markers = [];
-    for (var i = 0; i < count; i++) markers.push(h('i', 'step dg-step', container));
+    for (var i = 0; i < count; i++) markers.push(h('i', 'step dg-step' + (IN_DOC ? ' visible' : ''), container));
     return function current() {
       var n = 0;
       markers.forEach(function (m) { if (m.classList.contains('visible')) n++; });
@@ -2137,6 +2140,8 @@
       l.style.setProperty('--z', String(layers.length - 1 - i - (layers.length - 1) / 2)); // 中央を 0 にする
       inner.appendChild(l);
     });
+    // 層が多いと分解したときに上下へはみ出す (5 層でスライドの題に重なった)。広げた全体の高さを 4 層分に抑える
+    if (layers.length > 4) container.style.setProperty('--gap-open', 'calc(var(--gap-open-base, 190px) * ' + (3 / (layers.length - 1)).toFixed(3) + ')');
     var panel = Panel(container, function () { clear(); });
     var byStep = container.getAttribute('data-explode') === 'step';
     var stepNow = byStep ? addStepMarkers(container, 1) : null;
@@ -2340,11 +2345,52 @@
   document.querySelectorAll('.compare').forEach(function (el) { safe(renderCompare, el); });
   document.querySelectorAll('.terminal').forEach(function (el) { safe(renderTerminal, el); });
 
+  /**
+   * 図の監査。スライドと文書の両方から呼ぶ。{ type, container, message } の並びを返す
+   *   data   : 図のデータの誤り (描く前に見つけたもの)
+   *   hidden : 文書の中で、図の一部が隠れたまま (段階表示の残り)
+   *   empty  : 描いた結果が空 (端末に行がない・図に何も描かれていない)
+   *   overlap: 3D 分解図がスライドの題に重なる (図の箱からはみ出して描かれるため、ふつうの検査では見つからない)
+   */
+  function auditFigures() {
+    var out = dataIssues.map(function (d) { return { type: 'data', container: d.container, message: d.message }; });
+    function visible(el) { var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }
+    document.querySelectorAll('.dg, .dg-terminal, .dg-stack').forEach(function (c) {
+      if (c.querySelector('.dg-error')) return; // 誤りは data で出している
+      if (c.querySelector('.dg-step:not(.visible)')) return; // スライドで → キーを待っている段がある (空で始まるのは意図どおり)
+      if (IN_DOC && c.querySelector('.is-hidden')) out.push({ type: 'hidden', container: c, message: '図の一部が隠れたまま描かれています (段階表示の残り)' });
+      if (c.classList.contains('dg-terminal')) {
+        if (!c.querySelector('.term-line')) out.push({ type: 'empty', container: c, message: '端末に 1 行も表示されていません' });
+        return;
+      }
+      var svg = c.querySelector('svg');
+      if (svg && visible(svg)) {
+        var drawn = Array.prototype.some.call(svg.querySelectorAll('text, rect, path, circle, line, polygon, ellipse'), function (e) {
+          return !e.closest('.is-hidden, defs, marker') && visible(e);
+        });
+        if (!drawn) out.push({ type: 'empty', container: c, message: '図に何も描かれていません' });
+      }
+    });
+    document.querySelectorAll('section.slide .dg-stack').forEach(function (c) {
+      var slide = c.closest('section.slide');
+      var layers = Array.prototype.map.call(c.querySelectorAll('.layer3d'), function (l) { return l.getBoundingClientRect(); });
+      if (!layers.length) return;
+      Array.prototype.forEach.call(slide.querySelectorAll('h1, h2, h3'), function (t) {
+        if (c.contains(t)) return;
+        var r = t.getBoundingClientRect();
+        if (layers.some(function (q) { return q.left < r.right - 2 && q.right > r.left + 2 && q.top < r.bottom - 2 && q.bottom > r.top + 2; })) {
+          out.push({ type: 'overlap', container: c, message: '3D 分解図が題「' + t.textContent.trim().slice(0, 30) + '」に重なっています (層を減らすか、図を小さくする)' });
+        }
+      });
+    });
+    return out;
+  }
+  window.JhDiagrams = { audit: auditFigures };
   if (Deck && Deck.addAuditor) {
     Deck.addAuditor(function () {
-      return dataIssues.map(function (d) {
+      return auditFigures().map(function (d) {
         var sec = d.container.closest('section.slide');
-        return { type: 'data', slide: sec ? Deck.slides.indexOf(sec) + 1 : 0, element: 'div.' + (d.container.className.split(' ')[0] || 'diagram'), message: d.message };
+        return { type: d.type, slide: sec ? Deck.slides.indexOf(sec) + 1 : 0, element: 'div.' + (d.container.className.split(' ')[0] || 'diagram'), id: (d.container.closest('[data-jh-id]') || { getAttribute: function () { return null; } }).getAttribute('data-jh-id'), message: d.message };
       });
     });
   }

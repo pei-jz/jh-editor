@@ -4,6 +4,9 @@
  * @tags 汎用, すっきり, 明るい
  */
 
+/* 和文フォントでは \ が ¥ に見え、_ が細く低くて見えにくい。この 2 文字だけ欧文フォントの字形を使う */
+@font-face { font-family: "JH Glyph"; src: local("Segoe UI"), local("Helvetica Neue"), local("Arial"), local("Liberation Sans"); unicode-range: U+005C, U+005F; }
+
 /* =====================================================================
  * テーマ: default (全テーマの土台)
  * 色・フォント・基本タイポグラフィを定義する。他のテーマはこのファイルの後に重ねて読み込み、
@@ -40,7 +43,7 @@
   --tok-f: #82aaff;
 
   /* フォント (オフラインで動くよう OS 標準フォントのみ) */
-  --font-sans: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+  --font-sans: "JH Glyph", "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
   --font-heading: var(--font-sans);
   --font-mono: "Cascadia Code", "Consolas", "BIZ UDGothic", "Menlo", monospace;
 
@@ -89,4 +92,6 @@
   font-size: .88em;
   background: var(--surface-2);
 }
+/* コード用フォントの合字 (== や -> が矢印に見える) を止める。書いた文字のまま見せる */
+:where(code, pre, kbd, samp) { font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; }
 :where(.slide) pre code { padding: 0; background: none; border-radius: 0; font-size: inherit; }

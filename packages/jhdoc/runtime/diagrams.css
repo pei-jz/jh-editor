@@ -495,6 +495,13 @@
   box-shadow: 0 20px 50px rgba(0, 0, 0, .25);
 }
 .fill > .dg-terminal { height: 100%; }
+/* 文書の中では本文に合わせた大きさにする (上の px はスライドの 1920x1080 用) */
+.jh-doc .dg-terminal { height: auto; max-height: 560px; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
+.jh-doc .term-bar { gap: 10px; padding: 8px 14px; }
+.jh-doc .term-dots { gap: 6px; }
+.jh-doc .term-dots i { width: 11px; height: 11px; }
+.jh-doc .term-title { font-size: 13px; }
+.jh-doc .term-screen { padding: 12px 16px; font-size: 14px; overflow: auto; }
 .dg-terminal > script { display: none; }
 .term-bar {
   display: flex;

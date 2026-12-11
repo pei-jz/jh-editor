@@ -11,7 +11,7 @@
   --accent: #111111; --accent-2: #4a4a4a; --accent-3: #111111;
   --accent-soft: rgba(0, 0, 0, .05); --on-accent: #ffffff; --emph-bg: rgba(0, 0, 0, .12);
   --code-bg: #1a1a1a; --radius: 0px;
-  --font-sans: "Yu Mincho", "YuMincho", "BIZ UDPMincho", "Hiragino Mincho ProN", "Noto Serif JP", serif;
+  --font-sans: "JH Glyph", "Yu Mincho", "YuMincho", "BIZ UDPMincho", "Hiragino Mincho ProN", "Noto Serif JP", serif;
   --font-heading: var(--font-sans);
 }
 
