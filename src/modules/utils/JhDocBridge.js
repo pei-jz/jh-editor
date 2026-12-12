@@ -68,7 +68,7 @@ var editOn = false, cur = null, pending = null, hoverEl = null, lastCell = null,
 var L = { up: 'Up', down: 'Down', add: 'Add after', request: 'Ask AI', 'delete': 'Delete',
   'row-add': 'Add a row below', 'row-del': 'Delete this row', 'col-add': 'Add a column to the right', 'col-del': 'Delete this column',
   'cover-add': 'Add this to the cover', 'meta.subtitle': '+ Subtitle', 'meta.docNo': '+ Document number', 'meta.date': '+ Date', 'meta.author': '+ Author',
-  grip: 'Drag to move this block', igrip: 'Drag to move within this part. Click for more.',
+  grip: 'Drag to move this block. Click for the menu.', igrip: 'Drag to move within this part. Click for more.',
   'item-add': 'Add an item below', 'item-del': 'Delete this item', flag: 'Turn on / off',
   ask: 'Ask AI about the selected words', 'ask.s': 'Ask AI',
   'req.open': 'Requests to AI (edit / done / delete)', 'req.edit': 'Edit', 'req.done': 'Done', 'req.del': 'Delete', 'req.nav': '{n} request(s) to AI',
@@ -125,9 +125,9 @@ css.textContent = [
   // 目次の頼みの件数
   '.jh-host-navreq{flex:none;margin-left:auto;min-width:16px;height:16px;padding:0 5px;box-sizing:border-box;border-radius:8px;background:#fde68a;color:#92400e;font:600 10px/16px system-ui,sans-serif;text-align:center;font-style:normal}',
   '.jh-host-tools{position:fixed;z-index:2147483646;display:none;gap:1px;padding:2px;border-radius:6px;background:#1f2937;box-shadow:0 2px 8px rgba(0,0,0,.25);font:13px/1 system-ui,sans-serif}',
-  '.jh-host-tools button{all:unset;cursor:pointer;color:#e5e7eb;padding:5px 9px;border-radius:4px;white-space:nowrap}',
+  '.jh-host-tools button{all:unset;box-sizing:border-box;min-width:28px;text-align:center;cursor:pointer;color:#e5e7eb;padding:7px 9px;border-radius:4px;white-space:nowrap}',
   '.jh-host-tools button:hover{background:#374151;color:#fff}',
-  '.jh-host-tools .jh-host-part{color:#9ca3af;padding:4px 6px;font-family:ui-monospace,monospace;cursor:default}',
+  '.jh-host-tools .jh-host-part{color:#9ca3af;align-self:center;padding:4px 6px;font-family:ui-monospace,monospace;cursor:default}',
   '.jh-host-tools button[data-act=delete]{margin-left:14px}',
   '.jh-host-tools .jh-host-sep{width:1px;margin:3px 4px;background:#4b5563}',
   '.jh-host-tools button[data-act^=row],.jh-host-tools button[data-act^=col]{font-size:12px;color:#cbd5e1}',
@@ -147,7 +147,7 @@ css.textContent = [
   '.jh-host-ghost{opacity:.35}',
   // 項目を動かしている間は、動かせる範囲 (その部品) に薄く色を付ける
   '.jh-host-scope{box-shadow:0 0 0 6px rgba(37,99,235,.10),inset 0 0 0 9999px rgba(37,99,235,.04) !important;border-radius:4px}',
-  '#jh-host-ask{all:unset;position:fixed;z-index:2147483647;display:none;padding:5px 10px;border-radius:6px;background:#1f2937;color:#fff;font:12px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);white-space:nowrap}',
+  '#jh-host-ask{all:unset;position:fixed;z-index:2147483647;display:none;padding:8px 13px;border-radius:6px;background:#1f2937;color:#fff;font:13px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);white-space:nowrap}',
   '#jh-host-ask:hover{background:#374151}',
   // 図の文字 (ノード・矢印のラベル) はクリックで直す。上に入力の枠を重ねる
   'html.jh-host-edit [data-jh-part] .dg-node text,html.jh-host-edit [data-jh-part] .dg-edge text{cursor:text}',
@@ -173,7 +173,7 @@ function fieldEl(t){ return t && t.closest ? t.closest('[data-jh-field],[data-jh
 function where(el){ return { id: el.getAttribute('data-jh-id'), field: el.getAttribute('data-jh-field'), doc: el.getAttribute('data-jh-doc') }; }
 function same(el, d){ var w = where(el); return w.id === (d.id == null ? null : d.id) && w.field === (d.field == null ? null : d.field) && w.doc === (d.doc == null ? null : d.doc); }
 
-// ブロックの取っ手 (文字を直すモードで、マウスを載せたブロックの右上に出す)
+// ブロックの取っ手 (文字を直すモードで、マウスを載せたブロックの右横に出す。余白がなければ右上)
 var bar = document.createElement('div');
 bar.id = 'jh-host-bar'; bar.className = 'jh-host-tools';
 function mk(tag, id, text){ var e = document.createElement(tag); e.id = id; e.textContent = text; return e; }
@@ -211,13 +211,61 @@ function barButtons(kind){
 barButtons('');
 function hideItem(){ igrip.style.display = 'none'; ibar.style.display = 'none'; hoverItem = null; }
 function hideBar(){
+  clearTimeout(swapTimer); swapTimer = null;
   bar.style.display = 'none';
   grip.style.display = 'none';
   hideItem();
   hoverEl = null; hoverItems = [];
 }
 function place(e, left, top){ e.style.left = Math.round(left) + 'px'; e.style.top = Math.round(top) + 'px'; }
-function showBar(el){
+// ブロックの右横の余白が、帯を出せるだけ空いているか (段組みの隣の列など、ほかのブロックの上には出さない)
+function freeRight(el, left, top, w, h){
+  if (left + w + 4 > (root.clientWidth || window.innerWidth)) return false;
+  return [[left + 2, top + 2], [left + w - 2, top + h - 2], [left + w / 2, top + h / 2]].every(function(p){
+    var t = document.elementFromPoint(p[0], p[1]);
+    if (!t) return false;
+    var b = isTool(t) ? null : blockEl(t);
+    return !b || (b !== el && b.contains(el));
+  });
+}
+// 右横に出すときの左端。頼みの吹き出しがあれば、その右
+function rightOf(el, r){
+  var x = r.right + 8;
+  bubbles.forEach(function(b){ if (b._jh.el === el && b.style.display !== 'none') x = Math.max(x, b.getBoundingClientRect().right + 6); });
+  return x;
+}
+// マウスが e (帯・取っ手) の方へ動いているか。少し前の位置と今の位置を結んだ先が、e のまわり (40px) を通るかで見る
+var trail = [];
+function track(ev){
+  var now = Date.now();
+  trail.push({ x: ev.clientX, y: ev.clientY, t: now });
+  while (trail.length > 2 && now - trail[0].t > 120) trail.shift();
+}
+function aimsAt(e){
+  if (!e || e.style.display === 'none' || !e.parentNode || trail.length < 2) return false;
+  var a = trail[0], b = trail[trail.length - 1], dx = b.x - a.x, dy = b.y - a.y, q = e.getBoundingClientRect(), m = 40;
+  if (b.x >= q.left - 12 && b.x <= q.right + 12 && b.y >= q.top - 12 && b.y <= q.bottom + 12) return true;
+  if (Math.abs(dx) + Math.abs(dy) < 2) return false;
+  var lo = 0, hi = Infinity;
+  function slab(o, d, from, to){
+    if (!d) { if (o < from || o > to) hi = -1; return; }
+    var t1 = (from - o) / d, t2 = (to - o) / d;
+    lo = Math.max(lo, Math.min(t1, t2)); hi = Math.min(hi, Math.max(t1, t2));
+  }
+  slab(b.x, dx, q.left - m, q.right + m); slab(b.y, dy, q.top - m, q.bottom + m);
+  return lo <= hi;
+}
+// 別のブロックに載っても、すぐには移さない場合: 隙間 (外側のブロック) に出ただけのときと、帯・取っ手へ向かっているとき。
+// そのまま止まっていれば、少し待ってから移す
+var swapTimer = null;
+function keepBar(el){ return !!hoverEl && (el.contains(hoverEl) || aimsAt(bar) || aimsAt(grip) || aimsAt(igrip) || aimsAt(ibar)); }
+function wantBar(el, y){
+  clearTimeout(swapTimer); swapTimer = null;
+  if (el === hoverEl) return;
+  if (!keepBar(el)) { showBar(el, y); return; }
+  swapTimer = setTimeout(function(){ swapTimer = null; if (editOn && !cur && !drag && !menuOpen && hoverEl && el.isConnected) showBar(el, y); }, 350);
+}
+function showBar(el, y){
   if (hoverEl === el) return;
   hideItem();
   hoverEl = el;
@@ -235,6 +283,12 @@ function showBar(el){
   var r = el.getBoundingClientRect(), w = bar.offsetWidth, h = bar.offsetHeight;
   var top = r.top - h - 2; if (top < 2) top = Math.max(2, r.top + 2);
   var left = Math.min(window.innerWidth - w - 4, Math.max(4, r.right - w));
+  // 右横の余白が空いていれば、マウスと同じ高さでそこに出す (真横に動かすだけで届き、前の行も隠さない)。
+  // 空いていなければ、ブロックの右上
+  var sideTop = Math.min(Math.max(r.top, y == null ? r.top : y - h / 2), Math.max(r.top, r.bottom - h));
+  sideTop = Math.max(2, Math.min(sideTop, window.innerHeight - h - 2));
+  var side = rightOf(el, r);
+  if (freeRight(el, side, sideTop, w, h)) { left = side; top = sideTop; }
   place(bar, left, top);
   // 左の取っ手 (表紙は動かせないので出さない)
   if (k !== 'cover') {
@@ -290,6 +344,7 @@ function showItemFor(t){
   var best = null;
   hoverItems.forEach(function(it){ if (it.el.contains(t) && (!best || best.el.contains(it.el))) best = it; });
   if (!best || best === hoverItem) return;
+  if (hoverItem && (aimsAt(ibar) || aimsAt(igrip))) return;
   hideItem();
   hoverItem = best;
   attach(igrip);
@@ -392,7 +447,15 @@ function endDrag(cancel){
   var d = drag; drag = null;
   root.classList.remove('jh-host-dragging'); noDrop(false); drop.style.display = 'none';
   d.el.classList.remove('jh-host-ghost'); d.block.classList.remove('jh-host-scope');
-  if (!d.moved) { if (d.kind === 'item' && !cancel) showIbar(); return; }
+  if (!d.moved) {
+    if (cancel) return;
+    if (d.kind === 'item') { showIbar(); return; }
+    // ブロックの取っ手を押しただけなら、右クリックと同じメニューを開く (開いた後は、マウスを動かしても逃げない)
+    var gr = grip.getBoundingClientRect();
+    hideBar();
+    openMenu({ target: d.block, clientX: gr.right + 4, clientY: gr.top }, d.block);
+    return;
+  }
   hideBar();
   if (cancel) return;
   var id = d.block.getAttribute('data-jh-id');
@@ -402,6 +465,21 @@ function endDrag(cancel){
 window.addEventListener('mouseup', function(ev){ if (drag) { ev.preventDefault(); endDrag(false); } }, true);
 
 // ---- 選んだ文言に AI の頼みを付ける (欄の中で文字を選ぶとボタンが出る) ----
+// 選んだ範囲の行のうち、マウスを離した所にいちばん近い行 (何行も選んだとき、ボタンが遠くに出ないように)
+var upAt = null, downField = null;
+function nearRect(range){
+  var all = range.getBoundingClientRect();
+  if (!upAt || !range.getClientRects) return { top: all.top, bottom: all.bottom, x: all.left + all.width / 2 };
+  var best = null, bd = Infinity;
+  Array.prototype.forEach.call(range.getClientRects(), function(q){
+    var d = Math.max(0, q.top - upAt.y, upAt.y - q.bottom);
+    if (q.width && d < bd) { bd = d; best = q; }
+  });
+  if (!best || bd > 40) return { top: all.top, bottom: all.bottom, x: all.left + all.width / 2 };
+  return { top: best.top, bottom: best.bottom, x: Math.min(best.right, Math.max(best.left, upAt.x)) };
+}
+document.addEventListener('mousedown', function(ev){ if (!isTool(ev.target)) { downField = fieldEl(ev.target); upAt = null; } }, true);
+document.addEventListener('mouseup', function(ev){ if (!isTool(ev.target)) upAt = { x: ev.clientX, y: ev.clientY }; }, true);
 function selField(){
   var s = window.getSelection();
   if (!s || s.isCollapsed || !s.rangeCount) return null;
@@ -409,7 +487,7 @@ function selField(){
   var a = of(s.anchorNode);
   if (!a || a !== of(s.focusNode) || !a.getAttribute('data-jh-id')) return null;
   var q = s.toString().replace(/\\s+/g, ' ').trim();
-  return q ? { el: a, quote: q, rect: s.getRangeAt(0).getBoundingClientRect() } : null;
+  return q ? { el: a, quote: q, rect: nearRect(s.getRangeAt(0)) } : null;
 }
 function updateAsk(){
   var f = drag ? null : selField();
@@ -425,11 +503,14 @@ function updateAsk(){
       ask.style.display = 'block';
       var r = cur.el.getBoundingClientRect(), hh = ask.offsetHeight, tt = r.top - hh - 4;
       if (tt < 2) tt = r.bottom + 4;
-      place(ask, Math.min(window.innerWidth - ask.offsetWidth - 4, Math.max(4, r.right - ask.offsetWidth)), tt);
+      var ax = rightOf(cur.el, r);
+      if (freeRight(blockEl(cur.el) || cur.el, ax, r.top, ask.offsetWidth, hh)) place(ask, ax, r.top);
+      else place(ask, Math.min(window.innerWidth - ask.offsetWidth - 4, Math.max(4, r.right - ask.offsetWidth)), tt);
       return;
     }
   }
   if (!f) { ask.style.display = 'none'; askFor = null; return; }
+  hideBar();
   var w = where(f.el);
   askFor = { id: w.id, field: w.field, quote: f.quote };
   attach(ask);
@@ -437,7 +518,7 @@ function updateAsk(){
   ask.style.display = 'block';
   var h = ask.offsetHeight, top = f.rect.top - h - 6;
   if (top < 2) top = f.rect.bottom + 6;
-  place(ask, Math.min(window.innerWidth - ask.offsetWidth - 4, Math.max(4, f.rect.left + f.rect.width / 2 - ask.offsetWidth / 2)), top);
+  place(ask, Math.min(window.innerWidth - ask.offsetWidth - 4, Math.max(4, f.rect.x - ask.offsetWidth / 2)), top);
 }
 document.addEventListener('selectionchange', function(){ clearTimeout(askTimer); askTimer = setTimeout(updateAsk, 150); });
 ask.addEventListener('mousedown', function(ev){ ev.preventDefault(); ev.stopPropagation(); }, true);
@@ -620,10 +701,13 @@ bar.addEventListener('click', function(ev){
 }, true);
 document.addEventListener('mousemove', function(ev){
   if (drag) { dragMove(ev); return; }
-  if (!editOn || cur) return;
-  if (isTool(ev.target)) return;
+  track(ev);
+  if (!editOn || cur || menuOpen) return;
+  // 文言を選んでいる間は「AI に頼む」だけを出す (ブロックの帯と重なって押しにくいため)
+  if (askFor && askFor.quote) return;
+  if (isTool(ev.target)) { clearTimeout(swapTimer); swapTimer = null; return; }
   var el = blockEl(ev.target) || (ev.target.closest ? ev.target.closest('.jh-cover') : null);
-  if (el) showBar(el);
+  if (el) wantBar(el, ev.clientY); else { clearTimeout(swapTimer); swapTimer = null; }
   if (hoverEl) showItemFor(ev.target);
   // 表のセル (rows.行.列 / columns.列) を覚えておく (取っ手の行・列のボタンの基準)
   var cell = ev.target.closest ? ev.target.closest('td[data-jh-field],th[data-jh-field]') : null;
@@ -852,6 +936,8 @@ document.addEventListener('click', function(ev){
   if (fg) { ev.preventDefault(); ev.stopPropagation(); figStart(fg); return; }
   var el = fieldEl(ev.target);
   if (cur && el === cur.el) return;
+  // 直している欄の中から文字を選び、欄の外でマウスを離しただけなら、確定しない (選んだ文言と「AI に頼む」が消えるため)
+  if (cur && downField === cur.el) return;
   // 文字を選んだところ (AI に頼むボタンを出す) は、直し始めない
   var sel = window.getSelection();
   if (!cur && el && sel && !sel.isCollapsed && el.contains(sel.anchorNode)) return;

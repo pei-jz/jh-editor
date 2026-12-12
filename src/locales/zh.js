@@ -1257,7 +1257,7 @@ export default {
     'Edit the request to AI': '修改给 AI 的请求',
     'Change what this request asks': '修改请求内容',
     'Show the block. Double-click to edit the request.': '显示该块。双击可修改请求',
-    'Drag to move this block': '按住拖动即可移动此块',
+    'Drag to move this block. Click for the menu.': '按住拖动即可移动此块。点击打开菜单',
     'Drag to move within this part. Click for more.': '按住拖动即可在此部件内移动。点击查看更多操作',
     'Add an item below': '在下方添加项目',
     'Delete this item': '删除此项目',

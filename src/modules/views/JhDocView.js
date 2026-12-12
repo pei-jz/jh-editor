@@ -464,7 +464,7 @@ export class JhDocView extends BaseView {
                 data: t('Edit the data of this figure in a table'), 'data.s': t('Data'),
                 dataParts: this._dataParts(),
                     items: this._itemShapes(),
-                    grip: t('Drag to move this block'), igrip: t('Drag to move within this part. Click for more.'),
+                    grip: t('Drag to move this block. Click for the menu.'), igrip: t('Drag to move within this part. Click for more.'),
                     'item-add': t('Add an item below'), 'item-del': t('Delete this item'), flag: t('Turn on / off'),
                     'flag.required': t('Required'), 'flag.accent': t('Accent'),
                     ask: t('Ask AI about the selected words'), 'ask.s': t('Ask AI about this'),

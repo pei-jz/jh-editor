@@ -1257,7 +1257,7 @@ export default {
     'Edit the request to AI': 'AI への頼みを直す',
     'Change what this request asks': '頼みの文を直す',
     'Show the block. Double-click to edit the request.': 'ブロックを表示。ダブルクリックで頼みを直す',
-    'Drag to move this block': '掴んでドラッグすると、このブロックを動かせます',
+    'Drag to move this block. Click for the menu.': '掴んでドラッグすると、このブロックを動かせます。クリックでメニュー',
     'Drag to move within this part. Click for more.': '掴んでドラッグすると、この部品の中で動かせます。クリックでほかの操作',
     'Add an item below': '下に項目を足す',
     'Delete this item': 'この項目を消す',

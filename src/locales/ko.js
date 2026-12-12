@@ -1257,7 +1257,7 @@ export default {
     'Edit the request to AI': 'AI 요청 수정',
     'Change what this request asks': '요청 문구 수정',
     'Show the block. Double-click to edit the request.': '블록 표시. 더블클릭하면 요청을 수정',
-    'Drag to move this block': '잡고 드래그하면 이 블록을 옮길 수 있습니다',
+    'Drag to move this block. Click for the menu.': '잡고 드래그하면 이 블록을 옮길 수 있습니다. 클릭하면 메뉴',
     'Drag to move within this part. Click for more.': '잡고 드래그하면 이 부품 안에서 옮길 수 있습니다. 클릭하면 다른 작업',
     'Add an item below': '아래에 항목 추가',
     'Delete this item': '이 항목 삭제',
