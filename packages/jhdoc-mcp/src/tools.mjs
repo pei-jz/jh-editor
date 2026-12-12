@@ -28,7 +28,7 @@ import {
   loadCatalog, parseSource, LoadError, validate, render, ValidationError, builtinThemes, loadPrevious,
   listBlueprints, findBlueprint, docFromBlueprint, diffDocs, diffSummary, checkCustomTheme, loadCustomTheme,
   withCustomParts, defaultableKeys, checkPartDefaults, checkCustomPart,
-  DOC_NAME, sourceFromHtml, applyEditsToDoc, replaceSourceInHtml, engineModeOf, writeEngineFiles,
+  DOC_NAME, skim, MAX_POINTS, sourceFromHtml, applyEditsToDoc, replaceSourceInHtml, engineModeOf, writeEngineFiles,
 } from '../../jhdoc/src/index.js';
 import { patchSource, PatchError } from '../../jhdoc/src/patch.js';
 import { walkBlocks } from '../../jhdoc/src/walk.js';
@@ -135,6 +135,13 @@ function withEdits(read, catalog, abs) {
   return patchSource(read.src, read.edits, catalog, { baseDir: path.dirname(abs), validate: false }).text;
 }
 
+const SKIM_LABEL = { title: '題', subtitle: '副題', point: '要点', section: '章', slide: 'スライド', callout: '囲み' };
+/** 拾い読みで目に入る 1 か所を 1 行にする (AI が読む量を減らし、読み手と同じ順で読めるように) */
+function skimLine(s) {
+  const kind = SKIM_LABEL[s.kind] || `図表 ${s.kind}`;
+  return `[${kind}${s.id ? ' #' + s.id : ''}] ${s.text}${s.kind === 'section' ? ` — ${s.lead || '(一言なし)'}` : ''}${s.at ? ` → #${s.at}` : ''}`;
+}
+
 /** ブロックの木 (id・部品・題) */
 /** まだ済んでいない頼み (requests の status: open) */
 function openRequests(doc) {
@@ -192,7 +199,7 @@ function diffForAi(d, after, catalog) {
 export function createTools({ root = process.cwd(), roots = [], getRoot = null, getRoots = null } = {}) {
   const tools = {
     get_guide: {
-      description: '資料を書く前に必ず呼ぶ。型 (slides / document) の説明、データの書き方の規則、部品カタログ (各部品の使いどころ・避けること)、ひな形の一覧を返す。parts に部品名を渡すとその部品のスキーマと見本、blueprint にひな形の id を渡すとそのひな形の書き方の規則も返す。',
+      description: '資料を書く前に必ず呼ぶ。重点の決め方 (emphasis: 読み手に残すことを先に決め、それに合う形を選ぶ)、型 (slides / document) の説明、データの書き方の規則、部品カタログ (各部品の使いどころ・避けること)、ひな形の一覧を返す。parts に部品名を渡すとその部品のスキーマと見本、blueprint にひな形の id を渡すとそのひな形の書き方の規則も返す。',
       inputSchema: {
         type: z.enum(['slides', 'document']).optional().describe('作る資料の型。省略すると両方'),
         parts: z.array(z.string()).optional().describe('スキーマと見本を見たい部品名 (例: ["card", "diagram"])'),
@@ -206,6 +213,7 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
         const customList = [...catalog.parts.values()].filter((p) => p.custom);
         const bps = listBlueprints({ dirs: env.blueprintDirs }).blueprints.filter((b) => !type || b.type === type);
         const out = {
+          emphasis: EMPHASIS,
           rules: GUIDE_RULES,
           types: {
             slides: 'スライド。body の最上位は slide だけ。slide の children に部品を置く。step: n で → キーの n 回目に出す',
@@ -270,13 +278,17 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
         blueprint: z.string().optional().describe('ひな形の id (list_blueprints)'),
         type: z.enum(['slides', 'document']).optional().describe('ひな形を使わないときの型'),
         title: z.string().min(1),
+        reader: z.string().optional().describe('誰が、どんなときに読むか (例: リリースを承認する部長。5 分で判断する)。分からなければユーザーに聞く'),
+        goal: z.string().optional().describe('読んだ人に、何を分かって・決めて・してほしいか (例: 今週の公開を承認する)'),
+        points: z.array(z.string().min(1)).max(MAX_POINTS).optional().describe('必須。読み手に残したいことを、大事な順に 1〜3 個。1 つ 50 文字までの言い切る文 (例: 「保存の失敗は 3 件とも同じ原因」。「保存の失敗について」は不可)。文書の一番上に出る。4 つ以上あるなら、どれが一番困るかで選ぶ'),
         subtitle: z.string().optional(),
         theme: z.string().optional().describe('テーマ (同梱: default / corporate / dark / mono / pop、J.H のアプリと同じ色の jh-light / jh-dark / jh-paper (白黒) / jh-old-paper / jh-washi / jh-kakejiku、または themes/ の自作テーマ)'),
         docNo: z.string().optional().describe('document の文書番号'),
         author: z.string().optional(),
         overwrite: z.boolean().optional().describe('既にあるファイルを上書きする (既定 false)'),
       },
-      async handler({ file, blueprint, type, title, subtitle, theme, docNo, author, overwrite }, env) {
+      async handler({ file, blueprint, type, title, subtitle, theme, docNo, author, overwrite, reader, goal, points }, env) {
+        if (!points?.length) throw new ToolError('points (読み手に残したいことを大事な順に 1〜3 個) を決めてから作ってください。全部が大事なままでは、何も伝わりません', { how: EMPHASIS.steps.slice(0, 2) });
         const abs = env.resolve(file, { doc: true });
         if (fs.existsSync(abs) && !overwrite) throw new ToolError(`既にあります: ${env.rel(abs)} (上書きするなら overwrite: true)`);
         let doc;
@@ -298,6 +310,11 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
               { id: 'intro', part: 'section', title: '目的', children: [{ id: 'intro-body', part: 'placeholder', intent: 'この文書の目的と範囲' }] },
             ];
         }
+        doc.meta.focus = { ...(reader ? { reader } : {}), ...(goal ? { goal } : {}), points: points.map((t) => ({ text: t })) };
+        // 要点は一番最初に見える所へ: 文書は本文の頭、スライドは表紙の次
+        const kp = { id: 'keypoints', part: 'keypoints' };
+        if (doc.type === 'slides') doc.body.splice(doc.body[0]?.layout === 'title' ? 1 : 0, 0, { id: 'keypoints-slide', part: 'slide', title: '要点', children: [kp] });
+        else doc.body.unshift(kp);
         const catalog = await loadCatalog();
         const v = validate(doc, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs, partDirs: env.partDirs });
         if (!v.ok) throw new ToolError('文書を作れません', { errors: brief(v.errors) });
@@ -309,7 +326,7 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
           file: env.rel(abs),
           outline: outline(doc, catalog),
           ...(bp ? { rules: bp.rules } : {}),
-          next: '未記入の場所 (placeholder) を patch_doc の replace で中身に置き換え、validate_doc → render_doc → audit_doc で確かめる',
+          next: '1) 章ごとに lead (その章の結論を 1 文) を書く 2) 未記入の場所 (placeholder) を patch_doc の replace で中身に置き換える 3) 要点ごとに、根拠の章か図の id を set-doc の meta.focus.points.N.at に書く 4) skim_doc で、拾い読みだけで伝わるかを確かめる 5) render_doc → audit_doc',
         });
       },
     },
@@ -380,6 +397,7 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
           ...(ops.some((o) => o.op === 'bump') ? { version: r.doc.meta.version, revision: r.doc.meta.revisions?.[0] } : {}),
           ...(r.reformatted.length ? { reformatted: r.reformatted, note: 'これらの操作は原文の差し替えができず、書式を整え直した' } : {}),
           warnings: brief(r.warnings),
+          ...(r.doc.meta?.focus ? {} : { focus: '要点 (meta.focus) がまだない文書です。大きく書き足すときは、先に set-doc で決めてください' }),
           ...(dry_run ? { source: r.text } : {}),
         });
       },
@@ -394,6 +412,33 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
         const catalog = await loadCatalog();
         const v = validate(doc, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs, partDirs: env.partDirs });
         return result({ file: env.rel(abs), ok: v.ok, errors: brief(v.errors), warnings: brief(v.warnings) });
+      },
+    },
+
+    skim_doc: {
+      description: '急いでいる人が拾い読みしたときに目に入る所だけ (題・要点・章の題と一言・図の題・囲み) を、出てくる順に返す。本文は返さない。書き終えたら必ず呼び、これだけを読んで goal が伝わるかを自分で判断する。伝わらなければ、本文を足すのではなく、要点・lead・図を直す。重みの崩れ (文の壁・強調のしすぎ・要点と関係ない長い章など) も issues で返す。',
+      inputSchema: { file: z.string() },
+      async handler({ file }, env) {
+        const abs = env.resolve(file, { doc: true });
+        const { doc } = env.read(abs);
+        const { catalog } = withCustomParts(await loadCatalog(), env.partDirs);
+        const r = skim(doc, catalog);
+        return result({
+          file: env.rel(abs),
+          ...(r.focus ? { reader: r.focus.reader, goal: r.focus.goal } : {}),
+          skim: r.skim.map(skimLine),
+          seconds: r.seconds,
+          fullReadMinutes: r.minutes,
+          weight: r.weight,
+          issues: r.issues,
+          check: [
+            r.focus?.goal ? `skim だけを読んで、「${r.focus.goal}」ができるか` : 'skim だけを読んで、読み手が何をすればよいか分かるか',
+            '題と lead が、話題の名前ではなく、分かったことを言っているか',
+            '要点と lead が、本文の事実より強くなっていないか (「必ず」「だけ」、未確認を断定にしたもの)',
+            '要点の 1 つ目が、読み手に一番困ることか。ほかと同じ重さになっていないか',
+            'なくても goal に困らない段落はどれか (消すか、more に入れる)',
+          ],
+        });
       },
     },
 
@@ -602,6 +647,43 @@ function customThemeIds(env) {
   }
   return out;
 }
+
+/** 重点の決め方。get_guide の一番最初に返す */
+export const EMPHASIS = {
+  why: '正しいことを全部、同じ重さで並べた文書は、読み手が大事な所を探すことになる。書く量ではなく、重さの差を付ける。図にするのも、要点を速く伝えるため',
+  steps: [
+    '読み手と goal を決める: 誰が、読んだあと何をするか。goal に要らないことは書かない',
+    '要点を 1〜3 個選ぶ: 「1 つしか覚えてもらえないなら何か」を 1 番にする。言い切る文にする (「性能について」→「検索は 500ms を超えると使われない」)。create_doc の points に渡す',
+    '章ごとに lead を書く: その章の結論を 1 文で。題と lead だけをつないで読んで、話が通るようにする',
+    '伝えたいことに合う形を選ぶ (forms)。形にできるものを文で説明しない。図を置いたら、同じことを文でくり返さない',
+    '言い切っても、事実を強めない: 元の資料にない「必ず」「だけ」「すべて」を足さない。確かめていないことは「未確認」のまま短くする',
+    '細かい話を more に畳む: 経緯・例外・全部の一覧・計算の内訳。全員に要る注意は畳まない',
+    'skim_doc で、拾い読みだけで goal に届くかを確かめる。足りなければ本文を増やさず、要点・lead・図を直す',
+  ],
+  levels: {
+    '1 要点': 'keypoints (meta.focus.points)。3 つまで。文書の一番上',
+    '2 拾い読み': '章の題と lead・図の caption・callout。callout は読み飛ばすと困るものだけ (章の数まで)',
+    '3 本文': '根拠。太字は 1 段落に 1 か所まで',
+    '4 細かい話': 'more に畳む',
+  },
+  forms: {
+    '全体のつながり': 'system-map / diagram',
+    '順番・やり取り': 'diagram (steps の note)・seq-diagram。担当が分かれるなら swimlane',
+    '上下の構成': 'layers',
+    '数の増え方': 'chart の line・area',
+    '大きさの比べ・順位': 'chart の hbar・bar',
+    '増減の理由': 'chart の waterfall',
+    '内訳': 'chart の stacked・share',
+    '目標に届いたか': 'chart の bullet',
+    '良くなった度合い': 'chart の dumbbell。画面なら compare',
+    '1〜4 個の数字': 'stats',
+    '選ぶための比べ': 'table (勧める行を accentRows)',
+    '実行すること': 'procedure',
+    '決めたことと理由': 'card か table を 1 件 1 行',
+    '条件や値を引く': 'deflist・table (filter)',
+  },
+  limits: '文だけを 400 文字より長く続けない。要点の根拠でない章を、全体の 3 割より大きくしない',
+};
 
 export const GUIDE_RULES = [
   'データ (YAML) だけを書く。HTML・CSS・JS は書けない (文字に書いた <b> などは文字のまま出る)',

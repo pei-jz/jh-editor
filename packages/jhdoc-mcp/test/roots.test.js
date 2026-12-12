@@ -20,17 +20,17 @@ describe('作業フォルダ', () => {
   it('--root で足したフォルダには絶対パスで書け、相対パスは最初のフォルダから数える', async () => {
     const tools = createTools({ root: a, roots: [b] });
     const inB = path.join(b, 'out.jhdoc.yaml');
-    const r1 = await tools.create_doc.handler({ file: inB, type: 'document', title: '作業フォルダの確認' });
+    const r1 = await tools.create_doc.handler({ file: inB, type: 'document', title: '作業フォルダの確認', points: ['要点を言い切る'] });
     expect(r1.isError, text(r1)).toBeFalsy();
     expect(fs.existsSync(inB)).toBe(true);
-    const r2 = await tools.create_doc.handler({ file: 'rel.jhdoc.yaml', type: 'document', title: '作業フォルダの確認' });
+    const r2 = await tools.create_doc.handler({ file: 'rel.jhdoc.yaml', type: 'document', title: '作業フォルダの確認', points: ['要点を言い切る'] });
     expect(r2.isError, text(r2)).toBeFalsy();
     expect(fs.existsSync(path.join(a, 'rel.jhdoc.yaml'))).toBe(true);
   });
 
   it('どの作業フォルダにも入らない場所には書けない (使えるフォルダを示す)', async () => {
     const tools = createTools({ root: a, roots: [b] });
-    const r = await tools.create_doc.handler({ file: path.join(c, 'x.jhdoc.yaml'), type: 'document', title: '作業フォルダの確認' });
+    const r = await tools.create_doc.handler({ file: path.join(c, 'x.jhdoc.yaml'), type: 'document', title: '作業フォルダの確認', points: ['要点を言い切る'] });
     expect(r.isError).toBe(true);
     expect(text(r)).toContain('使えるフォルダ');
     expect(fs.existsSync(path.join(c, 'x.jhdoc.yaml'))).toBe(false);
@@ -38,10 +38,10 @@ describe('作業フォルダ', () => {
 
   it('クライアントの roots があっても、--root のフォルダはいつも使える', async () => {
     const tools = createTools({ root: a, getRoots: async () => [c] });
-    const r1 = await tools.create_doc.handler({ file: 'in-c.jhdoc.yaml', type: 'document', title: '作業フォルダの確認' });
+    const r1 = await tools.create_doc.handler({ file: 'in-c.jhdoc.yaml', type: 'document', title: '作業フォルダの確認', points: ['要点を言い切る'] });
     expect(r1.isError, text(r1)).toBeFalsy();
     expect(fs.existsSync(path.join(c, 'in-c.jhdoc.yaml'))).toBe(true);
-    const r2 = await tools.create_doc.handler({ file: path.join(a, 'in-a.jhdoc.yaml'), type: 'document', title: '作業フォルダの確認' });
+    const r2 = await tools.create_doc.handler({ file: path.join(a, 'in-a.jhdoc.yaml'), type: 'document', title: '作業フォルダの確認', points: ['要点を言い切る'] });
     expect(r2.isError, text(r2)).toBeFalsy();
   });
 

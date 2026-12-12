@@ -35,7 +35,7 @@ async function call(name, args) {
 describe('jhdoc MCP', () => {
   it('仕様 12 章の道具を出す', async () => {
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(['audit_doc', 'create_doc', 'create_part', 'create_theme', 'diff_doc', 'get_guide', 'list_blueprints', 'patch_doc', 'preview_themes', 'read_doc', 'render_doc', 'screenshot_doc', 'validate_doc']);
+    expect(tools.map((t) => t.name).sort()).toEqual(['audit_doc', 'create_doc', 'create_part', 'create_theme', 'diff_doc', 'get_guide', 'list_blueprints', 'patch_doc', 'preview_themes', 'read_doc', 'render_doc', 'screenshot_doc', 'skim_doc', 'validate_doc']);
   });
 
   it('get_guide: 規則と部品カタログ、指定した部品のスキーマと見本', async () => {
@@ -48,7 +48,7 @@ describe('jhdoc MCP', () => {
   });
 
   it('頼み (requests): 人が残した頼みを read_doc で読み、直したら resolve-request で済みにする', async () => {
-    await call('create_doc', { file: 'req.jhdoc.yaml', type: 'document', title: '頼み' });
+    await call('create_doc', { file: 'req.jhdoc.yaml', type: 'document', title: '頼み', points: ['要点を言い切る'] });
     const added = await call('patch_doc', { file: 'req.jhdoc.yaml', ops: [{ op: 'request', target: 'intro', text: '題をもっと具体的に' }] });
     expect(added.isError).toBeFalsy();
     const whole = await call('read_doc', { file: 'req.jhdoc.yaml' });
@@ -77,17 +77,30 @@ describe('jhdoc MCP', () => {
     expect(g.json.customParts['x-risk'].params.risk).toEqual({ label: 'リスク', required: true });
     expect(g.json.partDefaults.card.variant).toEqual(['accent', 'dim']);
     expect(g.json.details['x-risk'].template).toHaveLength(2);
-    await call('create_doc', { file: 'risk.jhdoc.yaml', type: 'document', title: 'リスク' });
+    await call('create_doc', { file: 'risk.jhdoc.yaml', type: 'document', title: 'リスク', points: ['要点を言い切る'] });
     const p = await call('patch_doc', { file: 'risk.jhdoc.yaml', ops: [{ op: 'insert', parent: 'intro', block: { id: 'r1', part: 'x-risk', risk: '人が足りない', action: '外部に頼む' } }] });
     expect(p.isError).toBeFalsy();
     const r = await call('render_doc', { file: 'risk.jhdoc.yaml' });
     expect(r.isError).toBeFalsy();
   });
 
+  it('要点を決めないと作れない。skim_doc は拾い読みで目に入る所だけを返す', async () => {
+    const no = await call('create_doc', { file: 'nopoint.jhdoc', type: 'document', title: '要点なし' });
+    expect(no.isError).toBe(true);
+    expect(fs.existsSync(path.join(dir, 'nopoint.jhdoc'))).toBe(false);
+    const made = await call('create_doc', { file: 'point.jhdoc', type: 'slides', title: '要点あり', goal: '公開を承認する', points: ['公開してよい', '残りは 1 件'] });
+    expect(made.isError).toBeFalsy();
+    expect(made.json.outline.some((n) => n.id === 'keypoints-slide')).toBe(true);
+    const s = await call('skim_doc', { file: 'point.jhdoc' });
+    expect(s.json.skim).toContain('[要点] 公開してよい');
+    expect(s.json.check[0]).toContain('公開を承認する');
+    expect(s.json.issues.some((x) => x.code === 'no-proof')).toBe(true);
+  });
+
   it('create_doc → patch_doc → validate_doc → read_doc → render_doc', async () => {
-    const created = await call('create_doc', { file: 'docs/plan.jhdoc.yaml', type: 'document', title: '計画', docNo: 'P-1' });
+    const created = await call('create_doc', { file: 'docs/plan.jhdoc.yaml', type: 'document', title: '計画', points: ['要点を言い切る'], docNo: 'P-1' });
     expect(created.isError).toBeFalsy();
-    expect(created.json.outline.map((n) => n.id)).toEqual(['toc', 'intro']);
+    expect(created.json.outline.map((n) => n.id)).toEqual(['keypoints', 'toc', 'intro']);
 
     const patched = await call('patch_doc', {
       file: 'docs/plan.jhdoc.yaml',
@@ -113,7 +126,7 @@ describe('jhdoc MCP', () => {
   });
 
   it('誤りのある書き換えは書き込まず、誤りをブロック id 付きで返す', async () => {
-    await call('create_doc', { file: 'bad.jhdoc.yaml', type: 'slides', title: 'x' });
+    await call('create_doc', { file: 'bad.jhdoc.yaml', type: 'slides', title: 'x', points: ['要点を言い切る'] });
     const before = fs.readFileSync(path.join(dir, 'bad.jhdoc.yaml'), 'utf8');
     const r = await call('patch_doc', { file: 'bad.jhdoc.yaml', ops: [{ op: 'insert', parent: 'cover', block: { id: 'oops', part: 'slider' } }] });
     expect(r.isError).toBe(true);
@@ -125,9 +138,9 @@ describe('jhdoc MCP', () => {
     const outside = await call('read_doc', { file: '../escape.jhdoc.yaml' });
     expect(outside.isError).toBe(true);
     expect(outside.json.error).toMatch(/作業フォルダ/);
-    const notDoc = await call('create_doc', { file: 'x.yaml', type: 'slides', title: 'x' });
+    const notDoc = await call('create_doc', { file: 'x.yaml', type: 'slides', title: 'x', points: ['要点を言い切る'] });
     expect(notDoc.isError).toBe(true);
-    const exists = await call('create_doc', { file: 'bad.jhdoc.yaml', type: 'slides', title: 'x' });
+    const exists = await call('create_doc', { file: 'bad.jhdoc.yaml', type: 'slides', title: 'x', points: ['要点を言い切る'] });
     expect(exists.json.error).toMatch(/既にあります/);
   });
 
@@ -153,7 +166,7 @@ describe('jhdoc MCP (第 4 段階: ひな形・版・差分・自作テーマ・
   });
 
   it('ひな形から作り、中身を入れ、bump して前の版と比べる (diff_doc と render_doc の compare)', async () => {
-    const c = await call('create_doc', { file: 'proc.jhdoc.yaml', blueprint: 'procedure', title: 'リリース手順', docNo: 'OPS-9' });
+    const c = await call('create_doc', { file: 'proc.jhdoc.yaml', blueprint: 'procedure', title: 'リリース手順', points: ['要点を言い切る'], docNo: 'OPS-9' });
     expect(c.isError).toBeFalsy();
     expect(c.json.rules.length).toBeGreaterThan(2);
     fs.copyFileSync(path.join(dir, 'proc.jhdoc.yaml'), path.join(dir, 'proc-v0.1.jhdoc.yaml'));
@@ -198,7 +211,7 @@ describe('jhdoc MCP (第 4 段階: ひな形・版・差分・自作テーマ・
     const c2 = new Client({ name: 'roots', version: '0' }, { capabilities: { roots: { listChanged: false } } });
     c2.setRequestHandler(ListRootsRequestSchema, async () => ({ roots: [{ uri: pathToFileURL(other).href, name: 'other' }] }));
     await c2.connect(b);
-    const r = await c2.callTool({ name: 'create_doc', arguments: { file: 'r.jhdoc.yaml', type: 'slides', title: 'roots' } });
+    const r = await c2.callTool({ name: 'create_doc', arguments: { file: 'r.jhdoc.yaml', type: 'slides', title: 'roots', points: ['要点を言い切る'] } });
     expect(r.isError).toBeFalsy();
     expect(fs.existsSync(path.join(other, 'r.jhdoc.yaml'))).toBe(true);
     expect(fs.existsSync(path.join(dir, 'r.jhdoc.yaml'))).toBe(false);

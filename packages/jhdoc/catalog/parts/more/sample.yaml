@@ -1,0 +1,5 @@
+- id: sample-more
+  part: more
+  title: 計算の内訳
+  children:
+    - { id: sample-more-text, part: text, text: 知りたい人だけが開いて読む細かい話 }

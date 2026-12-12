@@ -1,0 +1,26 @@
+{
+  "name": "more",
+  "since": 1,
+  "children": "required",
+  "variants": [],
+  "caption": null,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "x-jh-edit": "inline"
+      }
+    },
+    "required": [
+      "title"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "知りたい人だけが開く細かい話 (経緯・例外・計算の内訳・全部の一覧)。title に中に何があるかを書く。印刷では開いて出す",
+    "avoid": "全員に要る注意・手順・決定を隠すこと。要点の根拠を入れること",
+    "limits": "1 章に 2 つまで。中に section は置かない"
+  }
+}

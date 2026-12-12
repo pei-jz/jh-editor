@@ -126,7 +126,7 @@ describe('the source inside the HTML', () => {
 
 describe('MCP tools on an HTML document', () => {
   it('creates an HTML document that holds its own source', async () => {
-    const { json, isError } = await call('create_doc', { file: 'made.html', type: 'document', title: 'HTML で作る' });
+    const { json, isError } = await call('create_doc', { file: 'made.html', type: 'document', title: 'HTML で作る', points: ['要点を言い切る'] });
     expect(isError).toBeFalsy();
     const html = fs.readFileSync(path.join(dir, json.file), 'utf8');
     expect(sourceFromHtml(html).format).toBe('yaml');
@@ -159,7 +159,7 @@ describe('MCP tools on an HTML document', () => {
   });
 
   it('refuses to overwrite an HTML document with a copy that has no source', async () => {
-    await call('create_doc', { file: 'keep.html', type: 'document', title: '残す' });
+    await call('create_doc', { file: 'keep.html', type: 'document', title: '残す', points: ['要点を言い切る'] });
     const r = await call('render_doc', { file: 'keep.html', no_source: true });
     expect(r.isError).toBe(true);
     expect(sourceFromHtml(fs.readFileSync(path.join(dir, 'keep.html'), 'utf8'))).not.toBeNull();

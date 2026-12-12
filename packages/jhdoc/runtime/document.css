@@ -83,7 +83,7 @@ html[data-type="document"] {
   [data-jh-part="diagram"], [data-jh-part="swimlane"], [data-jh-part="er-diagram"], [data-jh-part="seq-diagram"],
   [data-jh-part="chart"], [data-jh-part="layers"], [data-jh-part="timeline"], [data-jh-part="flow"], [data-jh-part="stack3d"],
   [data-jh-part="image"], [data-jh-part="code"], [data-jh-part="terminal"],
-  [data-jh-part="system-map"], [data-jh-part="tabs"], [data-jh-part="command"]) { max-width: none; }
+  [data-jh-part="system-map"], [data-jh-part="tabs"], [data-jh-part="command"], [data-jh-part="more"]) { max-width: none; }
 .jh-doc-main > :not(.jh-cover) { scroll-margin-top: calc(var(--bar-h) + 12px); }
 
 /* ---- 表紙 (文書の先頭) ----------------------------------------------------- */
@@ -109,6 +109,8 @@ h5.jh-section-title, h6.jh-section-title { font-size: 1em; }
 @keyframes jh-flash { from { background: var(--emph-bg); } to { background: transparent; } }
 
 /* ---- 文章 ------------------------------------------------------------------ */
+/* 章の一言: 拾い読みする人が、題の次に読む文 */
+.jh-section-lead { margin: 0; font-size: 1.12em; font-weight: 700; line-height: 1.6; text-wrap: pretty; }
 .jh-doc-main :where(p) { margin: 0; }
 .jh-doc-main :where(ul, ol) { margin: 0; }
 .jh-doc-main :where(strong) { font-weight: 700; }
@@ -206,6 +208,8 @@ html[data-type="document"] ::-webkit-scrollbar-button { display: none; height: 0
 .jh-doc .jh-fig > .terminal { height: auto; } /* 端末は中身の行数だけの高さにする */
 .jh-doc .jh-fig > .swimlane .sl-svg { flex: none; height: auto; max-height: 75vh; }
 .jh-fig:fullscreen > .swimlane .sl-svg, .jh-fig.is-full > .swimlane .sl-svg { flex: 1 1 0; height: auto; max-height: none; }
+/* ステップの説明: スライド用の大きさのままだと、文書では図の箱を隠す */
+.jh-doc .dg-caption { left: 0; bottom: 0; max-width: 100%; padding: .4em .9em; border-left-width: 4px; border-radius: 4px; font-size: .95rem; box-shadow: none; }
 /* 文書型にはスライドのステップがないので、図の中の dg-step の目印も使わない */
 .jh-doc .dg-step { display: none; }
 

@@ -15,6 +15,12 @@
         "x-jh-edit": "inline",
         "minLength": 1
       },
+      "lead": {
+        "type": "string",
+        "minLength": 1,
+        "x-jh-edit": "inline",
+        "x-jh-format": "inline-markup"
+      },
       "numbered": {
         "type": "boolean"
       },
@@ -28,8 +34,8 @@
     "additionalProperties": false
   },
   "guide": {
-    "use": "document 型の章・節。入れ子にすると 1 / 1.2 / 1.2.3 と番号が付く。numbered: false で番号を外す (はじめに・付録)",
-    "avoid": "節が 1 つだけの階層、見出しだけで本文のない章、4 段以上の入れ子",
-    "limits": "深さは 3 段まで"
+    "use": "document 型の章・節。lead にその章の結論を 1 文で書く (題の下に大きめに出て、拾い読みする人はここだけ読む)。入れ子にすると 1 / 1.2 / 1.2.3 と番号が付く。numbered: false で番号を外す (はじめに・付録)",
+    "avoid": "節が 1 つだけの階層、見出しだけで本文のない章、4 段以上の入れ子。lead に「この章では〜を説明する」と書くこと (分かることそのものを書く)",
+    "limits": "深さは 3 段まで。lead は 60 文字まで"
   }
 }

@@ -82,7 +82,8 @@ function makeContext(state, block) {
         const change = state.changes?.get(block.id);
         const extra = ` data-jh-id="${escapeHtml(block.id)}" data-jh-part="${escapeHtml(block.part)}"`
           + (block.step != null && slides ? ` data-step="${Number(block.step)}"` : '')
-          + (change ? ` data-jh-change="${change}"` : '');
+          + (change ? ` data-jh-change="${change}"` : '')
+          + (state.points?.has(block.id) ? ` data-jh-point="${state.points.get(block.id)}"` : ''); // 要点の根拠
         return trusted(out.html.replace(/^<([a-z0-9]+)/, `<$1${extra}`));
       }
       return element(tag, a, children, { blockId: block.id });
@@ -180,6 +181,13 @@ export function collectVars(doc, catalog) {
   return map;
 }
 
+/** 要点 (meta.focus.points) の根拠のブロック id → 要点の番号 ("1"、2 つを支えるなら "1・2") */
+function collectPoints(doc) {
+  const map = new Map();
+  (doc.meta?.focus?.points || []).forEach((p, i) => { if (p && p.at) map.set(p.at, map.has(p.at) ? `${map.get(p.at)}・${i + 1}` : String(i + 1)); });
+  return map;
+}
+
 export function renderBlock(state, block) {
   if (!block || block.hidden) return '';
   const part = state.catalog.parts.get(block.part);
@@ -265,7 +273,7 @@ export function documentNav(sections, marks = new Map()) {
  */
 export function renderBodyMarkup(doc, catalog, { style, logo = '', navMarks, extendState } = {}) {
   const nums = computeNumbers(doc, catalog, { numbering: style.numbering });
-  const state = { doc, catalog, style, numbers: nums.map, sections: nums.sections, usedParts: new Set(), vars: collectVars(doc, catalog) };
+  const state = { doc, catalog, style, numbers: nums.map, sections: nums.sections, usedParts: new Set(), vars: collectVars(doc, catalog), points: collectPoints(doc) };
   if (extendState) extendState(state);
   const bodyHtml = renderBlocks(state, doc.body).html;
   if (doc.type !== 'document') {

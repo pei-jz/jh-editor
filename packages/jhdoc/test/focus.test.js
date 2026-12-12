@@ -1,0 +1,66 @@
+// 重点 (meta.focus・章の一言・折りたたみ) と、拾い読みの確かめ
+import { describe, it, expect, beforeAll } from 'vitest';
+import { loadCatalog, render, validate, skim } from '../src/index.js';
+
+let catalog;
+beforeAll(async () => { catalog = await loadCatalog(); });
+
+const long = 'この文は長さを作るための本文です。'.repeat(12); // 約 200 文字
+const make = (body, focus) => ({ jhdoc: 1, type: 'document', catalog: 1, meta: { title: '題', ...(focus ? { focus } : {}) }, theme: { base: 'default' }, body });
+const sec = (id, children, extra = {}) => ({ id, part: 'section', title: id, children, ...extra });
+const text = (id, t) => ({ id, part: 'text', text: t });
+const codes = (doc) => skim(doc, catalog).issues.map((x) => x.code);
+
+describe('重点', () => {
+  it('要点・一言・根拠がそろった文書には、何も言わない', () => {
+    const doc = make([{ id: 'kp', part: 'keypoints' }, sec('a', [text('t', long)], { lead: '結論' })], { points: [{ text: '言い切る', at: 'a' }] });
+    expect(codes(doc)).toEqual([]);
+    const r = skim(doc, catalog);
+    expect(r.skim.map((s) => s.kind)).toEqual(['title', 'point', 'section']);
+    expect(JSON.stringify(r.skim)).not.toContain('長さを作るため'); // 本文は出さない
+  });
+
+  it('要点がない・出ていない・根拠がない・一言がないことを知らせる', () => {
+    expect(codes(make([sec('a', [text('t', long)])]))).toEqual(['no-points', 'no-lead']);
+    expect(codes(make([sec('a', [text('t', '短い')])], { points: [{ text: 'x' }] }))).toEqual(['no-keypoints', 'no-proof']);
+  });
+
+  it('節の一言も見る。短い章には求めない', () => {
+    const doc = make([sec('a', [sec('b', [text('t', long)]), sec('c', [text('u', '短い')])], { lead: '結論' })]);
+    expect(skim(doc, catalog).issues.filter((x) => x.code === 'no-lead').map((x) => x.id)).toEqual(['b']);
+  });
+
+  it('文の壁は、図をはさむか more に畳めば消える', () => {
+    const t3 = [text('t1', long), text('t2', long), text('t3', long)];
+    expect(codes(make([sec('a', t3, { lead: 'x' })]))).toContain('wall');
+    const table = { id: 'tb', part: 'table', columns: ['a'], rows: [['1']] };
+    expect(codes(make([sec('a', [t3[0], table, t3[1]], { lead: 'x' })]))).not.toContain('wall');
+    const folded = make([sec('a', [t3[0], { id: 'm', part: 'more', title: '経緯', children: t3.slice(1) }], { lead: 'x' })]);
+    expect(codes(folded)).not.toContain('wall');
+    expect(skim(folded, catalog).weight.folded).toBeGreaterThan(300);
+  });
+
+  it('囲み・太字・同じ題のくり返しを知らせる', () => {
+    const c = [1, 2, 3, 4].map((i) => ({ id: 'c' + i, part: 'callout', text: '注意' }));
+    expect(codes(make(c))).toContain('too-many-callouts');
+    expect(codes(make([text('t', `**${long}**${long}`)]))).toContain('too-much-bold');
+    const tb = [1, 2, 3].map((i) => ({ id: 't' + i, part: 'table', caption: '決めたこと', columns: ['a'], rows: [['1']] }));
+    expect(codes(make(tb))).toContain('same-caption');
+  });
+
+  it('検証は、要点を決めた文書にだけ注意を出し、根拠の id は確かめる', () => {
+    const body = [sec('a', [text('t', long)])];
+    expect(validate(make(body), catalog).warnings.filter((w) => w.code === 'focus')).toEqual([]);
+    expect(validate(make(body, { points: [{ text: 'x', at: 'a' }] }), catalog).warnings.some((w) => w.code === 'focus')).toBe(true);
+    expect(validate(make(body, { points: [{ text: 'x', at: 'zz' }] }), catalog).errors[0].message).toContain('zz');
+    expect(validate(make(body, { points: [1, 2, 3, 4].map((i) => ({ text: 'p' + i })) }), catalog).ok).toBe(false);
+  });
+
+  it('要点から根拠へ行け、根拠の側に番号が付く', () => {
+    const { html } = render(make([{ id: 'kp', part: 'keypoints' }, sec('a', [text('t', '本文')], { lead: '結論 **強い**' })], { points: [{ text: '一', at: 'a' }, { text: '二', at: 't' }, { text: '三', at: 'a' }] }), catalog);
+    expect(html).toMatch(/class="jh-point-mark"[^>]*>要点 1・3</);
+    expect(html).toMatch(/data-jh-point="2"/);
+    expect(html).toMatch(/jh-section-lead/);
+    expect(html).toMatch(/<a[^>]*href="#a"/);
+  });
+});

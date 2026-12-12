@@ -1,0 +1,17 @@
+/* keypoints 部品の見た目。色はテーマ変数だけを使う。1 つ目を一番大きく見せる */
+.jh-keypoints-title { margin-bottom: .3em; font-weight: 700; color: var(--muted); }
+.jh-keypoints-list { list-style: none; counter-reset: kp; margin: 0; padding: 0; }
+.jh-keypoints-list > li { counter-increment: kp; display: flex; align-items: baseline; gap: .7em; margin: 0; padding: .5em 0; font-size: 1.1em; line-height: 1.5; }
+.jh-keypoints-list > li + li { border-top: 1px solid var(--border); }
+.jh-keypoints-list > li::before { content: counter(kp); flex: none; min-width: .9em; font-weight: 700; color: var(--accent); }
+.jh-keypoints-list > li::marker { content: none; }
+.jh-keypoints-list > li.is-first { font-size: 1.4em; font-weight: 700; }
+.jh-keypoint-text { flex: 1; min-width: 0; text-wrap: pretty; }
+.jh-keypoint-at { flex: none; font-size: .88rem; font-weight: 400; white-space: nowrap; }
+.jh-keypoints-empty { margin: 0; color: var(--muted); }
+.slide .jh-keypoints { font-size: 40px; }
+.slide .jh-keypoint-at { font-size: 26px; }
+/* 根拠の側の印。章は見出しの中 (section が書く)、ほかの部品は上に付ける (renderBlock の data-jh-point) */
+.jh-point-mark, [data-jh-point]:not(.jh-section, .slide)::before { display: inline-block; padding: .1em .6em; border-radius: 4px; font: 700 .8rem/1.5 var(--font-sans); vertical-align: middle; color: var(--accent); background: var(--accent-soft); }
+.jh-point-mark { margin-left: .8em; }
+[data-jh-point]:not(.jh-section, .slide)::before { content: '要点 ' attr(data-jh-point); width: fit-content; margin-bottom: .4em; }

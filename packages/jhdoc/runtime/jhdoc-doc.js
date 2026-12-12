@@ -36,6 +36,7 @@
     var t = findTarget(id);
     if (!t) return false;
     if (t.hidden || t.closest('.is-filtered')) clearFilter();
+    for (var d = t.closest('details:not([open])'); d; d = d.parentElement.closest('details:not([open])')) d.open = true; // 折りたたんだ中にあるなら開く
     var y = t.getBoundingClientRect().top + window.scrollY - offset();
     window.scrollTo({ top: y, behavior: smooth ? 'smooth' : 'auto' });
     t.classList.add('jh-flash');
@@ -146,6 +147,11 @@
     document.querySelectorAll('.jh-fig.is-full').forEach(function (f) { f.classList.remove('is-full'); });
     syncFull();
   });
+
+  // 印刷では、折りたたんだ細かい話 (more) も開いて出し、終わったら戻す
+  var opened = [];
+  window.addEventListener('beforeprint', function () { opened = Array.prototype.filter.call(document.querySelectorAll('details.jh-more:not([open])'), function (d) { d.open = true; return true; }); });
+  window.addEventListener('afterprint', function () { opened.forEach(function (d) { d.open = false; }); opened = []; });
 
   // ---- 監査 (仕様 14.4) -------------------------------------------------------
   var LONG = { text: 300, card: 120, callout: 120 };

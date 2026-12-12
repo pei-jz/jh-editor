@@ -1,0 +1,22 @@
+{
+  "name": "keypoints",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "x-jh-edit": "inline"
+      }
+    },
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "文書の要点 (meta.focus.points) を出す。文書は一番上、スライドは表紙の次に 1 つだけ置く。中身はここに書かず、set-doc で meta.focus に書く。要点の at に根拠の章・図の id を書くと、そこへのリンクと、根拠の側の「要点 1」の印が付く",
+    "avoid": "要点を 4 つ以上にすること。目次の代わりにすること",
+    "limits": "要点は 3 つまで、1 つ 50 文字まで。「〜について」ではなく、言い切る文にする"
+  }
+}

@@ -22,6 +22,7 @@ import { partDataSchema } from './schema-util.js';
 import { parseInline, collectRefs } from './inline.js';
 import { checkTokens, builtinThemes, loadCustomTheme } from './theme.js';
 import { walkBlocks, eachMarked } from './walk.js';
+import { skim } from './focus.js';
 import { computeNumbers } from './numbers.js';
 import { resolveStyle } from './style.js';
 import { withCustomParts, customValidator, expandCustom, checkPartDefaults, applyPartDefaults, resolvePartDefaults } from './custom-parts.js';
@@ -303,6 +304,9 @@ export function validate(doc, catalog, { baseDir, themeDirs = [], partDirs = [] 
     });
   }
   if (doc.type === 'document') structureWarnings(doc, catalog, warn);
+  // 要点の根拠は、文書にあるブロックを指す。重みの崩れは、要点を決めた文書でだけ注意にする (前からある文書を注意だらけにしない)
+  (doc.meta?.focus?.points || []).forEach((p, i) => { if (p?.at && !ids.has(p.at)) err('ref', `要点 ${i + 1} の根拠 (at) のブロックがありません: ${p.at}`, { path: `/meta/focus/points/${i}/at` }); });
+  if (doc.meta?.focus && !errors.length) for (const x of skim(doc, catalog).issues) warn('focus', x.message, x.id ? { id: x.id } : { path: '/meta/focus' });
   walkBlocks(doc, catalog, (b, { path: p }) => {
     if (b.part === 'revision-history' && !(revs && revs.length)) warn('formal', 'revision-history がありますが meta.revisions が空です', { id: b.id, part: b.part, path: p });
   });

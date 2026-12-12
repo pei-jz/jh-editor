@@ -1,0 +1,4 @@
+/* more 部品の見た目。色はテーマ変数だけを使う */
+.jh-more > summary { width: fit-content; padding: .15em 0; color: var(--accent); cursor: pointer; }
+.jh-more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.jh-more-body { display: flex; flex-direction: column; gap: calc(var(--jh-gap, 20px) * .7); margin-top: .5em; padding-left: 1.1em; font-size: .95em; }

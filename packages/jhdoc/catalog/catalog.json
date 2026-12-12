@@ -64,7 +64,9 @@
   "parts": [
     "slide",
     "columns",
+    "more",
     "group",
+    "keypoints",
     "text",
     "heading",
     "list",
