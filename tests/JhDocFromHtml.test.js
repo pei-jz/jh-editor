@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { parse } from 'yaml';
 import { buildDoc, hasJhDocSource, yamlFromHtml, jhdocNameForHtml, adoptJhDocHtml, jhdocHtmlForSave } from '../src/modules/utils/JhDocHost.js';
-import { sourceFromHtml } from '../packages/jhdoc/src/container.js';
+import { sourceFromHtml, yamlScript, engineModeOf } from '../packages/jhdoc/src/container.js';
 
 /*
    書き出した HTML に埋め込んだ元データ (script#jhdoc-source) から、.jhdoc.yaml の原文に戻す。
@@ -86,5 +86,24 @@ describe('an HTML file kept as the JH Doc itself', () => {
         expect(broken.stale).toBe(true);
         expect(sourceFromHtml(broken.html).text).toBe('jhdoc: 1\nbody: [');
         expect(broken.html).toContain('戻す確認');
+    });
+
+    it('opens a page that holds only the YAML, and saves it as one file that still draws in the browser', async () => {
+        // draw: client + engine: shared の HTML (原文の YAML と枠だけ。読んだ JSON も本文もない)
+        const edits = [{ op: 'set', id: 't1', field: 'text', value: '直した' }];
+        const html = '<!DOCTYPE html><html><body class="jh-doc">\n<div id="jh-client-root"></div>\n'
+            + `<script type="application/json" id="jhdoc-edits">${JSON.stringify(edits)}</script>\n${yamlScript(SRC)}\n`
+            + '<script src="jhdoc-engine/jhdoc-doc-client-0123abcd.js"></script></body></html>';
+        const file = { path: 'C:/w/data-only.html', content: html };
+        expect(await adoptJhDocHtml(file, file.path)).toBe(1);
+        expect(parse(file.content).body[0].text).toBe('直した');
+
+        const saved = await jhdocHtmlForSave(file.content, null, html);
+        expect(saved.stale).toBe(false);
+        // エディタは jhdoc-engine/ を書けないので、仕組みと読んだ JSON を埋めた 1 ファイルになる (描き方は保つ)
+        expect(engineModeOf(saved.html)).toEqual({ engine: 'inline', draw: 'client' });
+        expect(saved.html).toContain('id="jhdoc-source"');
+        expect(saved.html).not.toContain('id="jhdoc-edits">[');
+        expect(sourceFromHtml(saved.html).text).toBe(file.content);
     });
 });

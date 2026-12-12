@@ -82,14 +82,19 @@ AI からは MCP サーバー (`packages/jhdoc-mcp`) を通して使う。
 | 既定 (`draw: server`, `engine: inline`) | 原文・データ・描いた本文・CSS・JS | 1 ファイルで渡す |
 | `draw: client` | 原文・データ・CSS・JS (本文は開いたときに描く) | 差分を原文の変化だけにしたい |
 | `engine: shared` | 原文・データ・描いた本文 (CSS と JS は `jhdoc-engine/` を参照) | 同じフォルダの資料で仕組みを共有する |
-| 両方 | 原文・データだけ (数 KB〜数十 KB) | リポジトリに置く資料。差分はデータだけに出る |
+| 両方 | 原文の YAML と 3KB ほどの枠だけ (読んだ JSON も入れない) | リポジトリに置く資料。差分は YAML の変わった行だけに出る |
 
 - `draw: client` の HTML は、開くと `src/client.js` の束 (`src/body.js` と全部の部品の `render.js`) が本文を描き、そのあとで図などの実行部品が動く。
   描く処理はサーバーと同じコード (`renderBodyMarkup`) なので、描いた本文は同じになる (`test/client-draw.test.js`)
-- 束は esbuild で作る (Node では `env-node.js` の `clientBundle`、エディタでは `vite-plugin.js` が作って渡す)
+- 束は esbuild で作る (Node では `env-node.js` の `clientBundle`、エディタでは `vite-plugin.js` が作って渡す)。
+  束は 2 種類: 読んだ JSON から描く小さい束 (1 ファイルのとき) と、原文の YAML も読める束 (`src/client-yaml.js`。
+  YAML の読み込みが入って 100KB ほど大きいので、共有のファイルに入る `engine: shared` のときだけ使う)
+- YAML だけの HTML では、束が YAML を読み、ブラウザで直した記録 (`jhdoc-edits`) を当てて描く。読んだ文書は
+  `window.JhDocSource` に置き、ブラウザで直す仕組み (`jhdoc-edit.js`) はそこから元の値を引く。保存しても原文には触らず、直した記録だけを書く
 - 前の版との比較 (`compare`) と自作部品 (`x-`) は束に入らないので、そのときはサーバーで描く (注意を返す)
 - JavaScript が動かない環境では本文が出ない (`noscript` で知らせる)。印刷・PDF・監査はブラウザで開くので問題ない
-- ブラウザで直して保存しても、本文は書き足さない (データと直した記録だけが変わる)
+- ブラウザで直して保存しても、本文は書き足さない (直した記録と、JSON があればその値だけが変わる)
+- CLI は前の持ち方を引き継がない。描き直すときは `--draw client --engine shared` を毎回付ける
 - `engine: shared` の `jhdoc-engine/` の名前は中身の hash。同じ版のエンジンなら、ほかの文書と同じファイルを使う
 - MCP の `patch_doc` と `render_doc` (省略時) は、前の HTML と同じ持ち方で書く。エディタで保存すると `draw` は保つが、
   `engine: shared` は保てない (エディタはファイルの横に `jhdoc-engine/` を書けないので、仕組みを埋める)
