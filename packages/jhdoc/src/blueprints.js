@@ -75,7 +75,7 @@ export function findBlueprint(id, opts) {
 /**
  * ひな形から文書を作る。
  * @param {object} bp ひな形
- * @param {{ title: string, subtitle?: string, docNo?: string, author?: string, theme?: string, date?: string }} info
+ * @param {{ title: string, subtitle?: string, docNo?: string, author?: string, owner?: string, due?: string, theme?: string, date?: string }} info
  *   date は改訂履歴の初版の日付 (省略すると今日。作るときの値なので、描画の決定性には関わらない)
  */
 export function docFromBlueprint(bp, info) {
@@ -91,6 +91,8 @@ export function docFromBlueprint(bp, info) {
   if (info.subtitle) meta.subtitle = info.subtitle;
   if (info.docNo) meta.docNo = info.docNo;
   if (info.author) meta.author = info.author;
+  if (info.owner) meta.owner = info.owner;
+  if (info.due) meta.due = info.due;
   meta.lang = 'ja';
   meta.status = 'draft';
   if (body.some((b) => b.part === 'revision-history')) {

@@ -1,10 +1,10 @@
-/* jh-presentation の components.css から移した部分 */
-.callout {
-  padding: 28px 36px;
-  border-left: 10px solid var(--accent);
-  border-radius: 8px;
-  background: var(--accent-soft);
-}
-.callout.is-warn { border-color: var(--accent-3); background: color-mix(in srgb, var(--accent-3) 14%, transparent); }
-.callout.is-danger { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
-.callout.is-success { border-color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); }
+/* callout 部品の見た目。左に絵と種類の名前、右に本文。地に薄く色を敷く。色はテーマ変数だけを使う */
+.callout { --k: var(--accent); display: flex; align-items: baseline; gap: .9em; padding: 26px 32px; border-radius: var(--radius); background: color-mix(in srgb, var(--k) 9%, var(--bg)); }
+.callout.is-warn { --k: var(--accent-3); }
+.callout.is-danger { --k: var(--danger); }
+.callout.is-success { --k: var(--success); }
+.callout-kind { flex: none; display: inline-flex; align-items: baseline; gap: .4em; font-weight: 700; color: color-mix(in srgb, var(--k) 62%, var(--fg)); }
+.callout-kind svg { align-self: center; width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.callout-text { flex: 1; min-width: 0; text-wrap: pretty; }
+.callout.is-danger { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--k) 55%, transparent); }
+@media screen and (max-width: 560px) { .callout { flex-direction: column; gap: .2em; } }

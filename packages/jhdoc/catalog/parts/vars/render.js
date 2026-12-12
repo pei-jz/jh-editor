@@ -11,7 +11,7 @@ export default function render(b, ctx) {
         ctx.el('input', {
           type: 'text', spellcheck: 'false', autocomplete: 'off', size: String(Math.max(6, Math.min(24, String(it.default ?? '').length + 1))),
           'data-var': it.name, 'data-default': it.default ?? '',
-          value: it.default ?? '', title: it.help, 'data-pattern': it.pattern, 'data-pattern-msg': it.patternMessage,
+          value: it.default ?? '', title: it.text, 'data-pattern': it.pattern, 'data-pattern-msg': it.patternMessage,
           'data-warn': it.warn ? JSON.stringify(it.warn) : null,
         }),
         ctx.el('span', { class: 'jh-var-msg', 'aria-live': 'polite' }),
@@ -24,7 +24,7 @@ export default function render(b, ctx) {
     ]),
     ctx.el('div', { class: 'jh-vars-more' }, [
       b.title ? ctx.el('span', { class: 'jh-vars-title', field: 'title' }, ctx.text(b.title)) : null,
-      b.items.map((it, i) => (it.help ? ctx.el('span', { class: 'jh-var-help', field: `items.${i}.help` }, ctx.text(it.help)) : null)),
+      b.items.map((it, i) => (it.text ? ctx.el('span', { class: 'jh-var-help', field: `items.${i}.text` }, ctx.text(it.text)) : null)),
       ctx.el('button', { type: 'button', class: 'jh-vars-reset' }, '値を既定に戻す'),
       ctx.el('button', { type: 'button', class: 'jh-vars-clear', hidden: true }, '完了の印を全部消す'),
     ]),

@@ -3,7 +3,6 @@ id: progress-report
 label: 進捗報告
 type: slides
 style:
-  heading: underline
   density: compact
 use: 決まった間隔で、進み具合・課題・次の予定を短く報告する
 rules:

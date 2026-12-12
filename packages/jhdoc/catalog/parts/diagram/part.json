@@ -6,142 +6,86 @@
   "caption": "figure",
   "runtime": [
     "zoom",
+    {
+      "name": "iso",
+      "when": {
+        "view": "3d"
+      }
+    },
     "figures"
   ],
   "schema": {
     "type": "object",
     "properties": {
-      "data": {
-        "type": "object",
-        "properties": {
-          "title": {
-            "type": "string"
-          },
-          "zoom": {
-            "type": "boolean"
-          },
-          "drill": {
-            "type": "boolean"
-          },
-          "pan": {
-            "type": "boolean"
-          },
-          "simulate": {
-            "type": "boolean"
-          },
-          "direction": {
-            "type": "string",
-            "enum": [
-              "LR",
-              "TB"
-            ]
-          },
-          "gap": {
-            "type": "number"
-          },
-          "gapCross": {
-            "type": "number"
-          },
-          "nodes": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "$ref": "#/$defs/node"
+      "view": {
+        "type": "string",
+        "enum": [
+          "flat",
+          "3d"
+        ]
+      },
+      "direction": {
+        "type": "string",
+        "enum": [
+          "LR",
+          "TB"
+        ]
+      },
+      "nodes": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "$ref": "#/$defs/node"
+        }
+      },
+      "edges": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/edge"
+        }
+      },
+      "groups": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/group"
+        }
+      },
+      "steps": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "$ref": "#/$defs/step"
+        }
+      },
+      "flows": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 6,
+        "items": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "steps": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/step"
+              }
             }
           },
-          "edges": {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/edge"
-            }
-          },
-          "groups": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "label": {
-                  "type": "string"
-                },
-                "nodes": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                }
-              },
-              "required": [
-                "nodes"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "flows": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string"
-                },
-                "label": {
-                  "type": "string"
-                },
-                "note": {
-                  "type": "string"
-                },
-                "path": {
-                  "type": "array",
-                  "minItems": 2,
-                  "items": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string"
-                          },
-                          "note": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "id"
-                        ],
-                        "additionalProperties": false
-                      }
-                    ]
-                  }
-                }
-              },
-              "required": [
-                "id",
-                "path"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "steps": {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/step"
-            }
-          },
-          "numbered": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "nodes"
-        ],
-        "additionalProperties": false
+          "required": [
+            "label",
+            "steps"
+          ],
+          "additionalProperties": false
+        }
       }
     },
     "required": [
-      "data"
+      "nodes"
     ],
     "additionalProperties": false,
     "$defs": {
@@ -158,83 +102,21 @@
           "sub": {
             "type": "string"
           },
-          "detail": {
+          "text": {
             "type": "string"
           },
           "kind": {
             "type": "string",
             "enum": [
-              "db",
               "user",
+              "screen",
+              "db",
               "queue",
               "ext",
-              "table",
-              "state"
+              "dev",
+              "start",
+              "end"
             ]
-          },
-          "accent": {
-            "type": "boolean"
-          },
-          "x": {
-            "type": "number"
-          },
-          "y": {
-            "type": "number"
-          },
-          "w": {
-            "type": "number"
-          },
-          "h": {
-            "type": "number"
-          },
-          "initial": {
-            "type": "boolean"
-          },
-          "final": {
-            "type": "boolean"
-          },
-          "tags": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "columns": {
-            "type": "array",
-            "items": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "name": {
-                      "type": "string"
-                    },
-                    "type": {
-                      "type": "string"
-                    },
-                    "pk": {
-                      "type": "boolean"
-                    },
-                    "fk": {
-                      "type": "boolean"
-                    },
-                    "note": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "name"
-                  ],
-                  "additionalProperties": false
-                }
-              ]
-            }
-          },
-          "children": {
-            "$ref": "#/$defs/graph"
           },
           "icon": {
             "type": "string",
@@ -252,6 +134,54 @@
               "gear",
               "queue"
             ]
+          },
+          "accent": {
+            "type": "boolean"
+          },
+          "at": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 20
+            }
+          },
+          "children": {
+            "type": "object",
+            "properties": {
+              "direction": {
+                "type": "string",
+                "enum": [
+                  "LR",
+                  "TB"
+                ]
+              },
+              "nodes": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/node"
+                }
+              },
+              "edges": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/edge"
+                }
+              },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/group"
+                }
+              }
+            },
+            "required": [
+              "nodes"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -271,9 +201,6 @@
           "label": {
             "type": "string"
           },
-          "flow": {
-            "type": "boolean"
-          },
           "style": {
             "type": "string",
             "enum": [
@@ -281,178 +208,78 @@
               "dashed"
             ]
           },
-          "curve": {
-            "type": "boolean"
-          },
           "both": {
             "type": "boolean"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "additionalProperties": false
+      },
+      "group": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
           },
-          "type": {
-            "type": "string",
-            "enum": [
-              "sync",
-              "async",
-              "read",
-              "write"
-            ]
-          },
-          "data": {
+          "nodes": {
             "type": "array",
+            "minItems": 1,
             "items": {
               "type": "string"
             }
           },
-          "guard": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "event": {
-            "type": "string"
-          },
-          "bend": {
-            "type": "number"
-          },
-          "note": {
-            "type": "string"
+          "kind": {
+            "type": "string",
+            "enum": [
+              "inside",
+              "outside"
+            ]
           }
         },
         "required": [
-          "from",
-          "to"
+          "nodes"
         ],
-        "additionalProperties": false
-      },
-      "relation": {
-        "type": "object",
-        "properties": {
-          "from": {
-            "type": "string"
-          },
-          "to": {
-            "type": "string"
-          },
-          "card": {
-            "type": "string",
-            "enum": [
-              "N:1",
-              "1:1",
-              "1:N",
-              "N:M"
-            ]
-          },
-          "label": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "from",
-          "to"
-        ],
-        "additionalProperties": false
-      },
-      "graph": {
-        "type": "object",
-        "properties": {
-          "direction": {
-            "type": "string",
-            "enum": [
-              "LR",
-              "TB"
-            ]
-          },
-          "nodes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/node"
-            }
-          },
-          "edges": {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/edge"
-            }
-          },
-          "relations": {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/relation"
-            }
-          },
-          "groups": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "label": {
-                  "type": "string"
-                },
-                "nodes": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                }
-              },
-              "required": [
-                "nodes"
-              ],
-              "additionalProperties": false
-            }
-          }
-        },
         "additionalProperties": false
       },
       "step": {
         "type": "object",
         "properties": {
-          "note": {
-            "type": "string"
-          },
-          "focus": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "flow": {
+          "on": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "minLength": 1
               },
               {
                 "type": "array",
+                "minItems": 1,
                 "items": {
-                  "type": "string"
+                  "type": "string",
+                  "minLength": 1
                 }
               }
             ]
           },
-          "zoom": {
-            "type": "string"
-          },
-          "select": {
-            "type": "string"
-          },
-          "at": {
-            "type": "string"
-          },
-          "upto": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "state": {
-            "type": "string"
+          "text": {
+            "type": "string",
+            "minLength": 1
           }
         },
+        "required": [
+          "text"
+        ],
         "additionalProperties": false
       }
     }
   },
   "guide": {
-    "use": "箱と矢印の図 (構成要素のつながり・処理の流れ)。流れの順番があるときは steps に { flow: [from->to], note } を順に書く (または edges に note を書く) と、矢印に番号が付き、図の下に番号順の説明が並ぶ。説明を押すとその流れだけが目立つ。icon で箱に小さな絵を付ける。中に図を持つ箱 (children) は、押すと中の図に替わる (steps の focus に中の箱の id を書けば、外の図ではそれを含む箱が光る)。流れの選択 (flows)・状態遷移 (kind: state)・表の関連 (relations) は階層マップで描く",
-    "avoid": "順番だけの並び (flow)。箱の位置を自分で決めたい図・システム関連図 (system-map)。1 枚に 12 個を超えるノード (children で入れ子にする)。zoom・pan を書くこと (読む人はいつでも図を拡大できる)",
-    "limits": "1 つの階層のノードは 8～12 個まで。矢印の label は 8 文字くらいまで (長い説明は note に書く)。detail は文字 (HTML は書けない)"
-  }
+    "use": "箱と線の図。システムの構成・つながり、画面の移り変わり、状態の移り変わり、処理の流れは全部これで描く。箱の並びは線の向きから自動で決まる。順番を説明するときは steps に { on: user->web, text: 説明 } を順に書くと、線に番号が付き、図の下に同じ番号の説明が並ぶ。説明したい流れが 2 つ以上あるときは、steps の代わりに flows に { label, steps } を並べる (読む人がボタンで選ぶ)。囲み (利用者の PC・外部など) は groups に箱の id を書く。中に図を持つ箱は children に書く (押すと中の図に替わる)。view: 3d で、囲みが床、箱が立体の図になる (どこで動き、どの線が外へ出るかを見せたいとき)",
+    "avoid": "順番だけで枝分かれのない並び (flow)。担当者ごとに分かれる業務の流れ (swimlane)。1 往復ずつのやり取り (seq-diagram)。表の列の関係 (er-diagram)",
+    "limits": "1 つの階層の箱は 12 個まで (多ければ children に分ける)。線の label は 8 文字くらいまで (長い説明は steps の text に書く)。flows は 4 つまで",
+    "keys": "nodes[]: id, label, sub (名前の下の小さい字), text (押すと出る説明), kind (user 人 / screen 画面 / db 保存先 / queue 待ち行列 / ext 外部 / dev 開発中 / start / end), icon, accent (主役の箱 1 つ), at [列, 行], children { nodes, edges, groups }。at は、自動の並びが合わないときだけ、全部の箱に書く (0 から数える。0.5 刻みでもよい)。edges[]: from, to, label, style (solid / dashed), both (両向き)。groups[]: label, nodes [id...], kind (outside で外部の見た目)。steps[]: on (線は「from->to」、箱は id。複数なら並べる), text"
+  },
+  "dataPanel": true
 }

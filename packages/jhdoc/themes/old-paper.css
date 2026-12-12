@@ -1,0 +1,23 @@
+/* @theme old-paper
+ * @label 古紙
+ * @description 古びた台に生成りの紙。紺のインクと赤鉛筆。温かみのある読み物向け
+ * @tags 紙, 温かい
+ */
+
+/* default.css の後に重ねて読み込む */
+:root {
+  --page: #ebe3d1; --page-fg: #3a3527; --page-muted: #6d644d;
+  --bg: #fbf8ef; --fg: #2a2f3a; --muted: #696354;
+  --surface: #f3edde; --surface-2: #e9e0ca; --border: #d8ccb0;
+  --accent: #9a3b40; --accent-2: #3a5f84; --accent-3: #8c6722; --danger: #b3302f; --success: #4f7a3c;
+  --accent-soft: rgba(154, 59, 64, .08); --on-accent: #ffffff; --emph-bg: rgba(200, 160, 60, .28);
+  --code-bg: #2a2a33;
+  --texture:
+    radial-gradient(circle at 12% 18%, rgba(120, 92, 46, .08) 0 2px, transparent 3px),
+    radial-gradient(circle at 63% 41%, rgba(120, 92, 46, .06) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 34% 77%, rgba(120, 92, 46, .07) 0 1.5px, transparent 2.5px);
+}
+
+/* 台 (本文の紙の外側) の地の模様。紙の上には付けない。印刷では消す */
+html[data-type="document"] body { background-image: var(--texture); background-size: 180px 180px; }
+@media print { html[data-type="document"] body { background-image: none; } }

@@ -1,51 +1,27 @@
-/* 業務フロー (swimlane.js) の見た目。色はテーマ変数だけを使う */
-.swimlane { position: relative; width: 100%; height: 680px; display: flex; flex-direction: column; }
-.swimlane > script { display: none; }
-.sl-svg { display: block; flex: 1 1 0; min-height: 0; width: 100%; font-family: var(--font-sans); user-select: none; }
-.sl-error { padding: 16px; border: 2px dashed var(--danger); color: var(--danger); }
+/* 業務の流れ (swimlane.js) の見た目。箱・線・説明はほかの図 (diagrams.css の is-flowlist) とそろえる。色はテーマ変数だけを使う */
+.swimlane { position: relative; width: 100%; }
+.sl-band { fill: var(--bg); stroke: var(--border); stroke-width: 1; }
+.sl-lane.is-odd .sl-band { fill: color-mix(in srgb, var(--muted) 5%, var(--bg)); }
+.sl-lane-head { fill: color-mix(in srgb, var(--muted) 14%, var(--bg)); stroke: var(--border); stroke-width: 1; }
+.sl-lane.is-system .sl-lane-head { fill: color-mix(in srgb, var(--accent) 15%, var(--bg)); }
+.sl-lane-label { font-size: 13px; font-weight: 700; fill: var(--fg); text-anchor: middle; }
 
-.sl-band { fill: var(--bg); stroke: var(--border); stroke-width: 1.5; }
-.sl-lane.is-odd .sl-band { fill: var(--surface); }
-.sl-lane-head { fill: var(--surface-2); stroke: var(--border); stroke-width: 1.5; }
-.sl-lane.is-system .sl-lane-head { fill: var(--accent-soft); }
-.sl-lane.is-system .sl-band { fill: color-mix(in srgb, var(--accent) 5%, var(--bg)); }
-.sl-lane-label { font-size: 20px; font-weight: 700; fill: var(--fg); text-anchor: middle; }
-
-.sl-shape { fill: var(--bg); stroke: var(--accent); stroke-width: 2.5; }
-.sl-node.is-decision .sl-shape { fill: color-mix(in srgb, var(--accent-3) 14%, var(--bg)); stroke: var(--accent-3); }
-.sl-node.is-start .sl-shape { fill: var(--accent); }
-.sl-node.is-end .sl-shape { fill: var(--bg); stroke: var(--fg); stroke-width: 3; }
+.sl-shape { fill: var(--bg); stroke: color-mix(in srgb, var(--muted) 55%, var(--bg)); stroke-width: 1.2; }
+.sl-node.is-decision .sl-shape { fill: color-mix(in srgb, var(--accent) 8%, var(--bg)); stroke: var(--accent); }
+.sl-node.is-start .sl-shape { fill: var(--fg); stroke: var(--fg); }
+.sl-node.is-end .sl-shape { stroke: var(--fg); stroke-width: 1.6; }
 .sl-node.is-end .sl-shape-inner { fill: var(--fg); }
-.sl-node.is-doc .sl-shape { fill: var(--surface); }
-.sl-node.is-wait .sl-shape { stroke-dasharray: 8 6; fill: var(--surface); }
-.sl-node-label { font-size: 20px; fill: var(--fg); text-anchor: middle; }
-.sl-node-label.is-outside { font-size: 16px; fill: var(--muted); }
-.sl-node.has-detail { cursor: pointer; }
-.sl-node.has-detail:focus { outline: none; }
-.sl-node.has-detail:focus-visible .sl-shape, .sl-node.is-selected .sl-shape { stroke-width: 4; }
-.sl-detail-mark { fill: var(--accent-2); }
+.sl-node.is-wait .sl-shape { stroke-dasharray: 5 3; }
+.sl-node-label { font-size: 14px; font-weight: 700; fill: var(--fg); text-anchor: middle; }
+.sl-node.is-decision .sl-node-label { font-size: 13px; }
+.sl-node-label.is-outside { font-size: 12px; font-weight: 400; fill: var(--muted); }
+.sl-node { cursor: pointer; outline: none; }
+.sl-node:is(:hover, :focus-visible, .is-selected) .sl-shape { stroke: var(--accent); stroke-width: 2; }
 
-.sl-edge-line { fill: none; stroke: var(--muted); stroke-width: 2.2; }
-.sl-edge.is-back .sl-edge-line { stroke-dasharray: 7 5; }
-.sl-arrow { fill: var(--muted); }
-.sl-edge-label { font-size: 17px; fill: var(--fg); text-anchor: middle; }
+.sl-edge-line { fill: none; stroke: color-mix(in srgb, var(--muted) 75%, var(--bg)); stroke-width: 1.5; }
+.sl-edge.is-back .sl-edge-line { stroke-dasharray: 5 4; }
+.sl-edge-label { font-size: 12px; fill: var(--muted); text-anchor: middle; }
 .sl-edge-label-bg { fill: var(--bg); opacity: .92; }
-
 .sl-node, .sl-edge { transition: opacity .3s; }
-.sl-node.is-dim, .sl-edge.is-dim { opacity: .18; }
-
-.sl-note { flex: none; display: flex; align-items: center; gap: 16px; margin-top: 8px; padding: 6px 14px; border-left: 6px solid var(--accent); background: var(--surface); font-size: .8em; min-height: 2.2em; }
-.sl-note-text { flex: 1 1 auto; }
-.sl-steps { display: inline-flex; align-items: center; gap: 8px; }
-.sl-step-btn { font: inherit; font-size: .9em; padding: .2em .8em; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--fg); cursor: pointer; }
-.sl-step-count { color: var(--muted); font-variant-numeric: tabular-nums; }
-
-.sl-panel { position: absolute; top: 12px; right: 12px; z-index: 2; max-width: min(380px, 70%); padding: 14px 40px 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); box-shadow: 0 8px 24px color-mix(in srgb, var(--fg) 16%, transparent); font-size: .85em; }
-.sl-panel-title { font-weight: 700; color: var(--accent); margin-bottom: 4px; }
-.sl-panel-body { white-space: pre-wrap; }
-.sl-panel-close { position: absolute; top: 6px; right: 8px; border: 0; background: none; font-size: 1.3em; line-height: 1; color: var(--muted); cursor: pointer; }
-
-@media print {
-  .sl-node.is-dim, .sl-edge.is-dim { opacity: 1; }
-  .sl-steps, .sl-panel { display: none !important; }
-}
+.is-dim:is(.sl-node, .sl-edge) { opacity: .25; }
+@media print { .is-dim:is(.sl-node, .sl-edge) { opacity: 1; } }

@@ -1,0 +1,14 @@
+/* @theme washi
+ * @label 和紙
+ * @description 白い和紙と松の緑。静かで上品な資料向け
+ * @tags 和, 上品, 明るい
+ */
+
+/* default.css の後に重ねて読み込む */
+:root {
+  --page: #eceae2; --page-fg: #2d322e; --page-muted: #646a62;
+  --bg: #fdfcf9; --fg: #23272a; --muted: #5d6468;
+  --surface: #f3f2ec; --surface-2: #e8e6dd; --border: #dad7cc;
+  --accent: #3d7a50; --accent-2: #4468a0; --accent-3: #b0562f; --danger: #ab3a2c; --success: #3d7a50;
+  --accent-soft: rgba(61, 122, 80, .09); --on-accent: #ffffff; --emph-bg: rgba(134, 106, 53, .2);
+}

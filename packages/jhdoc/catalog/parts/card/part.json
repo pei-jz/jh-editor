@@ -15,7 +15,7 @@
         "x-jh-edit": "inline",
         "maxLength": 40
       },
-      "body": {
+      "text": {
         "type": "string",
         "x-jh-edit": "inline",
         "x-jh-format": "inline-markup"
@@ -34,8 +34,8 @@
     "additionalProperties": false
   },
   "guide": {
-    "use": "1 つの論点を見出しと短い説明で示す。2〜4 枚を columns で並べて比較に使う",
-    "avoid": "長い文章 (text を使う)。数値が主役のとき (stat を使う)",
-    "limits": "本文は 3 行程度まで"
+    "use": "1 つの論点を題と短い説明で示す。2〜4 枚を columns で並べて比べる",
+    "avoid": "長い文章 (text)。数値が主役のとき (stats)。項目をそろえて比べるとき (table)",
+    "limits": "本文は 3 行まで"
   }
 }

@@ -1,1 +1,1 @@
-- { id: sample-callout, part: callout, variant: warn, text: 注意して **ください** }
+- { id: sample-callout, part: callout, variant: warn, text: 署名を確かめてから公開する。公開した後は取り消せない }

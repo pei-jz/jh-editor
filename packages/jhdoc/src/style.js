@@ -11,16 +11,12 @@ const BASE = { heading: 'underline', card: 'flat', table: 'lined', density: 'nor
 export const THEME_STYLE_DEFAULTS = {
   default: { ...BASE },
   dark: { ...BASE },
-  corporate: { ...BASE, heading: 'bar', card: 'outline', radius: 'none', cover: 'band' },
-  pop: { ...BASE, heading: 'plain', card: 'shadow', table: 'striped', cover: 'split' },
-  mono: { ...BASE, heading: 'underline', card: 'outline', table: 'minimal', radius: 'none', cover: 'minimal' },
-  // J.H のアプリと同じ色のテーマ (jh-*)
-  'jh-light': { ...BASE, heading: 'bar', card: 'outline' },
-  'jh-dark': { ...BASE, heading: 'bar', card: 'outline' },
-  'jh-paper': { ...BASE, heading: 'underline', card: 'outline', table: 'grid', radius: 'none', cover: 'minimal' },
-  'jh-old-paper': { ...BASE, heading: 'underline', card: 'outline', radius: 'small', cover: 'minimal' },
-  'jh-washi': { ...BASE, heading: 'plain', card: 'flat', table: 'minimal', radius: 'small', cover: 'minimal' },
-  'jh-kakejiku': { ...BASE, heading: 'bar', card: 'outline', radius: 'none', cover: 'band' },
+  paper: { ...BASE, card: 'outline', table: 'grid', radius: 'none', cover: 'minimal' },
+  washi: { ...BASE, heading: 'plain', table: 'minimal', radius: 'small', cover: 'minimal' },
+  'old-paper': { ...BASE, card: 'outline', radius: 'small', cover: 'minimal' },
+  kakejiku: { ...BASE, card: 'outline', radius: 'none', cover: 'minimal' },
+  corporate: { ...BASE, heading: 'numbered-box', card: 'outline', radius: 'none', cover: 'band' },
+  pop: { ...BASE, heading: 'plain', card: 'shadow', table: 'striped', cover: 'classic' },
 };
 
 /**

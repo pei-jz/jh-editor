@@ -5,11 +5,13 @@ export default function check(d) {
   for (const l of d.lanes) { if (lanes.has(l.id)) out.push(`レーンの id が重複しています: ${l.id}`); lanes.add(l.id); }
   const ids = new Set();
   for (const n of d.nodes) {
-    if (ids.has(n.id)) out.push(`ノードの id が重複しています: ${n.id}`);
+    if (ids.has(n.id)) out.push(`箱の id が重複しています: ${n.id}`);
     ids.add(n.id);
-    if (!lanes.has(n.lane)) out.push(`ノード ${n.id} のレーンがありません: ${n.lane}`);
+    if (!lanes.has(n.lane)) out.push(`箱 ${n.id} のレーンがありません: ${n.lane}`);
   }
-  for (const e of d.edges || []) for (const k of ['from', 'to']) if (!ids.has(e[k])) out.push(`矢印の ${k} のノードがありません: ${e[k]}`);
-  (d.steps || []).forEach((st, i) => { for (const f of st.focus || []) if (!ids.has(f)) out.push(`steps[${i}].focus のノードがありません: ${f}`); });
+  for (const e of d.edges || []) for (const k of ['from', 'to']) if (!ids.has(e[k])) out.push(`線の ${k} の箱がありません: ${e[k]}`);
+  (d.steps || []).forEach((st, i) => [].concat(st.on ?? []).forEach((ref) => {
+    for (const id of String(ref).split(/\s*->\s*/)) if (!ids.has(id)) out.push(`steps[${i}].on の箱がありません: ${id}`);
+  }));
   return out;
 }

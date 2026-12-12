@@ -10,7 +10,7 @@
       "items": {
         "type": "array",
         "minItems": 1,
-        "maxItems": 6,
+        "maxItems": 12,
         "items": {
           "type": "object",
           "properties": {
@@ -25,22 +25,26 @@
                 }
               ]
             },
-            "what": {
+            "label": {
               "type": "string",
               "x-jh-edit": "inline",
               "minLength": 1
             },
-            "desc": {
+            "text": {
               "type": "string",
               "x-jh-edit": "inline",
               "x-jh-format": "inline-markup"
             },
-            "done": {
-              "type": "boolean"
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "now"
+              ]
             }
           },
           "required": [
-            "what"
+            "label"
           ],
           "additionalProperties": false
         }
@@ -52,8 +56,8 @@
     "additionalProperties": false
   },
   "guide": {
-    "use": "予定・経緯を時系列で並べる。done で済んだ項目を示す",
-    "avoid": "順番だけで日時がない手順 (flow)",
-    "limits": "6 項目まで"
+    "use": "予定・経緯を時の順に並べる。status: done で済み、now で今。文書では縦、スライドでは横に並ぶ",
+    "avoid": "日時のない手順 (flow・procedure)。期間の重なり (chart の gantt)",
+    "limits": "スライドは 6 項目、文書は 12 項目まで"
   }
 }

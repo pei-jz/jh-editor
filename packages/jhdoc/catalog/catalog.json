@@ -26,7 +26,7 @@
       "js": [
         "runtime/zoom.js"
       ],
-      "note": "図の拡大縮小 (diagram・er-diagram・seq-diagram・system-map・swimlane)。文書だけで使う"
+      "note": "図の拡大縮小 (diagram・er-diagram・seq-diagram・swimlane)。文書だけで使う"
     },
     "iso": {
       "css": [
@@ -35,18 +35,20 @@
       "js": [
         "runtime/iso.js"
       ],
-      "note": "立体の図 (layers・system-map の view: 3d、screen-layers、stack3d) の描画。system-map の操作は sysmap.js が持ち、描くところだけを頼む"
+      "note": "立体の図 (layers の view: 3d / screen、diagram の view: 3d) の描画。diagram の操作は diagram-flow.js が持ち、描くところだけを頼む"
     },
     "figures": {
       "css": [
         "runtime/diagrams.css"
       ],
       "js": [
+        "runtime/figure-kit.js",
         "runtime/charts.js",
         "runtime/diagram-flow.js",
+        "runtime/diagram-records.js",
         "runtime/diagrams.js"
       ],
-      "note": "図の部品 (diagram / er-diagram / seq-diagram / chart / compare / terminal) が共有する描画。グラフは charts.js、番号と説明を添える図は diagram-flow.js が描き、diagrams.js から呼ぶ"
+      "note": "図の部品 (diagram / er-diagram / seq-diagram / swimlane / chart / compare) が共有する描画。figure-kit.js が共通の道具と並べ方、diagram-records.js が表の関係とやり取り、diagrams.js が部品を見つけて描く"
     },
     "swimlane": {
       "css": [
@@ -70,13 +72,7 @@
       "js": [
         "runtime/interact.js"
       ],
-      "note": "読む人が操作する部品 (command・procedure の完了・vars・tabs・table の絞り込み) の共有の操作"
-    },
-    "sysmap": {
-      "js": [
-        "runtime/sysmap.js"
-      ],
-      "note": "システム関連図・画面遷移図 (system-map) の描画と操作"
+      "note": "読む人が操作する部品 (code・procedure のコピーと完了・vars・tabs・table の絞り込み) の共有の操作"
     }
   },
   "parts": [
@@ -86,35 +82,26 @@
     "group",
     "keypoints",
     "text",
-    "heading",
     "list",
     "callout",
-    "quote",
     "card",
-    "stat",
     "stats",
     "table",
     "flow",
     "timeline",
     "code",
-    "command",
     "markdown",
     "html",
     "image",
-    "system-map",
     "diagram",
     "er-diagram",
     "seq-diagram",
     "chart",
-    "terminal",
     "layers",
-    "screen-layers",
-    "stack3d",
     "compare",
     "section",
     "toc",
     "revision-history",
-    "deflist",
     "glossary",
     "procedure",
     "vars",

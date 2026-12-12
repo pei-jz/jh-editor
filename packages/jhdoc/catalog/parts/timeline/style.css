@@ -1,40 +1,33 @@
-/* jh-presentation の components.css から移した部分 */
-/* ---------------------------------------------------------------------
- * タイムライン (横)
- * ------------------------------------------------------------------- */
-.timeline {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  gap: 32px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  position: relative;
-}
-.timeline::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 22px;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--border);
-}
-.timeline > li { position: relative; margin: 0; padding-top: 72px; }
-.timeline > li::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 8px;
-  width: 34px;
-  height: 34px;
-  border: 6px solid var(--accent);
-  border-radius: 50%;
-  background: var(--bg);
-}
-.timeline > li.is-done::before { background: var(--accent); }
-.timeline .when { font-size: 30px; font-weight: 700; color: var(--accent); }
-.timeline .what { margin-top: 8px; font-size: 46px; font-weight: 700; }
+/* timeline 部品の見た目。済みは塗った丸、今は輪の付いた丸、これからは白い丸。色はテーマ変数だけを使う */
+.timeline { --dot: 34px; --line: 6px; position: relative; margin: 0; padding: 0; list-style: none; }
+.timeline > li { position: relative; margin: 0; }
+.timeline > li::marker { content: none; }
+.timeline > li::before { content: ""; position: absolute; z-index: 1; box-sizing: border-box; width: var(--dot); height: var(--dot); border: calc(var(--line) * .8) solid color-mix(in srgb, var(--muted) 55%, var(--bg)); border-radius: 50%; background: var(--bg); }
+.timeline > li.is-done::before { border-color: var(--accent); background: var(--accent); }
+.timeline > li.is-now::before { border-color: var(--accent); box-shadow: 0 0 0 calc(var(--line) * 1) color-mix(in srgb, var(--accent) 25%, var(--bg)); }
+/* 丸をつなぐ線: 済みの所までは主な色 */
+.timeline > li:not(:last-child)::after { content: ""; position: absolute; background: var(--border); }
+.timeline > li.is-done:not(:last-child)::after { background: var(--accent); }
+.timeline .when { font-size: 30px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.timeline > :is(.is-done, .is-now) .when { color: var(--accent); }
+.timeline .what { font-size: 46px; font-weight: 700; }
 .timeline .desc { margin-top: 12px; font-size: 32px; color: var(--muted); line-height: 1.5; }
+.timeline-now { display: inline-block; margin-left: .6em; padding: 0 .6em; border-radius: 4px; font-size: .72em; vertical-align: .1em; color: var(--on-accent); background: var(--accent); }
+/* 横 (スライド) */
+.timeline.is-row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 32px; }
+.timeline.is-row > li { padding-top: 64px; }
+.timeline.is-row > li::before { left: 0; top: 8px; }
+.timeline.is-row > li:not(:last-child)::after { left: 0; right: -32px; top: calc(8px + (var(--dot) - var(--line)) / 2); height: var(--line); }
+.timeline.is-row .what { margin-top: 8px; }
+/* 縦 (文書) */
+.timeline.is-col { --dot: 15px; --line: 2px; }
+.timeline.is-col > li { display: grid; grid-template-columns: minmax(4.5em, max-content) minmax(0, 1fr); column-gap: 3em; padding-bottom: 1.1em; break-inside: avoid; }
+.timeline.is-col { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
+.timeline.is-col > li { grid-column: 1 / -1; grid-template-columns: subgrid; }
+.timeline.is-col .when { grid-column: 1; text-align: right; font-size: .92em; line-height: inherit; }
+.timeline.is-col .timeline-body { grid-column: 2; position: relative; }
+.timeline.is-col > li { --x: 0px; }
+.timeline.is-col > li::before { grid-column: 2; left: calc(-1.5em - var(--dot) / 2); top: .45em; }
+.timeline.is-col > li:not(:last-child)::after { grid-column: 2; left: calc(-1.5em - var(--line) / 2); top: 1em; bottom: -.5em; width: var(--line); }
+.timeline.is-col .what { font-size: 1em; }
+.timeline.is-col .desc { margin-top: .1em; font-size: .94em; }

@@ -1,5 +1,5 @@
 // @vitest-environment node
-// 立体の図 (runtime/iso.js): layers の view: 3d・system-map の view: 3d・screen-layers・stack3d。描画は jsdom で動かして確かめる
+// 立体の図 (runtime/iso.js): layers の view: 3d / screen と、diagram の view: 3d。描画は jsdom で動かして確かめる
 import { describe, it, expect, beforeAll } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -34,8 +34,8 @@ const words = (el, sel = '') => [...el.querySelectorAll(`.iso-text text${sel}`)]
 
 const stack = (extra = {}) => ({
   id: 'l', part: 'layers', view: '3d',
-  layers: [{ label: '画面', items: ['一覧', '設定', '予備'] }, { label: '処理', sub: '中心', items: ['検査'], detail: '`check` を通す' }, { label: '保存先', items: ['DB', '設定ファイル'] }],
-  flows: [{ label: '保存', path: ['一覧', '検査', 'DB'], note: '検査を飛ばさない' }, { label: '読む', path: ['設定ファイル', '設定'] }], ...extra,
+  layers: [{ label: '画面', items: ['一覧', '設定', '予備'] }, { label: '処理', sub: '中心', items: ['検査'], text: '`check` を通す' }, { label: '保存先', items: ['DB', '設定ファイル'] }],
+  flows: [{ label: '保存', path: ['一覧', '検査', 'DB'], text: '検査を飛ばさない' }, { label: '読む', path: ['設定ファイル', '設定'] }], ...extra,
 });
 
 describe('layers の view: 3d', () => {
@@ -61,7 +61,7 @@ describe('layers の view: 3d', () => {
     expect(el.querySelectorAll('.iso-flat .jh-layer')).toHaveLength(3);
     expect(el.querySelector('[data-jh-field="layers.0.items.2"]').textContent).toBe('予備');
     expect(el.querySelector('[data-jh-field="layers.0.items.1"]')).toBeNull(); // 流れが名前で指す物は、片方だけ直せないように
-    expect(el.querySelector('[data-jh-field="flows.0.note"]').textContent).toBe('検査を飛ばさない');
+    expect(el.querySelector('[data-jh-field="flows.0.text"]').textContent).toBe('検査を飛ばさない');
   });
   it('文字はエスケープする', () => {
     const { el } = run({ id: 'l', part: 'layers', view: '3d', layers: [{ label: '<img src=x>', items: ['a"<b>'] }, { label: 'b' }] });
@@ -75,38 +75,40 @@ describe('layers の view: 3d', () => {
   });
 });
 
-describe('system-map の view: 3d', () => {
-  const map = {
-    id: 'm', part: 'system-map', view: '3d',
-    data: {
-      groups: [{ id: 'pc', label: 'PC' }],
-      nodes: [{ id: 'app', label: 'アプリ', main: true, at: [0, 0], group: 'pc', detail: '主役' }, { id: 'db', label: 'DB', type: 'store', at: [1, 0], group: 'pc' }, { id: 'web', label: '外', type: 'external', at: [2.5, 1] }],
-      edges: [{ from: 'app', to: 'db', label: '保存', both: true }, { from: 'app', to: 'web', label: '確認', style: 'dashed' }],
-      scenarios: [{ label: '確かめる', path: ['app', 'web'], notes: ['起動のとき'] }],
-    },
-  };
+describe('diagram の view: 3d', () => {
+  const map = (extra = {}) => ({
+    id: 'm', part: 'diagram', view: '3d', groups: [{ label: 'PC', nodes: ['app', 'db'] }],
+    nodes: [{ id: 'app', label: 'アプリ', accent: true, text: '主役' }, { id: 'db', label: 'DB', kind: 'db' }, { id: 'web', label: '外', kind: 'ext' }],
+    edges: [{ from: 'app', to: 'db', label: '保存', both: true }, { from: 'app', to: 'web', label: '確認', style: 'dashed' }], ...extra,
+  });
   it('箱を押すと、平らな図と同じ説明が出て、つながる線が強調される', () => {
-    const p = run(map);
-    expect(p.el.querySelector('.smap-svg')).toBeNull();
+    const p = run(map());
+    expect(p.el.querySelector('.dg-svg')).toBeNull();
     expect(words(p.el)).toEqual(expect.arrayContaining(['アプリ', 'DB', '外', 'PC', '保存', '確認']));
     expect(p.el.querySelectorAll('.iso-line.is-on')).toHaveLength(0);
+    enter(p, 'app');
+    expect(p.el.querySelector('.dg-panel-body').textContent).toBe('主役');
     enter(p, 'db');
-    expect(p.el.querySelector('.smap-card h4').textContent).toBe('DB');
     expect(p.el.querySelectorAll('.iso-line.is-on').length).toBeGreaterThan(0);
     expect(words(p.el, '.is-dim')).toContain('外');
-    p.press('解除');
+    enter(p, 'db');
     expect(p.el.querySelectorAll('.iso-line.is-on')).toHaveLength(0);
   });
-  it('流れを再生できる', () => {
-    const p = run(map);
-    p.press('確かめる');
-    expect(p.el.querySelector('.smap-note').textContent).toBe('1. 起動のとき');
+  it('説明の番号が線に付き、押すとその所だけが目立つ', () => {
+    const p = run(map({ steps: [{ on: 'app->web', text: '起動のとき' }] }));
+    expect(p.el.querySelectorAll('.iso-no')).toHaveLength(1);
+    p.el.querySelector('.fl-list > li').click();
     expect(words(p.el, '.is-dim')).toContain('DB');
+  });
+  it('位置 (at) を書けば、その場所に置く', () => {
+    const placed = map({ nodes: [{ id: 'app', at: [0, 0] }, { id: 'db', at: [1, 0] }, { id: 'web', at: [2.5, 1] }] });
+    expect(errors(placed)).toBe('');
+    run(placed);
   });
 });
 
-describe('screen-layers・stack3d', () => {
-  const screen = (extra = {}) => ({ id: 's', part: 'screen-layers', size: [1200, 750], layers: [{ label: '本体' }, { label: '窓', at: [300, 200, 400, 300], note: '消す前に出る', ...extra }] });
+describe('layers の view: screen', () => {
+  const screen = (extra = {}) => ({ id: 's', part: 'layers', view: 'screen', size: [1200, 750], layers: [{ label: '本体' }, { label: '窓', at: [300, 200, 400, 300], text: '消す前に出る', ...extra }] });
   it('奥からの順と、押した層の決まりが読める', () => {
     const p = run(screen());
     expect(words(p.el).sort()).toEqual(['1 本体', '2 窓']);
@@ -128,10 +130,10 @@ describe('screen-layers・stack3d', () => {
     img.dispatchEvent(new dom.window.Event('load')); // 画像は図より後に入るので、入ったら描き直す
     expect(dom.window.document.querySelector('.iso-svg image').getAttribute('href')).toMatch(/^data:image\/png/);
   });
-  it('前からある stack3d も同じ描き方で出る', () => {
-    const p = run({ id: 'o', part: 'stack3d', layers: [{ label: 'A', detail: '説明' }, { label: 'B' }] });
-    expect(words(p.el).sort()).toEqual(['A', 'B']);
-    enter(p, 0);
-    expect(p.el.querySelector('.iso-say').textContent).toBe('A: 説明');
+  it('画面の大きさがない・平らな帯に位置を書いた、を誤りにする', () => {
+    const { size, ...none } = screen();
+    expect(errors(none)).toContain('size: [幅, 高さ]');
+    expect(errors({ ...screen(), view: 'flat' })).toMatch(/size は view: screen[\s\S]*at は view: screen/);
+    expect(size).toEqual([1200, 750]);
   });
 });

@@ -39,10 +39,7 @@
 .layout-title {
   justify-content: center;
   padding-left: 160px;
-  background:
-    radial-gradient(circle at 88% 18%, var(--accent-soft) 0, transparent 38%),
-    radial-gradient(circle at 75% 92%, var(--accent-soft) 0, transparent 30%),
-    var(--bg);
+  background: var(--bg);
 }
 .layout-title::before {
   content: "";
@@ -53,7 +50,7 @@
   height: 320px;
   transform: translateY(-50%);
   border-radius: 6px;
-  background: linear-gradient(var(--accent), var(--accent-2));
+  background: var(--accent);
 }
 .layout-title h1 { margin-bottom: 24px; font-size: 104px; }
 .layout-title .subtitle { font-size: 44px; color: var(--muted); }
@@ -63,7 +60,7 @@
 .layout-section {
   justify-content: center;
   color: var(--on-accent);
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  background: var(--accent);
 }
 .layout-section .section-no {
   font-size: 40px;
@@ -87,7 +84,7 @@
   justify-content: center;
   align-items: center;
   text-align: center;
-  background: radial-gradient(circle at 50% 50%, var(--accent-soft), transparent 60%), var(--bg);
+  background: var(--bg);
 }
 .layout-end h1 { font-size: 112px; }
 

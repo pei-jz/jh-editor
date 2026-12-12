@@ -29,7 +29,7 @@
  *                                          node はノード・レーン・参加者の data-id、edge は矢印の data-idx、
  *                                          from / to は業務フローの矢印、msg はシーケンス図のメッセージの番号。
  *                                          3D 分解図の層の文字は、edit-start のあと平らな入力の枠で直して edit-commit を送る
- *   figure-commit { id, field, value }     図の文字を直した (field は data.nodes.2.label など)
+ *   figure-commit { id, field, value }     図の文字を直した (field は nodes.2.label など)
  *                                          右クリックのメニューは、ここにある block-action / item-action / ask-ai /
  *                                          edit-start / reveal を送る。block-action には duplicate / copy / paste もある
  * エディタ → プレビュー:

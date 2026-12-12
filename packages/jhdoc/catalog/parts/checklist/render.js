@@ -10,11 +10,15 @@ export default function render(b, ctx) {
         b.interactive ? ctx.el('input', { type: 'checkbox', class: 'jh-check-input', 'data-item': it.id }) : null,
         ctx.el('span', { class: 'jh-check-box', 'aria-hidden': 'true' }),
         ctx.el('span', { class: 'jh-check-text' }, [
-          ctx.el('span', { field: `items.${i}.text` }, ctx.inline(it.text)),
-          it.required ? ctx.el('span', { class: ['badge', 'is-outline', 'jh-check-req'] }, '必須') : null,
+          ctx.el('span', { field: `items.${i}.label` }, ctx.inline(it.label)),
+          it.required ? ctx.el('span', { class: 'jh-check-req' }, '必須') : null,
         ]),
       ]),
-      it.detail && ctx.el('div', { class: 'jh-check-detail', field: `items.${i}.detail` }, ctx.inline(it.detail)),
+      it.owner || it.due ? ctx.el('div', { class: 'jh-check-who' }, [
+        it.owner ? ctx.el('span', { class: 'jh-check-owner', field: `items.${i}.owner` }, ctx.text(it.owner)) : null,
+        it.due ? ctx.el('span', { class: 'jh-check-due', field: `items.${i}.due` }, ctx.text(it.due)) : null,
+      ]) : null,
+      it.text && ctx.el('div', { class: 'jh-check-detail', field: `items.${i}.text` }, ctx.inline(it.text)),
     ]))),
     b.interactive && ctx.el('div', { class: 'jh-check-actions' }, [
       ctx.el('button', { type: 'button', class: 'jh-check-copy' }, '結果をコピー'),

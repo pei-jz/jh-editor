@@ -4,9 +4,6 @@
   "children": "none",
   "variants": [],
   "caption": null,
-  "uses": [
-    "stat"
-  ],
   "schema": {
     "type": "object",
     "properties": {
@@ -45,7 +42,7 @@
     "additionalProperties": false
   },
   "guide": {
-    "use": "数値を 2〜4 個横に並べる (効果・実績)",
+    "use": "数値を 1〜4 個、大きく見せる (効果・実績)",
     "avoid": "与えられていない数値を作ること。5 個以上",
     "limits": "4 個まで"
   }

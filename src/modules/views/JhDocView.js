@@ -27,12 +27,11 @@ function mergeLook(theme, doc) {
 function themeLabel(id) {
     switch (id) {
         case 'default': return t('Standard');
-        case 'jh-light': return t('Light');
-        case 'jh-dark': return t('Dark');
-        case 'jh-paper': return t('Black and white');
-        case 'jh-old-paper': return t('Old paper');
-        case 'jh-washi': return t('Washi');
-        case 'jh-kakejiku': return t('Hanging scroll');
+        case 'dark': return t('Dark');
+        case 'paper': return t('Black and white');
+        case 'old-paper': return t('Old paper');
+        case 'washi': return t('Washi');
+        case 'kakejiku': return t('Hanging scroll');
         case 'corporate': return t('Corporate');
         case 'pop': return t('Pop');
         default: return id;
@@ -753,11 +752,11 @@ export class JhDocView extends BaseView {
         return JhDocView._clip ? JSON.parse(JSON.stringify(JhDocView._clip)) : null;
     }
 
-    /** 図の文字をクリックした: data の中の場所と今の値を返す。探せなければデータの表を開く */
+    /** 図の文字をクリックした: ブロックの中の場所と今の値を返す。探せなければデータの表を開く */
     _figureEdit({ id, node = null, edge = null, from = null, to = null, msg = null }) {
         const doc = this.result && this.result.doc;
         const block = doc && id ? findBlock(doc, id) : null;
-        const hit = block && this._realBlockId(id) === id ? figureLabel(block.data, { node, edge, from, to, msg }) : null;
+        const hit = block && this._realBlockId(id) === id ? figureLabel(block, { node, edge, from, to, msg }) : null;
         if (!hit) {
             this._post({ type: 'figure-refused' });
             if (block) this._openData(id);
@@ -767,7 +766,7 @@ export class JhDocView extends BaseView {
     }
 
     async _figureCommit({ id, field, value }) {
-        if (!id || typeof field !== 'string' || !field.startsWith('data.')) return;
+        if (!id || typeof field !== 'string') return;
         const v = String(value == null ? '' : value).trim();
         if (!v) { if (window.showToast) window.showToast(t('A label cannot be empty.')); return; }
         await this._applyOps([{ op: 'set', id, field, value: v }]);
@@ -845,7 +844,7 @@ export class JhDocView extends BaseView {
         if (!block || block.part !== 'table') return;
         const m = /^rows\.(\d+)\.(\d+)$/.exec(cell || '') || null;
         const h = /^columns\.(\d+)/.exec(cell || '') || null;
-        const cols = block.columns.slice();
+        const cols = block.columns ? block.columns.slice() : (block.rows[0] || ['']).map(() => ''); // 列の名前を省いた表もある
         const rows = block.rows.map((r) => r.slice());
         const row = m ? Number(m[1]) : -1;               // -1: 見出しの行
         const col = m ? Number(m[2]) : h ? Number(h[1]) : cols.length - 1;
@@ -869,7 +868,7 @@ export class JhDocView extends BaseView {
             cols.splice(col, 1);
             rows.forEach((r) => r.splice(col, 1));
         }
-        if (action.startsWith('col')) ops.push({ op: 'set', id, field: 'columns', value: cols });
+        if (action.startsWith('col') && (block.columns || action === 'col-add')) ops.push({ op: 'set', id, field: 'columns', value: cols });
         ops.push({ op: 'set', id, field: 'rows', value: rows });
         if (accent && JSON.stringify(accent) !== JSON.stringify(block.accentRows)) ops.push({ op: 'set', id, field: 'accentRows', value: accent.length ? accent : null });
         await this._applyOps(ops);

@@ -20,9 +20,9 @@ body:
   - id: c1
     part: checklist
     items:
-      - { id: a, text: 一つ目 }
-      - { id: b, text: 二つ目, required: true }
-      - { id: c, text: 三つ目 }
+      - { id: a, label: 一つ目 }
+      - { id: b, label: 二つ目, required: true }
+      - { id: c, label: 三つ目 }
   - id: s1
     part: stats
     items:
@@ -54,7 +54,7 @@ describe('items inside a part', () => {
         expect(op.value.map((x) => x.id)).toEqual(['c', 'a', 'b']);
         const r = await applyOps(DOC, [op], null);
         expect(r.error).toBeUndefined();
-        expect(r.text).toContain('    items:\n      - { id: c, text: 三つ目 }\n      - { id: a, text: 一つ目 }\n');
+        expect(r.text).toContain('    items:\n      - { id: c, label: 三つ目 }\n      - { id: a, label: 一つ目 }\n');
         expect(itemOp('c1', l, 'up', 0, { block: c1 })).toBeNull();
         expect(itemOp('c1', l, 'move', 1, { block: c1, to: 1 })).toBeNull();
     });
@@ -64,14 +64,14 @@ describe('items inside a part', () => {
         const c1 = doc.body[0];
         const l = itemList(def('checklist'), c1, 'items');
         const add = itemOp('c1', l, 'add', 0, { block: c1, label: '新しい項目' });
-        expect(add.value[1]).toEqual({ id: 'item-4', text: '新しい項目' });
+        expect(add.value[1]).toEqual({ id: 'item-4', label: '新しい項目' });
         let r = await applyOps(DOC, [add], null);
         expect(r.error).toBeUndefined();
         expect(itemOp('c1', l, 'del', 2, { block: c1 })).toEqual({ op: 'set', id: 'c1', field: 'items.2', value: null });
         expect(itemOp('c1', l, 'flag', 1, { block: c1, key: 'required' })).toEqual({ op: 'set', id: 'c1', field: 'items.1.required', value: null });
         expect(itemOp('c1', l, 'flag', 0, { block: c1, key: 'required' })).toEqual({ op: 'set', id: 'c1', field: 'items.0.required', value: true });
         r = await applyOps(DOC, [itemOp('c1', l, 'flag', 0, { block: c1, key: 'required' })], null);
-        expect(r.text).toContain('- { id: a, text: 一つ目, required: true }');
+        expect(r.text).toContain('- { id: a, label: 一つ目, required: true }');
     });
 
     it('swaps stats items in place', async () => {
@@ -86,11 +86,11 @@ describe('items inside a part', () => {
 
 describe('a request on selected words', () => {
     it('keeps the field and the quote', async () => {
-        const r = await applyOps(DOC, [{ op: 'request', target: 'c1', field: 'items.1.text', quote: '二つ目', text: 'もっと具体的に' }], null);
+        const r = await applyOps(DOC, [{ op: 'request', target: 'c1', field: 'items.1.label', quote: '二つ目', text: 'もっと具体的に' }], null);
         expect(r.error).toBeUndefined();
         expect(r.text).toMatch(/quote: 二つ目/);
         const { doc } = await buildDoc(r.text, null);
-        expect(doc.requests[0]).toMatchObject({ target: 'c1', field: 'items.1.text', quote: '二つ目', status: 'open' });
+        expect(doc.requests[0]).toMatchObject({ target: 'c1', field: 'items.1.label', quote: '二つ目', status: 'open' });
     });
 });
 
@@ -139,14 +139,14 @@ describe('request marks in the preview', () => {
 describe('editing a label on a figure', () => {
     const data = { nodes: [{ id: 'a', label: '人' }, { id: 'b' }], edges: [{ from: 'a', to: 'b', label: '呼ぶ' }, { from: 'b', to: 'a' }] };
     it('finds a node by its id, and an edge by its number', () => {
-        expect(figureLabel(data, { node: 'a' })).toEqual({ field: 'data.nodes.0.label', value: '人' });
-        expect(figureLabel(data, { node: 'b' })).toEqual({ field: 'data.nodes.1.label', value: 'b' });
-        expect(figureLabel(data, { edge: '0' })).toEqual({ field: 'data.edges.0.label', value: '呼ぶ' });
-        expect(figureLabel(data, { edge: 1 })).toEqual({ field: 'data.edges.1.label', value: '' });
+        expect(figureLabel(data, { node: 'a' })).toEqual({ field: 'nodes.0.label', value: '人' });
+        expect(figureLabel(data, { node: 'b' })).toEqual({ field: 'nodes.1.label', value: 'b' });
+        expect(figureLabel(data, { edge: '0' })).toEqual({ field: 'edges.0.label', value: '呼ぶ' });
+        expect(figureLabel(data, { edge: 1 })).toEqual({ field: 'edges.1.label', value: '' });
     });
     it('finds nested nodes, but not edges of a nested figure', () => {
         const nested = { nodes: [{ id: 'p', label: '親', children: { nodes: [{ id: 'c', label: '子' }], edges: [] } }], edges: [] };
-        expect(figureLabel(nested, { node: 'c' })).toEqual({ field: 'data.nodes.0.children.nodes.0.label', value: '子' });
+        expect(figureLabel(nested, { node: 'c' })).toEqual({ field: 'nodes.0.children.nodes.0.label', value: '子' });
         expect(figureLabel(nested, { edge: 0 })).toBeNull();
     });
     it('does not rename things that are referred to by name', () => {
@@ -156,14 +156,13 @@ describe('editing a label on a figure', () => {
     it('writes the label back with a set op', async () => {
         const src = DOC + `  - id: d1
     part: diagram
-    data:
-      nodes:
-        - { id: a, label: 人 }
-        - { id: b, label: AI }
-      edges:
-        - { from: a, to: b, label: 呼ぶ }
+    nodes:
+      - { id: a, label: 人 }
+      - { id: b, label: AI }
+    edges:
+      - { from: a, to: b, label: 呼ぶ }
 `;
-        const r = await applyOps(src, [{ op: 'set', id: 'd1', field: 'data.nodes.1.label', value: 'MCP' }], null);
+        const r = await applyOps(src, [{ op: 'set', id: 'd1', field: 'nodes.1.label', value: 'MCP' }], null);
         expect(r.error).toBeUndefined();
         expect(r.text).toContain('{ id: b, label: MCP }');
     });
@@ -178,7 +177,7 @@ describe('copies of a block', () => {
         expect(doc.body[0].id).toBe('s1');
     });
     it('keeps item ids inside a part', () => {
-        const b = { id: 'c1', part: 'checklist', items: [{ id: 'a', text: 'x' }] };
+        const b = { id: 'c1', part: 'checklist', items: [{ id: 'a', label: 'x' }] };
         expect(freshCopy(b, { body: [b] }).items[0].id).toBe('a');
     });
 });
@@ -226,6 +225,8 @@ describe('rows of a table', () => {
         const l = itemList(def('table'), t1, 'rows');
         expect(itemOp('t1', l, 'move', 0, { block: t1, to: 2 }).value.map((r) => r[0])).toEqual(['b', 'c', 'a']);
         expect(itemOp('t1', l, 'add', 0, { block: t1 }).value[1]).toEqual(['', '']);
+        const pair = { id: 't2', part: 'table', rows: [['OS', 'Windows']] }; // 列の名前を省いた 2 列の表
+        expect(itemOp('t2', itemList(def('table'), pair, 'rows'), 'add', 0, { block: pair }).value[1]).toEqual(['', '']);
         expect(itemOp('t1', l, 'del', 1, { block: t1 })).toEqual({ op: 'set', id: 't1', field: 'rows.1', value: null });
     });
     it('keep the accented row marked where it went', () => {
@@ -241,7 +242,7 @@ describe('emptying a text', () => {
     it('deletes a text-only block, and an item of a bulleted list', async () => {
         const { emptyTextOps } = await import('../src/modules/utils/JhDocData.js');
         expect(emptyTextOps({ id: 't1', part: 'text', text: 'x' }, 'text')).toEqual({ ops: [{ op: 'delete', id: 't1' }], what: 'block' });
-        expect(emptyTextOps({ id: 'h1', part: 'heading', text: 'x' }, 'text').what).toBe('block');
+        expect(emptyTextOps({ id: 'h1', part: 'callout', text: 'x' }, 'text').what).toBe('block');
         const l = { id: 'l1', part: 'list', items: ['a', { text: 'b', items: ['b1'] }] };
         expect(emptyTextOps(l, 'items.0')).toEqual({ ops: [{ op: 'set', id: 'l1', field: 'items.0', value: null }], what: 'item' });
         expect(emptyTextOps(l, 'items.1.text').ops[0].field).toBe('items.1');
@@ -253,20 +254,20 @@ describe('emptying a text', () => {
         const { emptyTextOps } = await import('../src/modules/utils/JhDocData.js');
         expect(emptyTextOps({ id: 't', part: 'table', columns: ['a'], rows: [['x']] }, 'rows.0.0')).toBeNull();
         expect(emptyTextOps({ id: 'c', part: 'card', title: 'x', text: 'y' }, 'title')).toBeNull();
-        expect(emptyTextOps({ id: 'q', part: 'quote', text: 'x', cite: 'y' }, 'cite')).toBeNull();
-        expect(emptyTextOps({ id: 's', part: 'stack3d', layers: [{ label: 'a' }] }, 'layers.0.label')).toBeNull();
+        expect(emptyTextOps({ id: 'q', part: 'callout', title: 'x', text: 'y' }, 'title')).toBeNull();
+        expect(emptyTextOps({ id: 's', part: 'layers', layers: [{ label: 'a' }] }, 'layers.0.label')).toBeNull();
     });
 });
 
 describe('labels of a business flow and a sequence diagram', () => {
     it('finds an arrow by its two ends, a lane by its id, and a message by its number', () => {
         const flow = { lanes: [{ id: 'c', label: '顧客' }], nodes: [{ id: 'o', lane: 'c', label: '注文' }], edges: [{ from: 'o', to: 'x', label: 'あり' }, { from: 'x', to: 'o' }] };
-        expect(figureLabel(flow, { from: 'o', to: 'x' })).toEqual({ field: 'data.edges.0.label', value: 'あり' });
-        expect(figureLabel(flow, { from: 'x', to: 'o' })).toEqual({ field: 'data.edges.1.label', value: '' });
-        expect(figureLabel(flow, { node: 'c' })).toEqual({ field: 'data.lanes.0.label', value: '顧客' });
+        expect(figureLabel(flow, { from: 'o', to: 'x' })).toEqual({ field: 'edges.0.label', value: 'あり' });
+        expect(figureLabel(flow, { from: 'x', to: 'o' })).toEqual({ field: 'edges.1.label', value: '' });
+        expect(figureLabel(flow, { node: 'c' })).toEqual({ field: 'lanes.0.label', value: '顧客' });
         const seq = { participants: [{ id: 'u', label: '利用者' }, 'api'], messages: [{ from: 'u', to: 'api', label: '注文' }] };
-        expect(figureLabel(seq, { msg: '0' })).toEqual({ field: 'data.messages.0.label', value: '注文' });
-        expect(figureLabel(seq, { node: 'u' })).toEqual({ field: 'data.participants.0.label', value: '利用者' });
+        expect(figureLabel(seq, { msg: '0' })).toEqual({ field: 'messages.0.label', value: '注文' });
+        expect(figureLabel(seq, { node: 'u' })).toEqual({ field: 'participants.0.label', value: '利用者' });
         expect(figureLabel(seq, { node: 'api' })).toBeNull();
     });
 });

@@ -32,6 +32,13 @@ describe('依頼文', () => {
         expect(p).not.toContain('## placeholder');
         expect(p).not.toContain('業務の流れを、担当者'); // ほかの分類のひな形は入れない
     });
+    it('手本の形は、そのまま使えるテーマを指す', async () => {
+        for (const kind of JHDOC_KINDS.map((k) => k.id)) {
+            const shape = docFromReply((await authorPrompt({ ...order, kind, blueprints: all })).split('# 形')[1]);
+            const r = await buildDoc(shape, null);
+            expect(r.errors.filter((e) => e.code === 'theme'), kind).toEqual([]);
+        }
+    });
     it('コピーする文には、資料と保存先の場所だけを書く', () => {
         const p = copyPrompt({ ...order, materials: [{ path: 'C:/w/a.md' }], folder: 'C:/w' });
         for (const x of ['jhdoc の MCP', 'procedure / checklist', 'リリースの手順', 'C:/w/a.md', '.jhdoc', 'skim_doc']) expect(p).toContain(x);
@@ -53,6 +60,14 @@ describe('AI の返事', () => {
         expect(steps).toEqual([1, 2]);
         expect(r.errors).toEqual([]);
         expect(r.text).toMatch(/^# JH Doc。AI への依頼から作成[^\n]*\njhdoc: 1/);
+    });
+    it('似た名前で書いた所は、頼み直さずに直す', async () => {
+        let n = 0;
+        const loose = GOOD.replace('part: text, text: 本文', 'part: card, title: 題, body: 本文');
+        const r = await writeWithAi({ ...order, blueprints: all }, async () => { n++; return loose; });
+        expect(n).toBe(1);
+        expect(r.errors).toEqual([]);
+        expect(r.text).toContain('text: 本文');
     });
     it('直りきらなければ、一番ましなものを誤り付きで返す。文書にならなければ失敗にする', async () => {
         const r = await writeWithAi({ ...order, blueprints: all }, async () => BAD);

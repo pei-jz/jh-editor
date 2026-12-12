@@ -9,11 +9,15 @@
     "properties": {
       "code": {
         "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "x-jh-edit": "block"
       },
       "lang": {
         "type": "string",
         "enum": [
+          "powershell",
+          "cmd",
+          "bash",
           "js",
           "ts",
           "cs",
@@ -21,11 +25,11 @@
           "go",
           "rust",
           "py",
-          "bash",
-          "cmd",
-          "powershell",
           "sql",
+          "html",
+          "css",
           "json",
+          "yaml",
           "text"
         ]
       },
@@ -36,13 +40,12 @@
       "numbered": {
         "type": "boolean"
       },
+      "diff": {
+        "type": "boolean"
+      },
       "emph": {
         "type": "string",
         "pattern": "^\\d+(-\\d+)?(,\\d+(-\\d+)?)*(\\|\\d+(-\\d+)?(,\\d+(-\\d+)?)*)*$"
-      },
-      "emphLabels": {
-        "type": "string",
-        "pattern": "^[^|]+(\\|[^|]+)*$"
       },
       "mark": {
         "type": "string",
@@ -54,6 +57,15 @@
           "normal",
           "small"
         ]
+      },
+      "expect": {
+        "type": "string",
+        "x-jh-edit": "block"
+      },
+      "expectNote": {
+        "type": "string",
+        "x-jh-edit": "inline",
+        "x-jh-format": "inline-markup"
       }
     },
     "required": [
@@ -62,8 +74,11 @@
     "additionalProperties": false
   },
   "guide": {
-    "use": "コードを見せる。emph (\"2-3|5\") で → キーごとに行を強調する",
-    "avoid": "長いコード (要点だけを抜き出す)",
+    "use": "コード・コマンド・設定の中身。どれもコピーできる。コマンドは lang に powershell / cmd / bash を書く (シェルの名前が付き、{{name}} は vars の変数に置き換わる)。expect に、実行すると出るはずの結果。diff: true で、行の頭の + と - を変更として色分けする。mark: \"2-3\" で行を目立たせる。emph (\"2-3|5\") はスライドで → キーごとに行を強調する",
+    "avoid": "手順の中のコマンド (procedure の run)。長いコード (要点だけを抜き出す)。実行していない結果を作ること",
     "limits": "15 行・1 行 60 文字程度まで"
-  }
+  },
+  "runtime": [
+    "interact"
+  ]
 }

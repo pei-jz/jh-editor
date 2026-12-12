@@ -1,5 +1,6 @@
 - id: sample-timeline
   part: timeline
   items:
-    - { when: 4 月, what: 設計, done: true }
-    - { when: 5 月, what: 実装, desc: 部品から作る }
+    - { when: 4 月, label: 設計, status: done }
+    - { when: 5 月, label: 実装, text: 部品から作る, status: now }
+    - { when: 6 月, label: 公開 }

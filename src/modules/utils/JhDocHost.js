@@ -744,13 +744,13 @@ label: ${label || name}
 use: (使いどころを 1 行で。AI も読む)
 params:
   title: { label: 題, required: true }
-  body: { label: 説明 }
+  text: { label: 説明 }
 template:
   - id: box
     part: card
     variant: accent
     title: "{{title}}"
-    body: "{{body}}"
+    text: "{{text}}"
 `;
 }
 

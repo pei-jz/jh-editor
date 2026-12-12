@@ -26,21 +26,21 @@ function run(block) {
   } });
   return dom.window.document.querySelector(`[data-jh-id="${block.id}"]`);
 }
-const chart = (data) => ({ id: 'c', part: 'chart', data });
+const chart = (data) => ({ id: 'c', part: 'chart', ...data });
 const L = ['a', 'b', 'c'];
 
 describe('グラフ', () => {
-  const two = [{ name: 'X', data: [3, 5, 4] }, { name: 'Y', data: [1, 2, 6] }];
+  const two = [{ label: 'X', values: [3, 5, 4] }, { label: 'Y', values: [1, 2, 6] }];
   const cases = {
-    bar: { labels: L, series: two }, hbar: { labels: L, series: two }, line: { labels: L, series: two }, area: { labels: L, series: [two[0]] },
-    stacked: { labels: L, series: two }, share: { labels: L, series: two }, pie: { labels: L, series: [two[0]] }, donut: { labels: L, series: [two[0]] },
-    scatter: { series: [{ name: 'X', x: [1, 2], data: [3, 4] }] }, heatmap: { labels: L, series: two },
-    waterfall: { labels: L, totals: ['a', 'c'], series: [{ data: [10, -3, 7] }] }, bullet: { labels: L, series: two }, dumbbell: { labels: L, series: two },
-    gantt: { tasks: [{ name: '設計', start: '2026-04-01', end: '2026-04-10' }, { name: '実装', start: '2026-04-08', end: '2026-06-30' }] },
+    bar: { labels: L, series: two }, hbar: { labels: L, series: two }, line: { labels: L, series: [two[0], { label: 'Y', values: [1, null, 6] }] },
+    stacked: { labels: L, series: two }, share: { labels: L, series: two }, donut: { labels: L, series: [two[0]] },
+    scatter: { series: [{ label: 'X', x: [1, 2], values: [3, 4] }] }, heatmap: { labels: L, series: two },
+    waterfall: { labels: L, totals: ['a', 'c'], series: [{ values: [10, -3, null] }] }, bullet: { labels: L, series: two }, dumbbell: { labels: L, series: two },
+    gantt: { tasks: [{ label: '設計', start: '2026-04-01', end: '2026-04-10' }, { label: '実装', start: '2026-04-08', end: '2026-06-30' }] },
     funnel: { labels: L, series: [two[0]] }, radar: { labels: L, series: two }, treemap: { labels: L, series: [two[0]] },
   };
   it('スキーマの全部の種類を、誤りなく描ける', () => {
-    const types = catalog.parts.get('chart').schema.properties.data.properties.type.enum;
+    const types = catalog.parts.get('chart').schema.properties.type.enum;
     expect(Object.keys(cases).sort()).toEqual([...types].sort());
     for (const [type, d] of Object.entries(cases)) {
       expect(errors(chart({ type, ...d })), type).toBe('');
@@ -51,18 +51,27 @@ describe('グラフ', () => {
     }
   }, 30000); // 種類の数だけ jsdom を起こすので、ほかのテストと並ぶと 5 秒を超える
   it('0 だけ・1 項目だけのデータでも壊れない', () => {
-    for (const type of ['bar', 'hbar', 'line', 'area', 'stacked', 'share', 'pie', 'donut', 'heatmap', 'waterfall', 'funnel', 'treemap']) {
-      for (const data of [[0], [5]]) expect(run(chart({ type, labels: ['a'], series: [{ data }] })).innerHTML, `${type} ${data}`).not.toMatch(/NaN|Infinity|undefined/);
+    for (const type of ['bar', 'hbar', 'line', 'stacked', 'share', 'donut', 'heatmap', 'waterfall', 'funnel', 'treemap']) {
+      for (const values of [[0], [5]]) expect(run(chart({ type, labels: ['a'], series: [{ values }] })).innerHTML, `${type} ${values}`).not.toMatch(/NaN|Infinity|undefined/);
     }
   }, 30000);
   it('種類に合わないデータを誤りにする', () => {
     expect(errors(chart({ type: 'bar', series: two }))).toContain('labels が要ります');
     expect(errors(chart({ type: 'gantt', labels: L, series: two }))).toContain('tasks');
-    expect(errors(chart({ type: 'gantt', tasks: [{ name: 'x', start: '2026-02-30', end: '2026-01-01' }] }))).toMatch(/ない日付[\s\S]*より前/);
-    expect(errors(chart({ type: 'scatter', series: [{ data: [1] }] }))).toContain('x が要ります');
+    expect(errors(chart({ type: 'gantt', tasks: [{ label: 'x', start: '2026-02-30', end: '2026-01-01' }] }))).toMatch(/ない日付[\s\S]*より前/);
+    expect(errors(chart({ type: 'scatter', series: [{ values: [1] }] }))).toContain('x が要ります');
     expect(errors(chart({ type: 'bullet', labels: L, series: [two[0]] }))).toContain('2 つ');
-    expect(errors(chart({ type: 'pie', labels: L, series: [{ data: [1, -1, 2] }] }))).toContain('負の値');
+    expect(errors(chart({ type: 'donut', labels: L, series: [{ values: [1, -1, 2] }] }))).toContain('負の値');
     expect(errors(chart({ type: 'waterfall', labels: L, totals: ['z'], series: [two[0]] }))).toContain('totals');
+    expect(errors(chart({ type: 'bar', labels: L, series: two, highlight: ['Z'] }))).toContain('highlight');
+    expect(errors(chart({ type: 'waterfall', labels: L, series: [{ values: [1, null, 2] }] }))).toContain('値がありません');
+  });
+  it('目立たせる所だけに色を付け、残りは引く。滝の合計は計算する', () => {
+    const item = run(chart({ labels: L, series: [two[0]], highlight: ['b'] }));
+    expect([...item.querySelectorAll('.chart-part')].map((g) => g.classList.contains('is-quiet'))).toEqual([true, false, true]);
+    const one = run(chart({ type: 'line', labels: L, series: two, highlight: ['Y'] }));
+    expect([...one.querySelectorAll('.chart-series')].map((g) => g.classList.contains('is-quiet'))).toEqual([true, false]);
+    expect([...run(chart({ type: 'waterfall', ...cases.waterfall })).querySelectorAll('.chart-value')].map((t) => t.textContent)).toEqual(['10', '-3', '7']);
   });
   it('系列が 2 つ以上のときだけ凡例を出し、押すと隠せる', () => {
     expect(run(chart({ labels: L, series: [two[0]] })).querySelector('.chart-key')).toBeNull();
@@ -77,9 +86,9 @@ describe('グラフ', () => {
 describe('番号と説明を添える図', () => {
   const nodes = [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'c', label: 'C', kind: 'db' }];
   const edges = [{ from: 'a', to: 'b', label: '送る' }, { from: 'b', to: 'c' }, { from: 'c', to: 'b', label: '返す' }];
-  const diagram = (data) => ({ id: 'd', part: 'diagram', data: { nodes, edges, ...data } });
+  const diagram = (data) => ({ id: 'd', part: 'diagram', nodes, edges, ...data });
   it('steps の説明に番号を付け、押すとその流れだけを目立たせる', () => {
-    const el = run(diagram({ steps: [{ note: '全体' }, { flow: ['a->b'], note: '送る説明' }, { flow: ['b->c', 'c->b'], note: '行き来する説明' }] }));
+    const el = run(diagram({ steps: [{ on: 'a->b', text: '送る説明' }, { on: ['b->c', 'c->b'], text: '行き来する説明' }] }));
     expect([...el.querySelectorAll('.fl-list > li')].map((li) => li.textContent)).toEqual(['1送る説明', '2行き来する説明']);
     expect([...el.querySelectorAll('.fl-no-text')].map((t) => t.textContent)).toEqual(['1', '2', '2']);
     el.querySelectorAll('.fl-list > li')[1].click();
@@ -88,10 +97,30 @@ describe('番号と説明を添える図', () => {
     el.querySelectorAll('.fl-list > li')[1].click();
     expect(el.querySelector('.dg-edge.is-focus')).toBeNull();
   });
-  it('説明のない関連図には番号を付けない。edges の note でも番号が付く', () => {
+  it('説明がなければ番号を付けない', () => {
     expect(run(diagram({})).querySelector('.fl-list, .fl-no')).toBeNull();
-    const el = run(diagram({ edges: [{ ...edges[0], note: '最初' }, edges[1]] }));
-    expect(el.querySelector('.fl-list').textContent).toBe('1最初');
+  });
+  it('流れが 2 つ以上なら、ボタンで選んで説明を替える。箱の場所は変わらない', () => {
+    const el = run(diagram({ flows: [{ label: '行き', steps: [{ on: 'a->b', text: '送る' }, { on: 'b->c', text: '入れる' }] }, { label: '帰り', steps: [{ on: 'c->b', text: '返す' }] }] }));
+    const at = () => [...el.querySelectorAll('.dg-node > .dg-shape')].map((r) => [r.getAttribute('x'), r.getAttribute('y')].join());
+    const before = at();
+    expect([...el.querySelectorAll('.fl-picks button')].map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['行き', 'true'], ['帰り', 'false']]);
+    el.querySelectorAll('.fl-picks button')[1].click();
+    expect(el.querySelector('.fl-list').textContent).toBe('1返す');
+    expect(at()).toEqual(before);
+    expect(el.querySelector('.fl-paper').textContent).toBe('帰り返す'); // 紙では選べないので、ほかの流れも出す
+  });
+  it('JS がなくても、つながりを文で読める', () => {
+    const { html } = render(doc(diagram({})), catalog, { source: false });
+    expect([...new JSDOM(html).window.document.querySelectorAll('.dg-fallback li')].map((l) => l.textContent)).toEqual(['A → B: 送る', 'B → C', 'C → B: 返す']);
+  });
+  it('始まりと終わりは丸、画面は上に帯のある箱にする。囲みの中に関係のない箱を入れない', () => {
+    const el = run({ id: 'd', part: 'diagram', nodes: [{ id: 's', kind: 'start' }, { id: 'p', label: '一覧', kind: 'screen' }, { id: 'q', label: '外', kind: 'ext' }, { id: 'r', label: '保存先', kind: 'db' }, { id: 'e', kind: 'end', label: '終わり' }],
+      edges: [{ from: 's', to: 'p' }, { from: 'p', to: 'q' }, { from: 'p', to: 'r' }, { from: 'r', to: 'e' }], groups: [{ label: '中', nodes: ['p', 'r', 'e'] }] });
+    expect(el.querySelectorAll('circle.dg-shape')).toHaveLength(2);
+    expect(el.querySelector('.fl-chrome')).not.toBeNull();
+    const g = el.querySelector('.dg-group rect'), o = el.querySelector('[data-id="q"] > .dg-shape'), n = (x, k) => Number(x.getAttribute(k));
+    expect(n(o, 'y') >= n(g, 'y') + n(g, 'height') || n(o, 'y') + n(o, 'height') <= n(g, 'y')).toBe(true);
   });
   it('戻りの矢印があっても、箱は進む順に左から並ぶ', () => {
     const el = run(diagram({}));
@@ -109,27 +138,26 @@ describe('番号と説明を添える図', () => {
 
 describe('中に図を持つ図 (children) と拡大', () => {
   const data = {
-    direction: 'TB', zoom: true,
+    direction: 'TB',
     nodes: [
       { id: 'user', label: '利用者' },
-      { id: 'app', label: 'アプリ', detail: '<b>中身</b>', children: { nodes: [{ id: 'ui', label: '画面' }, { id: 'core', label: '処理', children: { nodes: [{ id: 'deep', label: '奥' }] } }], edges: [{ from: 'ui', to: 'core', label: '呼ぶ', note: '中の説明' }] } },
+      { id: 'app', label: 'アプリ', text: '<b>中身</b>', children: { nodes: [{ id: 'ui', label: '画面' }, { id: 'core', label: '処理', children: { nodes: [{ id: 'deep', label: '奥' }] } }], edges: [{ from: 'ui', to: 'core', label: '呼ぶ' }] } },
       { id: 'db', label: '保存先', kind: 'db' },
     ],
     edges: [{ from: 'user', to: 'ui', label: '操作' }, { from: 'deep', to: 'db', label: '書く' }],
-    steps: [{ note: '前置き' }, { focus: ['user', 'ui'], note: '入口' }, { focus: ['deep', 'db'], note: '出口' }],
+    steps: [{ on: 'user->ui', text: '入口' }, { on: 'deep->db', text: '出口' }],
   };
   const ids = (el) => [...el.querySelectorAll('.dg-node')].map((n) => n.getAttribute('data-id'));
   const click = (el, sel) => el.querySelector(sel).dispatchEvent(new (el.ownerDocument.defaultView.MouseEvent)('click', { bubbles: true }));
   it('外の図では、中の箱への線をそれを含む箱にまとめる', () => {
-    const el = run({ id: 'd', part: 'diagram', data });
+    const el = run({ id: 'd', part: 'diagram', ...data });
     expect(ids(el)).toEqual(['user', 'app', 'db']);
     expect([...el.querySelectorAll('.dg-edge-label')].map((t) => t.textContent)).toEqual(['操作', '書く']);
-    expect(el.querySelector('.fl-intro').textContent).toBe('前置き'); // どこも指さない説明を捨てない
     expect([...el.querySelectorAll('.fl-list > li > span:last-child')].map((x) => x.textContent)).toEqual(['入口', '出口']);
     expect(el.innerHTML).not.toMatch(/NaN|Infinity|undefined/);
   });
   it('押すと中の図に替わり、外の箱は点線で出る。何段でも入れ、戻れる', () => {
-    const el = run({ id: 'd', part: 'diagram', data });
+    const el = run({ id: 'd', part: 'diagram', ...data });
     click(el, '.dg-node[data-id="app"]');
     expect(ids(el)).toEqual(['ui', 'core', 'user', 'db']);
     expect([...el.querySelectorAll('.is-outside')].map((n) => n.getAttribute('data-id'))).toEqual(['user', 'db']);
@@ -141,7 +169,7 @@ describe('中に図を持つ図 (children) と拡大', () => {
     expect(el.querySelector('.fl-crumbs').hidden).toBe(true);
   });
   it('拡大のボタンで図の範囲を狭め、全体に戻せる。グラフには付けない', () => {
-    const el = run({ id: 'd', part: 'diagram', data: { nodes: [{ id: 'a' }, { id: 'b' }], edges: [{ from: 'a', to: 'b' }] } });
+    const el = run({ id: 'd', part: 'diagram', nodes: [{ id: 'a' }, { id: 'b' }], edges: [{ from: 'a', to: 'b' }] });
     const svg = el.querySelector('.dg-svg'), w = el.ownerDocument.defaultView, before = svg.getAttribute('viewBox');
     svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 200 });
     Object.defineProperty(w, 'innerHeight', { value: 800 });
@@ -152,11 +180,38 @@ describe('中に図を持つ図 (children) と拡大', () => {
     expect(svg.getAttribute('viewBox')).not.toBe(before);
     now.click();
     expect(svg.getAttribute('viewBox')).toBe(before);
-    expect(run(chart({ labels: L, series: [{ data: [1, 2, 3] }] })).querySelector('.jh-zoom')).toBeNull();
+    expect(run(chart({ labels: L, series: [{ values: [1, 2, 3] }] })).querySelector('.jh-zoom')).toBeNull();
   });
-  it('状態遷移図は、前からの階層マップで描く', () => {
-    const el = run({ id: 'd', part: 'diagram', data: { nodes: [{ id: 'a', kind: 'state', initial: true }, { id: 'b', kind: 'state', final: true }], edges: [{ from: 'a', to: 'b' }] } });
-    expect(el.querySelector('.dg-state-start')).not.toBeNull();
+});
+
+describe('表の関係・やり取り・業務の流れ', () => {
+  const click = (el, sel) => el.querySelector(sel).dispatchEvent(new (el.ownerDocument.defaultView.MouseEvent)('click', { bubbles: true }));
+  it('表を押すと、つながる表と列が目立つ。説明は番号付きで図の下に並ぶ', () => {
+    const el = run({ id: 'e', part: 'er-diagram', tables: [{ name: 'users', label: '利用者', columns: ['id PK bigint'] }, { name: 'orders', columns: ['id bigint PK', 'user_id FK bigint'], text: '1 回で 1 行' }, { name: 'logs', columns: ['id'] }], relations: [{ from: 'orders.user_id', to: 'users.id' }], steps: [{ on: ['users', 'orders'], text: '注文は利用者に属す' }] });
+    expect([...el.querySelectorAll('.er-title')].map((t) => t.textContent)).toEqual(['利用者', 'orders', 'logs']);
+    expect(el.querySelector('[data-id="users"] .er-row .er-type').textContent).toBe('bigint');
+    click(el, '.er-table[data-id="orders"]');
+    expect([...el.querySelectorAll('.er-table.is-focus')].map((g) => g.getAttribute('data-id'))).toEqual(['users', 'orders']);
+    expect([...el.querySelectorAll('.er-row.is-key .er-col')].map((t) => t.textContent)).toEqual(['id', 'user_id']);
+    expect(el.querySelector('.dg-panel-body').textContent).toBe('1 回で 1 行');
+    expect(el.querySelector('.fl-list').textContent).toBe('1注文は利用者に属す');
+    expect(el.innerHTML).not.toMatch(/NaN|Infinity|undefined/);
+  });
+  it('やり取りの説明には、線と同じ番号を付ける', () => {
+    const el = run({ id: 'q', part: 'seq-diagram', participants: ['A', 'B'], messages: [{ from: 'A', to: 'B', label: '頼む' }, { from: 'B', to: 'B', label: '考える' }, { from: 'B', to: 'A', label: '返す', type: 'return', text: '遅くても 1 秒' }] });
+    expect([...el.querySelectorAll('.seq-label')].map((t) => t.textContent)).toEqual(['頼む', '考える', '返す']);
+    expect(el.querySelector('.fl-list').textContent).toBe('3遅くても 1 秒');
+    el.querySelector('.fl-list > li').click();
+    expect([...el.querySelectorAll('.seq-msg')].map((g) => g.classList.contains('is-focus'))).toEqual([false, false, true]);
+    expect(el.innerHTML).not.toMatch(/NaN|Infinity|undefined/);
+  });
+  it('業務の流れも、説明を押すとそこだけが目立ち、箱を押すと説明が出る', () => {
+    const el = run({ id: 's', part: 'swimlane', lanes: [{ id: 'x', label: '顧客' }, { id: 'y', label: '営業' }], nodes: [{ id: 'a', lane: 'x', label: '頼む' }, { id: 'b', lane: 'y', label: '受ける', text: '当日中' }, { id: 'c', lane: 'y', label: '送る' }], edges: [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }], steps: [{ on: ['a', 'b'], text: '受付' }] });
+    el.querySelector('.fl-list > li').click();
+    expect([...el.querySelectorAll('.sl-node')].map((g) => g.classList.contains('is-dim'))).toEqual([false, false, true]);
+    click(el, '.sl-node[data-id="b"]');
+    expect(el.querySelector('.dg-panel').hidden).toBe(false);
+    expect(el.querySelector('.dg-panel-body').textContent).toBe('当日中');
   });
 });
 
@@ -180,10 +235,10 @@ body:
 
 describe('layers', () => {
   it('層を帯にし、中の物を並べる。どの文字にも直せる印が付く', () => {
-    const el = run({ id: 'l', part: 'layers', layers: [{ label: '画面', sub: '入力', items: ['一覧', '表'] }, { label: '保存先', detail: '`db` に書く' }] });
+    const el = run({ id: 'l', part: 'layers', layers: [{ label: '画面', sub: '入力', items: ['一覧', '表'] }, { label: '保存先', text: '`db` に書く' }] });
     expect(el.querySelectorAll('.jh-layer')).toHaveLength(2);
     expect(el.querySelector('[data-jh-field="layers.0.items.1"]').textContent).toBe('表');
-    expect(el.querySelector('[data-jh-field="layers.1.detail"] code').textContent).toBe('db');
+    expect(el.querySelector('[data-jh-field="layers.1.text"] code').textContent).toBe('db');
   });
 });
 

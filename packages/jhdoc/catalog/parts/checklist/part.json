@@ -28,24 +28,32 @@
               "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
               "x-jh-id": true
             },
-            "text": {
+            "label": {
               "type": "string",
               "x-jh-edit": "inline",
               "x-jh-format": "inline-markup",
               "minLength": 1
             },
-            "detail": {
+            "text": {
               "type": "string",
               "x-jh-edit": "inline",
               "x-jh-format": "inline-markup"
             },
             "required": {
               "type": "boolean"
+            },
+            "owner": {
+              "type": "string",
+              "x-jh-edit": "inline"
+            },
+            "due": {
+              "type": "string",
+              "x-jh-edit": "inline"
             }
           },
           "required": [
             "id",
-            "text"
+            "label"
           ],
           "additionalProperties": false
         }
@@ -57,8 +65,8 @@
     "additionalProperties": false
   },
   "guide": {
-    "use": "チェックリスト。interactive: true で閲覧者がブラウザでチェックでき、「結果をコピー」で日時付きの文字にできる (記録は共有されない)",
-    "avoid": "手順 (procedure)。誰がチェックしたかを記録する用途",
-    "limits": "1 つのリストは 10 項目程度まで。多ければまとまりごとに分ける"
+    "use": "確かめる項目・やることの一覧。label に項目、text に補足、owner に担当、due に期限を書ける。interactive: true で、読む人がチェックを付けられ、「結果をコピー」で日時付きの文字にできる (記録は共有されない)",
+    "avoid": "順番に実行すること (procedure)。誰がチェックしたかを記録する用途",
+    "limits": "1 つのリストは 10 項目まで。多ければまとまりごとに分ける"
   }
 }

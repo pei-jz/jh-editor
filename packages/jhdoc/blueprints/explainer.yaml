@@ -3,12 +3,10 @@
 id: explainer
 label: 解説 (仕組みの説明)
 type: document
-style:
-  heading: underline
 use: 仕組みや考え方を、結論から順に分かりやすく説明する
 rules:
   - 最初の章で結論を一言で言う。章の題は「主張」にする
-  - 仕組みは diagram で示し、steps で順番に強調する
+  - 仕組みは diagram で示し、steps に順番の説明を書く
   - 効果は与えられた数値だけを stats で示す。数値を作らない
   - 1 つの章に 1 つのメッセージ。文章だけの章を続けず、図・表・カードを挟む
 body:

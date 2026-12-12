@@ -22,13 +22,13 @@ function body(block) {
 
 describe('markdown block', () => {
   it('draws headings, nested lists, tasks, quotes, code, tables and rules', () => {
-    const d = body({ id: 'm', part: 'markdown', md: [
+    const d = body({ id: 'm', part: 'markdown', text: [
       '# 題', '本文と **太字** と `code`。', '', '- 一つ目', '  - 入れ子', '- [x] 済み', '- [ ] まだ', '',
       '3. 三', '4. 四', '', '> 引用', '', '| a | b |', '|---|--:|', '| 1 | 2 |', '', '---', '', '```js', 'const a = 1;', '```',
     ].join('\n') });
     const root = d.querySelector('[data-jh-id="m"]');
     expect(root.getAttribute('data-jh-part')).toBe('markdown');
-    const md = root.querySelector('[data-jh-field="md"]');
+    const md = root.querySelector('[data-jh-field="text"]');
     expect(md.hasAttribute('data-jh-multi')).toBe(true);
     expect(md.querySelector('h3.md-h1').textContent).toBe('題');
     expect(md.querySelector('p strong').textContent).toBe('太字');
@@ -42,16 +42,16 @@ describe('markdown block', () => {
   });
 
   it('keeps raw HTML as text', () => {
-    const d = body({ id: 'm', part: 'markdown', md: '<script>alert(1)</script> <b>x</b>' });
-    const md = d.querySelector('[data-jh-field="md"]');
+    const d = body({ id: 'm', part: 'markdown', text: '<script>alert(1)</script> <b>x</b>' });
+    const md = d.querySelector('[data-jh-field="text"]');
     expect(md.querySelector('script')).toBeNull();
     expect(md.querySelector('b')).toBeNull();
     expect(md.textContent).toContain('<script>alert(1)</script>');
   });
 
   it('validates like any part', () => {
-    expect(validate(doc({ id: 'm', part: 'markdown', md: 'ok' }), catalog).ok).toBe(true);
-    expect(validate(doc({ id: 'm', part: 'markdown', md: '' }), catalog).ok).toBe(false);
+    expect(validate(doc({ id: 'm', part: 'markdown', text: 'ok' }), catalog).ok).toBe(true);
+    expect(validate(doc({ id: 'm', part: 'markdown', text: '' }), catalog).ok).toBe(false);
   });
 });
 

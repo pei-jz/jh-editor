@@ -81,7 +81,7 @@
     if (!msg) {
       var warns = [];
       try { warns = JSON.parse(input.getAttribute('data-warn') || '[]'); } catch (e) { warns = []; }
-      warns.some(function (w) { if ((w.values || []).indexOf(v) >= 0) { msg = w.message; return true; } return false; });
+      warns.some(function (w) { if ((w.values || []).indexOf(v) >= 0) { msg = w.text; return true; } return false; });
     }
     var out = input.closest('.jh-var-item').querySelector('.jh-var-msg');
     if (out) out.textContent = msg;

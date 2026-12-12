@@ -1,8 +1,8 @@
 // @vitest-environment node
-// 読む人が操作する部品: command (コピー)・vars (文書の変数)・procedure の run / expect / 完了・tabs・table の絞り込み・system-map
+// 読む人が操作する部品: code (コピー)・vars (文書の変数)・procedure の run / expect / 完了・tabs・table の絞り込み。文書での見せ方
 import { describe, it, expect, beforeAll } from 'vitest';
 import { JSDOM } from 'jsdom';
-import { loadCatalog, parseSource, render, validate } from '../src/index.js';
+import { loadCatalog, parseSource, render } from '../src/index.js';
 import { inlineToHtml, isDocLink } from '../src/inline.js';
 
 let catalog;
@@ -20,30 +20,42 @@ function page(...blocks) {
   const { html } = render(d, catalog);
   return { html, d: new JSDOM(html).window.document };
 }
-const VARS = { id: 'v', part: 'vars', items: [{ name: 'version', label: '今回の版', default: '0.1.3', warn: [{ values: ['0.1.2'], message: '既にある' }] }] };
+const VARS = { id: 'v', part: 'vars', items: [{ name: 'version', label: '今回の版', default: '0.1.3', warn: [{ values: ['0.1.2'], text: '既にある' }] }] };
 
-describe('command', () => {
-  it('シェルの名前・コピー ボタン・実行予測結果を出し、コードには記法を効かせない', () => {
-    const { d } = page({ id: 'c', part: 'command', code: 'echo **a** `b`', expect: 'a b', expectNote: '環境で変わる' });
+describe('code (コマンドとコード)', () => {
+  it('コマンドにはシェルの名前・コピー ボタン・出るはずの結果を付け、記法を効かせない', () => {
+    const { d } = page({ id: 'c', part: 'code', lang: 'powershell', code: 'echo **a** `b`', expect: 'a b', expectNote: '環境で変わる' });
     const root = d.querySelector('[data-jh-id="c"]');
-    expect(root.querySelector('.jh-cmd-shell').textContent).toBe('PowerShell');
+    expect(root.querySelector('.code-shell').textContent).toBe('PowerShell');
     expect(root.querySelector('.jh-copy-box .jh-copy')).not.toBeNull();
     const code = root.querySelector('.jh-copy-src');
     expect(code.textContent).toBe('echo **a** `b`');
     expect(code.querySelector('strong')).toBeNull();
-    expect(root.querySelector('details.jh-expect').hasAttribute('open')).toBe(true);
     expect(root.querySelector('.jh-expect-out').textContent).toBe('a b');
+    expect(page({ id: 'c', part: 'code', lang: 'js', code: 'x' }).d.querySelector('.code-shell')).toBeNull();
   });
 
   it('vars の変数を既定値で書き、読む人が値を入れると置き換わる印を付ける', () => {
-    const { d, html } = page(VARS, { id: 'c', part: 'command', shell: 'bash', code: 'git tag v{{version}} {{unknown}}' });
+    const { d, html } = page(VARS, { id: 'c', part: 'code', lang: 'bash', code: 'git tag v{{version}} {{unknown}}' }, { id: 'j', part: 'code', lang: 'html', code: '{{version}}' });
     const v = d.querySelector('[data-jh-id="c"] .jh-var');
     expect(v.getAttribute('data-var')).toBe('version');
     expect(v.textContent).toBe('0.1.3');
     expect(d.querySelector('[data-jh-id="c"] .jh-copy-src').textContent).toBe('git tag v0.1.3 {{unknown}}');
-    expect(d.querySelector('[data-jh-id="c"] .jh-cmd-shell').textContent).toBe('bash');
+    expect(d.querySelector('[data-jh-id="c"] .jh-copy-src').classList.contains('hl')).toBe(false); // 印を壊さないよう、色分けをしない
+    expect(d.querySelector('[data-jh-id="j"] .jh-var')).toBeNull(); // コマンドでないコードの {{ }} はそのまま
     expect(html).toContain('window.localStorage'); // 共有の実行部品 interact が入る
     expect(d.documentElement.getAttribute('data-jh-store')).toBe('jhdoc:T-9:1.0');
+  });
+
+  it('diff: 足した行と消した行を色分けし、変わらない行の頭に空白があってもなくても読む', () => {
+    const lines = (code) => {
+      const { html } = page({ id: 'c', part: 'code', lang: 'js', diff: true, code });
+      const d = new JSDOM(html, { runScripts: 'dangerously', url: 'https://example.test/', beforeParse(w) { w.matchMedia = () => ({ matches: false, addEventListener() {} }); } }).window.document;
+      return [...d.querySelectorAll('.code .line')].map((l) => [l.className.replace('line', '').trim(), l.textContent]);
+    };
+    const want = [['', ' a();'], ['is-del', '-b();'], ['is-add', '+c();']];
+    expect(lines('a();\n-b();\n+c();')).toEqual(want);
+    expect(lines('-b();\n+c();\n a();')).toEqual([want[1], want[2], want[0]]);
   });
 });
 
@@ -52,7 +64,7 @@ describe('vars', () => {
     const { d } = page(VARS);
     const input = d.querySelector('input[data-var="version"]');
     expect(input.getAttribute('value')).toBe('0.1.3');
-    expect(JSON.parse(input.getAttribute('data-warn'))).toEqual([{ values: ['0.1.2'], message: '既にある' }]);
+    expect(JSON.parse(input.getAttribute('data-warn'))).toEqual([{ values: ['0.1.2'], text: '既にある' }]);
   });
   it('本文の {{name}} も置き換わる', () => {
     const { d } = page(VARS, { id: 't', part: 'text', text: '今回は v{{version}} を出す' });
@@ -75,7 +87,7 @@ describe('inline の追加', () => {
 describe('procedure の run / expect / 完了', () => {
   const proc = { id: 'p', part: 'procedure', interactive: true, items: [
     { id: 's1', title: '確かめる', run: [{ code: 'gh auth status' }], expect: 'Logged in', expectNote: '版で変わる' },
-    { id: 's2', title: '親', items: [{ id: 's2a', title: '子 1' }, { id: 's2b', title: '子 2', run: [{ code: 'npm ci', shell: 'cmd', label: '依存' }] }] },
+    { id: 's2', title: '親', items: [{ id: 's2a', title: '子 1' }, { id: 's2b', title: '子 2', run: [{ code: 'npm ci', lang: 'cmd', title: '依存' }] }] },
   ] };
   it('手順の中にコマンドと実行予測結果を置き、末端の手順にだけ「完了」を付ける', () => {
     const { d } = page(proc);
@@ -90,7 +102,7 @@ describe('procedure の run / expect / 完了', () => {
     expect(parent.querySelector(':scope > .jh-proc-check')).toBeNull();
     expect(d.querySelector('.jh-proc-count').textContent).toBe('0 / 3');
     expect(d.querySelector('[data-jh-item="s2b"] .jh-cmd-shell').textContent).toBe('コマンドプロンプト');
-    expect(d.querySelector('[data-jh-item="s2b"] .jh-cmd-title').getAttribute('data-jh-field')).toBe('items.1.items.1.run.0.label');
+    expect(d.querySelector('[data-jh-item="s2b"] .jh-cmd-title').getAttribute('data-jh-field')).toBe('items.1.items.1.run.0.title');
   });
   it('長い実行予測結果だけを折りたたむ', () => {
     const { d } = page({ id: 'p', part: 'procedure', items: [{ id: 'a', title: 'A', expect: '1\n2' }, { id: 'b', title: 'B', expect: '1\n2\n3\n4\n5' }] });
@@ -120,36 +132,35 @@ describe('tabs と table の絞り込み', () => {
   });
 });
 
-describe('system-map', () => {
-  const map = (data) => ({ id: 'm', part: 'system-map', caption: '関連図', data });
-  const base = {
-    nodes: [{ id: 'a', label: 'A', at: [0, 0] }, { id: 'b', label: 'B', at: [1, 0] }, { id: 'c', label: 'C', at: [2, 0] }],
-    edges: [{ from: 'a', to: 'b', label: '呼ぶ' }],
-  };
-  it('データと JS なしで読める一覧を出す', () => {
-    const { d } = page(map(base));
-    const root = d.querySelector('[data-jh-id="m"]');
-    expect(root.querySelector('.system-map > script[type="application/json"]')).not.toBeNull();
-    expect(root.querySelector('.smap-fallback li').textContent).toBe('A → B : 呼ぶ');
-    expect(root.querySelector('figcaption').textContent).toContain('図 1');
+describe('文書での見せ方', () => {
+  it('[済み]{.ok} などは、形の付いた印になる', () => {
+    const { d } = page({ id: 't', part: 'table', columns: ['a', 'b', 'c'], rows: [['[済み]{.ok}', '[未達]{.ng}', '[x]{.nope}']] });
+    expect([...d.querySelectorAll('.jh-mark')].map((m) => [m.className, m.textContent])).toEqual([['jh-mark is-ok', '済み'], ['jh-mark is-ng', '未達']]);
+    expect(d.querySelector('tbody').textContent).toContain('[x]{.nope}');
   });
-  it('つながっていない流れ・ない箱・同じ位置の箱を誤りにする', () => {
-    const v = validate(doc(map({
-      ...base,
-      nodes: [...base.nodes, { id: 'd', label: 'D', at: [0, 0] }],
-      edges: [...base.edges, { from: 'a', to: 'zz' }],
-      scenarios: [{ label: '流れ', path: ['a', 'b', 'c'] }],
-    })), catalog);
-    const msgs = v.errors.map((e) => e.message).join('\n');
-    expect(msgs).toContain('同じ位置');
-    expect(msgs).toContain('edges[1].to が nodes にありません: zz');
-    expect(msgs).toContain('b → c をつなぐ線');
+  it('囲みは、種類を絵と言葉で示す。title で言葉を替えられる', () => {
+    const { d } = page({ id: 'a', part: 'callout', variant: 'danger', text: 'x' }, { id: 'b', part: 'callout', title: '期限', text: 'y' });
+    expect(d.querySelector('[data-jh-id="a"] .callout-kind').textContent).toBe('危険');
+    expect(d.querySelector('[data-jh-id="a"] svg').getAttribute('viewBox')).toBe('0 0 16 16');
+    expect(d.querySelector('[data-jh-id="b"] .callout-kind').textContent).toBe('期限');
   });
-  it('囲みどうしが重なる置き方を誤りにする', () => {
-    const v = validate(doc(map({
-      groups: [{ id: 'g1', label: '中' }, { id: 'g2', label: '外' }],
-      nodes: [{ id: 'a', label: 'A', at: [0, 0], group: 'g1' }, { id: 'b', label: 'B', at: [1, 0], group: 'g2' }, { id: 'c', label: 'C', at: [2, 0], group: 'g1' }],
-    })), catalog);
-    expect(v.errors.map((e) => e.message).join('\n')).toContain('囲み「中」と「外」が重なります');
+  it('2 列の表は左の列を見出しにし、columns を省ける', () => {
+    const { d } = page({ id: 't', part: 'table', rows: [['OS', 'Windows'], ['版', 3]] });
+    expect(d.querySelector('[data-jh-id="t"] thead')).toBeNull();
+    expect([...d.querySelectorAll('[data-jh-id="t"] tbody th[scope="row"]')].map((c) => c.textContent)).toEqual(['OS', '版']);
+    expect(d.querySelector('[data-jh-field="rows.1.0"]').textContent).toBe('版');
+  });
+  it('年表は縦、前と後は左右に並べる。重ねて比べるのは頼んだとき (と画像どうし) だけ', () => {
+    const text = (id) => [{ id, part: 'text', text: id }];
+    const { d } = page({ id: 'l', part: 'timeline', items: [{ when: '4 月', label: '設計', status: 'done' }, { label: '実装', status: 'now' }] }, { id: 'c', part: 'compare', before: text('x'), after: text('y') }, { id: 'd', part: 'compare', view: 'slider', before: text('z'), after: text('w') });
+    expect(d.querySelector('.timeline').classList.contains('is-col')).toBe(true);
+    expect([...d.querySelectorAll('.timeline > li')].map((l) => l.className)).toEqual(['is-done', 'is-now']);
+    expect([...d.querySelectorAll('[data-jh-id="c"] .jh-compare-label')].map((l) => l.textContent)).toEqual(['変える前', '変えた後']);
+    expect(d.querySelector('[data-jh-id="d"] .compare')).not.toBeNull();
+  });
+  it('題の下に、状態・担当・期限を 1 行で出す', () => {
+    const src = { ...doc({ id: 't', part: 'text', text: 'x' }), meta: { title: 'T', status: 'review', owner: '企画', due: '4/30' } };
+    const d = new JSDOM(render(src, catalog).html).window.document;
+    expect(d.querySelector('.jh-cover-now').textContent).toBe('レビュー中担当企画期限4/30');
   });
 });

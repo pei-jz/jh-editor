@@ -32,7 +32,7 @@ body:
       - id: flow
         part: flow
         items: [入力, 検証, 保存]
-      - { id: card-a, part: card, title: A, body: 本文 }
+      - { id: card-a, part: card, title: A, text: 本文 }
 
   - id: s2
     part: slide
@@ -63,8 +63,8 @@ describe('値の書き換え (set)', () => {
   it('流れの書き方の中の値も、その中だけを書き換える', () => {
     const r = patch([{ op: 'set', id: 'flow', field: 'items.1', value: '検証, 確認' }]);
     expect(changed(SRC, r.text).added).toEqual(['        items: [入力, "検証, 確認", 保存]']);
-    const r2 = patch([{ op: 'set', id: 'card-a', field: 'body', value: '新しい本文' }]);
-    expect(changed(SRC, r2.text).added).toEqual(['      - { id: card-a, part: card, title: A, body: 新しい本文 }']);
+    const r2 = patch([{ op: 'set', id: 'card-a', field: 'text', value: '新しい本文' }]);
+    expect(changed(SRC, r2.text).added).toEqual(['      - { id: card-a, part: card, title: A, text: 新しい本文 }']);
   });
 
   it('複数行の文字は | のブロックで書き、読み直すと同じ値になる', () => {
@@ -104,7 +104,7 @@ describe('ブロックの操作', () => {
 
   it('move: 元の書き方 ({ } の 1 行) のまま移し、字下げだけを合わせる', () => {
     const r = patch([{ op: 'move', id: 'card-a', parent: 's2' }]);
-    expect(r.text).toContain('    children:\n      - { id: card-a, part: card, title: A, body: 本文 }\n');
+    expect(r.text).toContain('    children:\n      - { id: card-a, part: card, title: A, text: 本文 }\n');
     expect(parseSource(r.text).body[1].children.map((b) => b.id)).toEqual(['flow']);
   });
 

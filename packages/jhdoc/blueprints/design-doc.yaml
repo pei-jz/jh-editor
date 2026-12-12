@@ -2,13 +2,11 @@
 id: design-doc
 label: 設計書 (基本設計)
 type: document
-style:
-  heading: numbered-box
 use: システムや機能の構成・方式・決めたことを、後から読む人のために残す
 rules:
   - 決めたことと、決めた理由を対で書く。理由のない決定を書かない
   - 構成は文章より先に図 (diagram) で示し、本文は図の説明にする
-  - データの構造は er-diagram、処理の順番は seq-diagram、設定値や前提は deflist で書く
+  - データの構造は er-diagram、処理の順番は seq-diagram、設定値や前提は 2 列の table で書く
   - 未決の事項は「決める必要があること」に集め、本文に紛れさせない
 body:
   - id: toc

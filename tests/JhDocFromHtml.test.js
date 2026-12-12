@@ -13,7 +13,7 @@ catalog: 1
 meta:
   title: 戻す確認
 theme:
-  base: jh-paper
+  base: paper
 body:
   - id: t1
     part: text

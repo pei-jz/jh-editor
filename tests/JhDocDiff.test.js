@@ -8,7 +8,7 @@ describe('変更を言葉にする', () => {
     it('欄の場所を、番号か名前で呼ぶ', () => {
         expect(fieldWords('rows.1.0')).toBe('Row 2・Column 1');
         expect(fieldWords('items.0.text')).toBe('Item 1・Text');
-        expect(fieldWords('data.nodes.0.sub', { data: { nodes: [{ id: 'u', label: '利用者' }] } })).toBe('Box「利用者」・Small label');
+        expect(fieldWords('nodes.0.sub', { nodes: [{ id: 'u', label: '利用者' }] })).toBe('Box「利用者」・Small label');
         expect(fieldWords('meta.title')).toBe('Title');
     });
     it('文字の差分から、左右それぞれの範囲を出す', () => {

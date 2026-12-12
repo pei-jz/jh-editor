@@ -1,0 +1,21 @@
+/* @theme kakejiku
+ * @label 掛け軸
+ * @description 藍の表装に生成りの本紙。改まった報告・説明向け
+ * @tags 和, フォーマル
+ */
+
+/* default.css の後に重ねて読み込む */
+:root {
+  --page: #34475c; --page-fg: #f3eee2; --page-muted: #b8c2cc;
+  --bg: #faf7ee; --fg: #23272e; --muted: #5c5d60;
+  --surface: #f1ebdd; --surface-2: #e5dcc8; --border: #d2c7ae;
+  --accent: #2b4a73; --accent-2: #8d3a37; --accent-3: #94701f; --danger: #a3302c; --success: #4a7346;
+  --accent-soft: rgba(43, 74, 115, .08); --on-accent: #ffffff; --emph-bg: rgba(148, 112, 31, .22);
+  --texture:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, .035) 0 1px, transparent 1px 6px),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, .035) 0 1px, transparent 1px 6px);
+}
+
+/* 台 (本文の紙の外側) の地の模様。紙の上には付けない。印刷では消す */
+html[data-type="document"] body { background-image: var(--texture); background-size: 180px 180px; }
+@media print { html[data-type="document"] body { background-image: none; } }

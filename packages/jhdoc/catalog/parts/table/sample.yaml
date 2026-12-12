@@ -1,8 +1,14 @@
 - id: sample-table
   part: table
-  caption: 案の比較
-  columns: [案, { label: 費用, align: right }, 期間]
+  caption: B 案が費用と期間の両方で勝る
+  columns: [案, { label: 費用 (万円), align: right }, 期間, 状態]
   rows:
-    - [A 案, 120, 3 か月]
-    - [B 案, 80, 5 か月]
+    - [A 案, 120, 5 か月, "[見積もり済み]{.ok}"]
+    - [B 案, 80, 3 か月, "[見積もり済み]{.ok}"]
+    - [C 案, 95, 未定, "[確認中]{.doing}"]
   accentRows: [2]
+- id: sample-pair
+  part: table
+  rows:
+    - [動作環境, Windows 11 (64 ビット)]
+    - [保存先, 利用者のフォルダの中]

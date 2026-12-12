@@ -1,184 +1,57 @@
 /* =====================================================================
- * 図の部品 (diagrams.js) の見た目
+ * 図の部品 (figure-kit.js・diagram-flow.js・diagram-records.js・charts.js・diagrams.js) の見た目
+ * 箱・線・番号・説明の形は、どの図でも同じ。中の座標は 1 単位 = 1px (スライドでは領域に合わせて大きくなる)
  * 色はテーマ変数だけを使う (テーマを変えると図も追従する)
  * ===================================================================== */
 
-.dg {
-  position: relative;
-  width: 100%;
-  height: 680px;
-}
+.dg { position: relative; display: flex; flex-direction: column; width: 100%; height: 680px; }
 .fill > .dg { height: 100%; }
 /* .fill 自体が段組みのとき、行の高さを .fill に収める (行が図の中身に合わせて伸び、下の余白にはみ出さないように) */
 .fill:is(.cols-2, .cols-3, .cols-4, .cols-2-1, .cols-1-2):has(> .dg) { grid-auto-rows: minmax(0, 1fr); }
-.dg > script { display: none; }
-.dg-step { display: none; }
-.dg-svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  font-family: var(--font-sans);
-  user-select: none;
-}
-.dg-error {
-  padding: 24px;
-  border: 2px dashed var(--danger);
-  border-radius: 12px;
-  font-size: 26px;
-  color: var(--danger);
-}
+.dg > script, .dg-step, .dg .dg-fallback { display: none; }
+.dg-svg { display: block; flex: 1; min-height: 0; width: 100%; overflow: visible; font-family: var(--font-sans); user-select: none; }
+.dg-error { padding: 1em; border: 2px dashed var(--danger); border-radius: 8px; color: var(--danger); }
+/* 文書: 図は中身の大きさで描き、欄より広いときだけ縮める。高さは中身で決まる */
+.jh-doc .dg { height: auto; }
+.jh-doc .dg-svg { flex: none; align-self: center; max-width: 100%; height: auto; }
 
-/* ---- ノード ---------------------------------------------------------- */
-.dg-node { cursor: default; transition: opacity .35s; }
-.dg-node.has-detail, .dg-node.has-children, .er-table { cursor: pointer; }
-.dg-shape {
-  fill: var(--surface);
-  stroke: var(--border);
-  stroke-width: 3;
-  transition: fill .3s, stroke .3s, stroke-width .3s;
-}
-.dg-shape-line { fill: none; stroke: var(--border); stroke-width: 3; }
-.dg-node:hover > .dg-shape { stroke: var(--accent); }
-.dg-node.is-accent > .dg-shape { fill: var(--accent); stroke: var(--accent); }
-.dg-node.is-accent > .dg-label, .dg-node.is-accent > .dg-sub { fill: var(--on-accent); }
-.dg-node.is-ext > .dg-shape { stroke-dasharray: 12 8; fill: var(--bg); }
-.dg-node.is-user > .dg-shape { fill: var(--accent-soft); stroke: var(--accent); }
-.dg-node.is-db > .dg-shape { fill: var(--surface-2); }
-.dg-node.is-queue > .dg-shape { fill: var(--bg); stroke: var(--accent-2); stroke-width: 4; }
-.dg-label {
-  font-size: 30px;
-  font-weight: 700;
-  fill: var(--fg);
-  text-anchor: middle;
-  dominant-baseline: central;
-}
-.dg-sub, .dg-hint {
-  font-size: 24px;
-  fill: var(--muted);
-  text-anchor: middle;
-  dominant-baseline: central;
-}
+/* ---- 箱 -------------------------------------------------------------- */
+.dg-node, .dg-edge { cursor: pointer; outline: 0; transition: opacity .3s; }
+.dg-shape { fill: var(--bg); stroke: color-mix(in srgb, var(--muted) 45%, var(--bg)); stroke-width: 1.2; transition: stroke .2s; }
+.dg-node:is(.is-focus, :hover, :focus-visible) > .dg-shape { stroke: var(--accent); stroke-width: 2; }
+/* 主役の箱 */
+.dg-node.is-accent > .dg-shape { fill: color-mix(in srgb, var(--accent) 12%, var(--bg)); stroke: var(--accent); stroke-width: 1.8; }
+.dg-node:is(.is-ext, .is-dev) > .dg-shape { stroke-dasharray: 5 3; }
+.dg-node.is-start > .dg-shape { fill: var(--fg); stroke: var(--fg); }
+.dg-node.is-end > .dg-shape { stroke: var(--fg); stroke-width: 1.6; }
+.fl-end { fill: var(--fg); }
+.fl-chrome { fill: color-mix(in srgb, var(--muted) 26%, var(--bg)); }
+.dg-label { font-size: 14px; font-weight: 700; fill: var(--fg); text-anchor: middle; }
+.dg-sub { font-size: 12px; fill: var(--muted); text-anchor: middle; }
+:is(.dg-label, .dg-sub).is-left { text-anchor: start; }
 .dg-detail-mark { fill: var(--accent); opacity: .7; }
-
-/* ---- 矢印 ------------------------------------------------------------ */
-.dg-edge { transition: opacity .35s; }
-.dg-edge-line { fill: none; stroke: var(--muted); stroke-width: 3; }
-.dg-edge.is-dashed .dg-edge-line { stroke-dasharray: 10 8; }
-.dg-edge-hi { stroke: var(--accent); stroke-width: 5; opacity: 0; transition: opacity .3s; }
-.dg-arrow-n { fill: var(--muted); }
-.dg-arrow-a { fill: var(--accent); }
-.dg-arrow-open { fill: none; stroke: var(--muted); stroke-width: 1.6; }
-.dg-edge-label {
-  font-size: 24px;
-  fill: var(--muted);
-  text-anchor: middle;
-  paint-order: stroke;
-  stroke: var(--bg);
-  stroke-width: 8px;
-  stroke-linejoin: round;
-}
-/* 置き場所のないラベル (階層マップで矢印が混み合うとき) は隠し、矢印に触れたとき・強調したときに出す */
-.dg-edge-label.is-crowded { display: none; }
-.dg-edge:hover .dg-edge-label.is-crowded, .dg-edge.is-focus .dg-edge-label.is-crowded, .dg-edge.is-current .dg-edge-label.is-crowded { display: inline; }
-.dg-dot { fill: var(--accent); opacity: 0; transition: opacity .3s; }
-.dg-edge.is-flowing .dg-dot { opacity: 1; }
-.dg-edge.is-flowing .dg-edge-hi, .dg-edge.is-focus .dg-edge-hi { opacity: 1; }
-
-/* 強調 (ステップの focus・クリック): それ以外を薄くする */
-.dg.has-focus .dg-svg > .dg-nodes > .dg-node:not(.is-focus),
-.dg.has-focus .dg-svg > .dg-edges > .dg-edge:not(.is-focus):not(.is-flowing) { opacity: .2; }
-.dg-node.is-focus > .dg-shape { stroke: var(--accent); stroke-width: 5; }
-
-/* ---- グループ ---------------------------------------------------------- */
-.dg-group rect { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; stroke-dasharray: 8 8; opacity: .8; }
-.dg-group-label { font-size: 24px; font-weight: 700; fill: var(--accent); }
-
-/* ---- 詳細パネル・説明バー ------------------------------------------------ */
-.dg-panel {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  z-index: 5;
-  width: min(38%, 620px);
-  max-height: calc(100% - 32px);
-  overflow: auto;
-  padding: 24px 28px;
-  border: 2px solid var(--accent);
-  border-radius: var(--radius);
-  font-size: 28px;
-  line-height: 1.55;
-  color: var(--fg);
-  background: var(--bg);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, .18);
-  animation: dg-panel-in .3s ease both;
-}
-.dg-panel[hidden] { display: none; }
-.dg-panel-title { margin: 0 40px 12px 0; font-size: 32px; font-weight: 700; color: var(--accent); }
-.dg-panel-body p { margin: 0 0 .5em; }
-.dg-panel-body ul { margin: 0; padding-left: 1.2em; }
-.dg-panel-close {
-  position: absolute;
-  top: 12px;
-  right: 14px;
-  width: 44px;
-  height: 44px;
-  border: 0;
-  border-radius: 50%;
-  font-size: 30px;
-  line-height: 1;
-  color: var(--muted);
-  background: var(--surface);
-  cursor: pointer;
-}
-.dg-panel-close:hover { color: var(--fg); }
-@keyframes dg-panel-in { from { opacity: 0; transform: translateX(24px); } }
-.dg-caption {
-  position: absolute;
-  left: 16px;
-  bottom: 12px;
-  z-index: 4;
-  max-width: 70%;
-  padding: 12px 22px;
-  border-left: 8px solid var(--accent);
-  border-radius: 8px;
-  font-size: 28px;
-  line-height: 1.5;
-  color: var(--fg);
-  background: var(--surface);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .08);
-}
-.dg-caption[hidden] { display: none; }
-
-/* ---- 番号と説明を添える図 (diagram-flow.js)。中の座標は 1 単位 = 1px ------------------ */
-.dg.is-flowlist { display: flex; flex-direction: column; }
-.is-flowlist .dg-svg { flex: 1; min-height: 0; }
-.is-flowlist .dg-node[data-id] > .dg-shape { fill: var(--bg); stroke: color-mix(in srgb, var(--muted) 45%, var(--bg)); stroke-width: 1.2; }
-.is-flowlist .dg-node, .is-flowlist .dg-edge { cursor: pointer; outline: 0; }
-.is-flowlist .dg-node[data-id]:focus-visible > .dg-shape { stroke: var(--accent); stroke-width: 2.5; }
-.is-flowlist .dg-node.is-accent[data-id] > .dg-shape { fill: color-mix(in srgb, var(--accent) 8%, var(--bg)); stroke: var(--accent); }
-.is-flowlist .dg-node.is-accent > :is(.dg-label, .dg-sub) { fill: var(--fg); }
-.is-flowlist .dg-node.is-accent > .dg-sub { fill: var(--muted); }
-.is-flowlist .dg-node.is-ext > .dg-shape { stroke-dasharray: 5 3; }
-.is-flowlist .dg-label { font-size: 14px; dominant-baseline: auto; }
-.is-flowlist .dg-sub { font-size: 12px; dominant-baseline: auto; }
-.is-flowlist .is-left { text-anchor: start; }
 .fl-icon { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.is-flowlist .dg-edge-line { stroke-width: 1.5; stroke: color-mix(in srgb, var(--muted) 75%, var(--bg)); transition: stroke .2s; }
-.is-flowlist .dg-arrow-n { fill: color-mix(in srgb, var(--muted) 85%, var(--bg)); }
-.is-flowlist .dg-edge.is-dashed .dg-edge-line { stroke-dasharray: 5 4; }
-.is-flowlist .dg-edge-hit { stroke-width: 18; }
-.is-flowlist .dg-edge-label { font-size: 12px; stroke-width: 4px; text-anchor: inherit; }
-.is-flowlist .dg-group rect { fill: color-mix(in srgb, var(--muted) 5%, var(--bg)); stroke: none; opacity: 1; }
-.is-flowlist .dg-group-label { font-size: 12px; fill: var(--muted); }
+.dg-group rect { fill: color-mix(in srgb, var(--muted) 7%, var(--bg)); }
+.dg-group.is-outside rect { fill: none; stroke: color-mix(in srgb, var(--muted) 60%, var(--bg)); stroke-width: 1.2; stroke-dasharray: 6 4; }
+.dg-group-label { font-size: 12px; font-weight: 700; fill: var(--muted); }
+
+/* ---- 線と番号 ---------------------------------------------------------- */
+.dg-edge-line { fill: none; stroke: color-mix(in srgb, var(--muted) 75%, var(--bg)); stroke-width: 1.5; transition: stroke .2s; }
+.dg-edge.is-dashed .dg-edge-line { stroke-dasharray: 5 4; }
+.dg-edge-hit { fill: none; stroke: transparent; stroke-width: 18; pointer-events: stroke; }
+.dg-arrow-n { fill: color-mix(in srgb, var(--muted) 85%, var(--bg)); }
+.dg-arrow-a { fill: var(--accent); }
+.dg-edge-label { font-size: 12px; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.dg-edge.is-focus .dg-edge-line { stroke: var(--accent); stroke-width: 2; }
 .fl-no { fill: var(--accent); stroke: var(--bg); stroke-width: 2; }
 .fl-no-text { font-size: 11.5px; font-weight: 700; text-anchor: middle; fill: var(--on-accent); }
 .fl-pulse { display: none; fill: none; stroke: var(--accent); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 12 200; animation: fl-pulse 1.6s cubic-bezier(.45, .05, .55, .95) infinite; }
 @keyframes fl-pulse { from { stroke-dashoffset: 12; } to { stroke-dashoffset: -100; } }
-.is-flowlist .dg-edge.is-flowing .fl-pulse { display: inline; }
-.is-flowlist .dg-edge.is-focus .dg-edge-line { stroke: var(--accent); stroke-width: 2; }
-.is-flowlist .dg-node[data-id]:is(.is-focus, :hover) > .dg-shape { stroke: var(--accent); stroke-width: 2; }
-.is-flowlist.has-focus .dg-svg > .dg-nodes > .dg-node:not(.is-focus), .is-flowlist.has-focus .dg-svg > .dg-edges > .dg-edge:not(.is-focus) { opacity: .35; }
+.dg-edge.is-flowing .fl-pulse { display: inline; }
+/* 1 つを選んだとき: それ以外を薄くする */
+.dg.has-focus .dg-svg :is(.dg-node, .dg-edge):not(.is-focus) { opacity: .35; }
+
+/* ---- 番号付きの説明 (図の下)。流れが 2 つ以上あるときは、図の上のボタンで選ぶ --------------- */
 .fl-list { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: .1em 1.2em; margin: .6em 0 0; padding: .5em 0 0; border-top: 1px solid var(--border); font-size: 28px; }
 .fl-list.is-one { grid-template-columns: 1fr; }
 .fl-list > li { display: flex; gap: .65em; margin: 0; padding: .25em .45em; border-radius: 6px; line-height: 1.5; cursor: pointer; }
@@ -187,197 +60,76 @@
 .fl-list > li.is-on { background: var(--accent-soft); }
 .fl-list > li:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .fl-list-no { flex: none; display: grid; place-items: center; width: 1.45em; height: 1.45em; margin-top: .05em; border-radius: 50%; font-size: .84em; font-weight: 700; color: var(--on-accent); background: var(--accent); }
-.jh-doc .is-flowlist .dg-svg { flex: none; align-self: center; max-width: 100%; height: auto; }
-.jh-doc .fl-list { font-size: .92em; }
+.fl-picks { display: flex; flex-wrap: wrap; gap: .2em 1.3em; margin-bottom: .8em; border-bottom: 1px solid var(--border); font-size: 26px; }
+.fl-picks button { margin-bottom: -1px; padding: .3em 0 .4em; border: 0; border-bottom: 2px solid transparent; font: inherit; color: var(--muted); background: none; cursor: pointer; }
+.fl-picks button:hover { color: var(--fg); }
+.fl-picks button[aria-pressed="true"] { font-weight: 700; color: var(--accent); border-bottom-color: var(--accent); }
+.fl-picks button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fl-paper { display: none; }
+.jh-doc :is(.fl-list, .fl-picks, .fl-crumbs) { font-size: .92em; }
 @media (max-width: 560px) { .fl-list { grid-template-columns: 1fr; } }
-@media print { .fl-pulse { display: none !important; } }
+@media print {
+  .fl-pulse { display: none !important; }
+  .jh-doc .fl-paper { display: block; margin-top: .6em; font-size: .92em; }
+  .fl-paper ol { margin: 0 0 .5em; padding-left: 1.8em; }
+}
 @media (prefers-reduced-motion: reduce) { .fl-pulse { display: none !important; } }
 
-/* 中に図を持つ箱と、その中の図 (nested) */
+/* ---- 中に図を持つ箱と、その中の図 -------------------------------------------- */
 .fl-level { display: flex; flex-direction: column; flex: 1; min-height: 0; animation: dg-fade .25s both; }
-.jh-doc .fl-level.dg { height: auto; flex: none; }
+.jh-doc .fl-level.dg { flex: none; }
 .fl-behind { fill: color-mix(in srgb, var(--accent) 14%, var(--bg)); stroke: color-mix(in srgb, var(--accent) 45%, var(--bg)); stroke-width: 1; }
-.is-flowlist .dg-node.has-inside[data-id] > .dg-shape { stroke: color-mix(in srgb, var(--accent) 60%, var(--bg)); }
+.dg-node.has-inside > .dg-shape { stroke: color-mix(in srgb, var(--accent) 60%, var(--bg)); }
 .fl-inside { fill: color-mix(in srgb, var(--accent) 14%, var(--bg)); stroke: var(--bg); stroke-width: 1.5; }
 .fl-inside-text { font-size: 11px; font-weight: 700; text-anchor: middle; fill: var(--accent); }
-.is-flowlist .dg-node.is-outside[data-id] > .dg-shape { fill: var(--surface); stroke-dasharray: 3 3; }
-.is-flowlist .dg-node.is-outside > .dg-label { font-weight: 400; fill: var(--muted); }
+.dg-node.is-outside > .dg-shape { fill: var(--surface); stroke-dasharray: 3 3; }
+.dg-node.is-outside > .dg-label { font-weight: 400; fill: var(--muted); }
 .fl-crumbs { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1em .5em; margin-bottom: .7em; font-size: 26px; }
-.jh-doc .fl-crumbs { font-size: .92em; }
 .fl-crumbs[hidden] { display: none; }
 .fl-crumbs button { padding: 0; border: 0; font: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; background: none; cursor: pointer; }
 .fl-crumbs button[aria-current] { font-weight: 700; color: var(--fg); text-decoration: none; cursor: default; }
 .fl-crumb-sep { color: var(--muted); }
 .fl-about { flex-basis: 100%; color: var(--muted); }
-.fl-intro { margin: 0; padding-top: .7em; font-size: 28px; }
-.jh-doc .fl-intro { font-size: .92em; }
-/* 詳細の吹き出し: スライド用の大きさのままだと、文書では本文よりずっと大きい */
-.jh-doc .dg-panel { top: 8px; right: 8px; width: min(62%, 21em); max-height: calc(100% - 16px); padding: .7em 1em; border-width: 1px; border-radius: min(var(--radius), 8px); font-size: .92rem; box-shadow: 0 6px 20px rgba(0, 0, 0, .14); }
-.jh-doc .dg-panel-title { margin: 0 1.8em .2em 0; font-size: 1.05em; }
+
+/* ---- 箱を押したときの説明 ------------------------------------------------------ */
+.dg-panel { position: absolute; top: 16px; right: 16px; z-index: 5; width: min(38%, 620px); max-height: calc(100% - 32px); overflow: auto; padding: 24px 28px; border: 1px solid var(--border); border-radius: min(var(--radius), 10px); font-size: 28px; line-height: 1.55; color: var(--fg); background: var(--bg); box-shadow: 0 10px 30px color-mix(in srgb, #000 18%, transparent); animation: dg-panel-in .2s ease both; }
+.dg-panel[hidden] { display: none; }
+.dg-panel-title { margin: 0 1.8em .2em 0; font-weight: 700; }
+.dg-panel-body { white-space: pre-line; }
+.dg-panel-close { position: absolute; top: 12px; right: 14px; width: 44px; height: 44px; border: 0; border-radius: 50%; font-size: 30px; line-height: 1; color: var(--muted); background: none; cursor: pointer; }
+.dg-panel-close:hover { color: var(--fg); background: var(--surface); }
+@keyframes dg-panel-in { from { opacity: 0; transform: translateY(-6px); } }
+.jh-doc .dg-panel { top: 8px; right: 8px; width: min(62%, 21em); max-height: calc(100% - 16px); padding: .7em 1em; font-size: .92rem; box-shadow: 0 6px 20px color-mix(in srgb, #000 14%, transparent); }
 .jh-doc .dg-panel-close { top: 6px; right: 6px; width: 26px; height: 26px; font-size: 18px; }
-.jh-doc .dg-crumbs { font-size: .92rem; }
 
-/* ---- 階層マップ (多段の入れ子) -------------------------------------------- */
-.dg-crumbs {
-  position: absolute;
-  top: 12px;
-  left: 16px;
-  z-index: 4;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
-  max-width: 70%;
-  padding: 6px 10px;
-  border-radius: 999px;
-  font-size: 28px;
-  background: var(--surface);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .08);
-}
-.dg-crumbs[hidden] { display: none; }
-.dg-crumb {
-  padding: 4px 14px;
-  border: 0;
-  border-radius: 999px;
-  font: inherit;
-  color: var(--accent);
-  background: none;
-  cursor: pointer;
-}
-.dg-crumb:hover { background: var(--accent-soft); }
-.dg-crumb[aria-current] { font-weight: 700; color: var(--fg); cursor: default; }
-.dg-crumb-sep { color: var(--muted); }
-.dg-stackback { fill: var(--surface-2); stroke: var(--border); stroke-width: 3; }
-/* 図がパンくず (上)・説明バー (下) の裏に隠れないよう、表示枠を縮める */
-.dg.is-drill { display: flow-root; } /* svg の margin-top が親に抜けないように */
-.dg.is-drill.is-inside .dg-svg { margin-top: 64px; height: calc(100% - 64px); }
-.dg.is-drill.has-caption .dg-svg { height: calc(100% - 80px); }
-.dg.is-drill.is-inside.has-caption .dg-svg { height: calc(100% - 144px); }
-.dg.is-drill .dg-node.has-children { cursor: pointer; }
-.dg.is-drill .dg-node.has-children.is-accent > .dg-shape { fill: var(--accent); }
-.dg.is-drill .dg-node.is-accent > .dg-hint { fill: var(--on-accent); opacity: .85; }
-.dg-node.is-boundary { cursor: pointer; }
-.dg-node.is-boundary > .dg-shape { fill: var(--bg); stroke: var(--muted); stroke-width: 3; stroke-dasharray: 10 8; }
-.dg-node.is-boundary > .dg-label { fill: var(--muted); }
-.dg-node.is-boundary:hover > .dg-shape { stroke: var(--accent); }
-.dg-edge-hit { fill: none; stroke: transparent; stroke-width: 36; pointer-events: stroke; cursor: pointer; }
-.dg-edge-count circle { fill: var(--bg); stroke: var(--accent); stroke-width: 3; }
-.dg-edge-count text { font-size: 22px; font-weight: 700; fill: var(--accent); text-anchor: middle; dominant-baseline: central; }
-.dg-enter { animation: dg-fade .45s ease both; }
-/* 階層マップの移動: 軽く寄りながら今の図を薄くし、中の図・外の図はほぼ同じ大きさのままフェードで現れる (拡大の威圧感を出さない) */
-.dg.dg-leaving .dg-svg > g { opacity: .25; transition: opacity .3s ease; }
-.dg-enter-in, .dg-enter-out { transform-box: view-box; transform-origin: 50% 50%; }
-.dg-enter-in { animation: dg-fade .35s ease-out both, dg-zoom-in .35s ease-out both; }
-.dg-enter-out { animation: dg-fade .35s ease-out both, dg-zoom-out .35s ease-out both; }
-@keyframes dg-zoom-in { from { transform: scale(.98); } }
-@keyframes dg-zoom-out { from { transform: scale(1.02); } }
-@media (prefers-reduced-motion: reduce) {
-  .dg-enter, .dg-enter-in, .dg-enter-out { animation: dg-fade .2s ease both; }
-  .dg.dg-leaving .dg-svg > g { transition: none; }
-}
-
-/* データの流れ: 今の区間を太く、右下に流れのボタン */
-.dg-edge.is-current .dg-edge-hi { stroke-width: 8; }
-.dg-edge.is-current .dg-dot { r: 12px; }
-.dg-node.is-current > .dg-shape { stroke: var(--accent); stroke-width: 7; }
-.dg-flowui {
-  position: absolute;
-  right: 16px;
-  bottom: 12px;
-  z-index: 4;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-}
-.dg-flowbar {
-  display: flex;
-  gap: 6px;
-  padding: 6px;
-  border-radius: 999px;
-  background: var(--surface);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .08);
-}
-.dg-flowbtn {
-  min-width: 52px;
-  height: 52px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 999px;
-  font: inherit;
-  font-size: 28px;
-  color: var(--fg);
-  background: var(--bg);
-  cursor: pointer;
-}
-.dg-flowbtn:hover:not(:disabled) { color: var(--accent); }
-.dg-flowbtn:disabled { opacity: .35; cursor: default; }
-.dg-flowui:not(.is-on) .dg-flow-prev, .dg-flowui:not(.is-on) .dg-flow-next, .dg-flowui:not(.is-on) .dg-flow-stop { display: none; }
-.dg-flowui.is-on .dg-flow-pick { font-weight: 700; color: var(--accent); }
-.dg-flowmenu {
-  display: flex;
-  flex-direction: column;
-  min-width: 280px;
-  padding: 8px;
-  border: 2px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, .18);
-}
-.dg-flowmenu[hidden] { display: none; }
-.dg-flowmenu-item {
-  padding: 12px 18px;
-  border: 0;
-  border-radius: 10px;
-  font: inherit;
-  font-size: 28px;
-  text-align: left;
-  color: var(--fg);
-  background: none;
-  cursor: pointer;
-}
-.dg-flowmenu-item:hover { background: var(--surface); }
-.dg-flowmenu-item.is-active { font-weight: 700; color: var(--accent); }
-.deck-print-mode .dg-flowui, .deck-thumb-slide .dg-flowui, .deck-print-mode .dg-crumbs { display: none !important; }
-
-/* ---- ER 図 ------------------------------------------------------------ */
-.er-table { transition: opacity .35s; }
-.er-table.is-hidden, .er-rel.is-hidden { visibility: hidden; opacity: 0; }
-.er-head { fill: var(--accent); }
-.er-title { font-size: 28px; font-weight: 700; fill: var(--on-accent); text-anchor: middle; }
-.er-row-bg { fill: transparent; transition: fill .3s; }
+/* ---- 表の関係 ------------------------------------------------------------ */
+.er-head { fill: color-mix(in srgb, var(--muted) 14%, var(--bg)); }
+.er-table.is-focus > .er-head { fill: color-mix(in srgb, var(--accent) 16%, var(--bg)); }
+.er-title { font-size: 14px; font-weight: 700; fill: var(--fg); }
+.er-row-bg { fill: transparent; }
 .er-row.is-key .er-row-bg { fill: var(--emph-bg); }
-.er-col { font-size: 24px; fill: var(--fg); }
+.er-col { font-size: 13px; fill: var(--fg); }
 .er-row.is-pk .er-col { font-weight: 700; }
-.er-more { font-size: 22px; fill: var(--muted); text-anchor: middle; }
-.er-type { font-size: 22px; fill: var(--muted); text-anchor: end; font-family: var(--font-mono); }
-.er-key { font-size: 21px; font-weight: 700; fill: var(--accent-3); font-family: var(--font-mono); }
+.er-type { font-size: 11.5px; fill: var(--muted); text-anchor: end; font-family: var(--font-mono); }
+.er-key { font-size: 11px; font-weight: 700; fill: var(--muted); }
 .er-row.is-pk .er-key { fill: var(--accent); }
-.er-card { fill: none; stroke: var(--muted); stroke-width: 3; }
+.er-card { fill: none; stroke: color-mix(in srgb, var(--muted) 90%, var(--bg)); stroke-width: 1.3; }
 .er-rel.is-focus .er-card { stroke: var(--accent); }
-.er-detail { width: 100%; border-collapse: collapse; font-size: 24px; }
-.er-detail td { padding: 6px 4px; border-bottom: 1px solid var(--border); }
-.er-detail td:last-child { color: var(--muted); font-family: var(--font-mono); font-size: 20px; text-align: right; }
 
-/* ---- シーケンス図 -------------------------------------------------------- */
-.seq-life { stroke: var(--border); stroke-width: 3; stroke-dasharray: 10 10; }
-.seq-msg { transition: opacity .3s; }
-.seq-msg.is-hidden { visibility: hidden; opacity: 0; }
-.seq-line { fill: none; stroke: var(--muted); stroke-width: 3; }
-.seq-msg.is-return .seq-line { stroke-dasharray: 10 8; }
-.seq-label { font-size: 24px; fill: var(--fg); text-anchor: middle; paint-order: stroke; stroke: var(--bg); stroke-width: 8px; stroke-linejoin: round; }
-.seq-label.is-self { text-anchor: start; }
-.seq-msg.is-current .seq-line { stroke: var(--accent); stroke-width: 5; }
-.seq-msg.is-current .seq-label { fill: var(--accent); font-weight: 700; }
-.slide.active .seq-msg.is-new:not(.is-return) .seq-line { stroke-dasharray: 1; animation: dg-draw .6s ease-out both; }
-.slide.active .seq-msg.is-new.is-return .seq-line { animation: dg-fade .5s both; }
-.slide.active .seq-msg.is-new .seq-label { animation: dg-fade .4s .25s both; }
-@keyframes dg-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+/* ---- やり取り ------------------------------------------------------------ */
+.seq-part { cursor: default; }
+.seq-part > .dg-shape { fill: color-mix(in srgb, var(--muted) 10%, var(--bg)); }
+.seq-life { stroke: color-mix(in srgb, var(--muted) 38%, var(--bg)); stroke-width: 1.2; }
+.seq-msg.is-return .dg-edge-line { stroke-dasharray: 5 4; }
+.seq-msg.is-return .fl-no { fill: color-mix(in srgb, var(--accent) 55%, var(--muted)); }
+.seq-label { font-size: 12.5px; fill: var(--fg); }
+.seq-msg.is-hidden { visibility: hidden; }
+.seq-msg.is-current .dg-edge-line { stroke: var(--accent); stroke-width: 2; }
+.seq-msg.is-current .seq-label { font-weight: 700; }
+.dg.is-seq.has-focus .dg-svg .seq-part { opacity: 1; }
 @keyframes dg-fade { from { opacity: 0; } }
 
 /* ---- チャート ------------------------------------------------------------ */
-.dg.is-chart { display: flex; flex-direction: column; }
-.is-chart .dg-svg { flex: 1; min-height: 0; }
 .chart-head { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .1em 1.1em; margin-bottom: .2em; font-size: 27px; line-height: 1.6; color: var(--muted); }
 .chart-unit { margin-right: auto; }
 .chart-key { display: inline-flex; align-items: center; gap: .45em; padding: 0; border: 0; font: inherit; color: var(--fg); background: none; }
@@ -413,6 +165,8 @@ button.chart-key:focus-visible { outline: 2px solid var(--accent); outline-offse
 .chart-goal { stroke: var(--fg); stroke-width: 2; }
 .chart-link { stroke: var(--muted); stroke-width: 1; }
 .chart-web { fill: none; stroke: var(--border); stroke-width: 1; }
+/* 目立たせない所 (highlight を書いたグラフ): 文字も引く */
+.is-chart .is-quiet :is(.chart-value, .chart-name) { font-weight: 400; fill: var(--muted); }
 .chart-mark { transition: filter .15s; }
 .chart-mark:hover:not(.chart-hit) { filter: brightness(.88); }
 .chart-hit:hover { fill: var(--c); fill-opacity: .16; }
@@ -421,16 +175,14 @@ button.chart-key:focus-visible { outline: 2px solid var(--accent); outline-offse
 .chart-tip[hidden] { display: none; }
 .slide.active .chart-part { animation: dg-fade .45s calc(var(--i) * 50ms) both; }
 /* 文書: 本文に合わせた大きさ。高さは中身で決まる */
-.jh-doc .dg.is-chart { height: auto; }
-.jh-doc .is-chart .dg-svg { flex: none; height: auto; }
+.jh-doc .is-chart .dg-svg { align-self: stretch; }
 .jh-doc .chart-head { font-size: .84em; }
 .jh-doc .chart-tip { font-size: 13px; }
 
-/* ---- 印刷・一覧・編集中: 動きを止めて全体を見せる ---------------------------------- */
-.deck-print-mode .dg-dot, .deck-thumb-slide .dg-dot { display: none; }
-.deck-print-mode .dg-panel, .deck-print-mode .dg-caption, .deck-print-mode .chart-tip { display: none !important; }
+/* ---- 印刷・一覧: 全体を見せる ---------------------------------------------- */
+.deck-print-mode :is(.dg-panel, .chart-tip, .fl-picks), .deck-thumb-slide :is(.dg-panel, .fl-pulse) { display: none !important; }
 
-/* ---- ビフォー・アフター (.compare) ------------------------------------------ */
+/* ---- 変える前と後を重ねる形 (.compare) ------------------------------------------ */
 .dg-compare {
   --pos: 50%;
   position: relative;
@@ -503,145 +255,3 @@ button.chart-key:focus-visible { outline: 2px solid var(--accent); outline-offse
 .deck-print-mode .compare-item.is-after, .deck-thumb-slide .compare-item.is-after { border-left: 5px solid var(--accent); }
 .deck-print-mode .compare-handle, .deck-thumb-slide .compare-handle,
 .deck-print-mode .compare-knob, .deck-thumb-slide .compare-knob { display: none; }
-
-/* ---- ターミナル再生 (.terminal) --------------------------------------------- */
-.dg-terminal {
-  display: flex;
-  flex-direction: column;
-  height: 640px;
-  overflow: hidden;
-  border-radius: var(--radius);
-  background: var(--code-bg);
-  box-shadow: 0 20px 50px rgba(0, 0, 0, .25);
-}
-.fill > .dg-terminal { height: 100%; }
-/* 文書の中では本文に合わせた大きさにする (上の px はスライドの 1920x1080 用) */
-.jh-doc .dg-terminal { height: auto; max-height: 560px; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
-.jh-doc .term-bar { gap: 10px; padding: 8px 14px; }
-.jh-doc .term-dots { gap: 6px; }
-.jh-doc .term-dots i { width: 11px; height: 11px; }
-.jh-doc .term-title { font-size: 13px; }
-.jh-doc .term-screen { padding: 12px 16px; font-size: 14px; overflow: auto; }
-.dg-terminal > script { display: none; }
-.term-bar {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  padding: 14px 22px;
-  background: color-mix(in srgb, var(--code-bg) 80%, #fff 20%);
-}
-.term-dots { display: flex; gap: 10px; }
-.term-dots i { width: 16px; height: 16px; border-radius: 50%; background: #ff5f57; }
-.term-dots i:nth-child(2) { background: #febc2e; }
-.term-dots i:nth-child(3) { background: #28c840; }
-.term-title { font: 26px var(--font-mono); color: var(--code-muted); }
-.term-screen {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  padding: 22px 30px;
-  font: 28px/1.55 var(--font-mono);
-  font-variant-ligatures: none;
-  color: var(--code-fg);
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-.term-prompt { color: var(--tok-s); }
-.term-line.is-cmd .term-text { color: #fff; font-weight: 700; }
-.term-line.is-out { color: var(--code-fg); opacity: .9; }
-.term-line.is-ok { color: var(--tok-s); }
-.term-line.is-err { color: #ff7b72; }
-.term-line.is-warn { color: #e3b341; }
-.term-line.is-dim { color: var(--code-muted); }
-.term-cursor {
-  display: inline-block;
-  width: .6em;
-  height: 1.1em;
-  margin-left: 2px;
-  vertical-align: -.2em;
-  background: var(--code-fg);
-  animation: deck-caret .9s steps(1) infinite;
-}
-.dg:has(> .dg-flowui) > .dg-caption { max-width: calc(100% - 480px); }
-
-/* ---- 拡大縮小・ドラッグ移動・ミニマップ (階層マップ) ---------------------------------- */
-.dg.has-panzoom .dg-svg { overflow: hidden; cursor: grab; touch-action: none; }
-.dg.has-panzoom.is-panning .dg-svg { cursor: grabbing; }
-.dg-zoomui {
-  position: absolute;
-  right: 16px;
-  bottom: 96px;
-  z-index: 4;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.dg-zoombtn {
-  width: 56px;
-  height: 56px;
-  border: 0;
-  border-radius: 14px;
-  font: inherit;
-  font-size: 30px;
-  line-height: 1;
-  color: var(--fg);
-  background: var(--surface);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .08);
-  cursor: pointer;
-}
-.dg-zoombtn:hover { color: var(--accent); }
-.dg-minimap {
-  position: absolute;
-  left: 16px;
-  bottom: 96px;
-  z-index: 4;
-  width: 300px;
-  height: 180px;
-  border: 2px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .12);
-  cursor: pointer;
-  overflow: hidden;
-}
-.dg-minimap[hidden] { display: none; }
-.dg-minimap-svg { display: block; width: 100%; height: 100%; pointer-events: none; }
-.dg-minimap-view { fill: var(--accent-soft); fill-opacity: .35; stroke: var(--accent); stroke-width: 2px; vector-effect: non-scaling-stroke; }
-.dg-minimap-svg .dg-dot { display: none; }
-.deck-print-mode .dg-zoomui, .deck-print-mode .dg-minimap, .deck-thumb-slide .dg-zoomui, .deck-thumb-slide .dg-minimap { display: none !important; }
-
-/* ---- 状態遷移図 ---------------------------------------------------------- */
-.dg-state-start { fill: var(--fg); }
-.dg-state-final { fill: none; stroke: var(--border); stroke-width: 3; pointer-events: none; }
-.dg-node.is-current > .dg-state-final { stroke: var(--accent); }
-.dg-sim {
-  position: absolute;
-  right: 16px;
-  bottom: 12px;
-  z-index: 4;
-  max-width: 62%;
-  padding: 14px 18px;
-  border-radius: var(--radius);
-  font-size: 28px;
-  color: var(--fg);
-  background: var(--surface);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .1);
-}
-.dg-sim-now { font-weight: 700; }
-.dg-sim-events { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.dg-sim-btn {
-  padding: 6px 16px;
-  border: 2px solid var(--accent);
-  border-radius: 999px;
-  font: inherit;
-  font-size: 28px;
-  color: var(--accent);
-  background: var(--bg);
-  cursor: pointer;
-}
-.dg-sim-btn:hover { color: var(--on-accent); background: var(--accent); }
-.dg-sim-btn.is-reset { border-color: var(--border); color: var(--muted); }
-.dg-sim-end { color: var(--muted); }
-.dg-sim-history { margin-top: 6px; font-size: 28px; color: var(--muted); }
-.dg:has(> .dg-sim) > .dg-zoomui { bottom: 220px; }
-.deck-print-mode .dg-sim, .deck-thumb-slide .dg-sim { display: none !important; }

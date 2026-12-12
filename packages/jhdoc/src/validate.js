@@ -19,6 +19,7 @@
 // 注意 (warnings) は描画を止めない: 使われていない assets、未記入の場所、章の組み立て (structure)、長すぎる文 (long)
 import { env } from './env.js';
 import { partDataSchema } from './schema-util.js';
+import { tidyBlock, GONE_PARTS } from './tidy.js';
 import { parseInline, collectRefs } from './inline.js';
 import { checkTokens, builtinThemes, loadCustomTheme } from './theme.js';
 import { walkBlocks, eachMarked } from './walk.js';
@@ -217,7 +218,7 @@ export function validate(doc, catalog, { baseDir, themeDirs = [], partDirs = [] 
     if (typeof b.part !== 'string') return;
     const part = catalog.parts.get(b.part);
     if (!part) {
-      err('unknown-part', `カタログにない部品です: ${b.part}${b.part.startsWith('x-') ? ` (自作部品は parts/${b.part.slice(2)}.part.yaml に置きます)` : ''}`, where);
+      err('unknown-part', `カタログにない部品です: ${b.part}${b.part.startsWith('x-') ? ` (自作部品は parts/${b.part.slice(2)}.part.yaml に置きます)` : GONE_PARTS[b.part] ? ` (代わりに ${GONE_PARTS[b.part]} を使います)` : ''}`, where);
       return;
     }
     // 型ごとに置ける場所
@@ -245,7 +246,16 @@ export function validate(doc, catalog, { baseDir, themeDirs = [], partDirs = [] 
     const v = part.custom ? customValidator(part) : partValidator(part);
     const dataOk = v(data);
     if (!dataOk) {
-      for (const e of v.errors) err('part-data', `${b.part}: ${ajvMessage({ ...e, instancePath: p + e.instancePath })}`, where);
+      // 名前の言い換え (desc → text など) は、正しい名前を添えて知らせる
+      const fixes = part.custom ? [] : tidyBlock({ ...b, children: undefined }, catalog).fixed;
+      const hint = (e) => {
+        if (e.keyword !== 'additionalProperties') return '';
+        const key = [...e.instancePath.split('/').slice(1), e.params.additionalProperty].join('.');
+        if (key === 'data') return ' (data で包まず、ブロックに直接書きます)';
+        const hit = fixes.find((f) => f.startsWith(`${b.id}: ${key} → `));
+        return hit ? ` (${hit.split(' → ')[1]} と書きます)` : '';
+      };
+      for (const e of v.errors) err('part-data', `${b.part}: ${ajvMessage({ ...e, instancePath: p + e.instancePath })}${hint(e)}`, where);
     }
     // 自作部品: 値を入れて展開した骨組みが、同梱の部品として正しいか (文書の外への参照は外側で調べる)
     if (part.custom && dataOk) {
@@ -271,7 +281,7 @@ export function validate(doc, catalog, { baseDir, themeDirs = [], partDirs = [] 
     }
     // 図の部品の中の参照 (部品ごとの check.js)
     if (dataOk && part.check) {
-      for (const m of part.check(data.data, data)) err('data', `${b.part}: ${m}`, where);
+      for (const m of part.check(data)) err('data', `${b.part}: ${m}`, where);
     }
     if (b.part === 'placeholder' && !b.hidden) placeholders.push(where);
   });

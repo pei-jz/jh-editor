@@ -1,14 +1,14 @@
 /**
- * JhDocData.js — 図・グラフの部品 (diagram / swimlane / seq-diagram / er-diagram / chart) の data を、
+ * JhDocData.js — 図・グラフの部品 (diagram / swimlane / seq-diagram / er-diagram / chart) のデータを、
  * 表の形で直すための下ごしらえ。DOM は使わない (画面は ui/JhDocDataPanel.js)。
  *
- * 部品の schema の data から、次の形を作る:
- *   scalars  data の直下の値 (direction・type・unit など)
- *   lists    data の直下の配列。項目が文字なら 1 列、オブジェクトなら値の欄を列にする
+ * 部品 (part.json に dataPanel: true があるもの) の schema から、次の形を作る:
+ *   scalars  ブロックに直接書く値 (direction・type・unit など)
+ *   lists    ブロックに直接書く配列。項目が文字なら 1 列、オブジェクトなら値の欄を列にする
  * 入れ子の配列 (グラフの数の並び・ER の列の名前) は「a, b, c」の 1 つの欄にする。
  * 文字とオブジェクトが混ざる並び (ER の列に型や pk を書いたもの) は、ソースで直す欄として読むだけにする。
  *
- * 書き込みは、ほかの編集と同じ patch の set (field は data.nodes.1.label のような道筋)。
+ * 書き込みは、ほかの編集と同じ patch の set (field は nodes.1.label のような道筋)。
  * null を入れるとキーを消し、配列の項目なら詰める (patch の決まり)。
  */
 
@@ -31,7 +31,7 @@ function kindOf(s0, root) {
     if (s.type === 'boolean') return { kind: 'bool' };
     if (s.type === 'array') {
         const it = resolve(s.items, root);
-        if (it.type === 'number' || it.type === 'integer') return { kind: 'list', item: 'number' };
+        if ([].concat(it.type).some((x) => x === 'number' || x === 'integer')) return { kind: 'list', item: 'number' }; // グラフの値は、抜け (null) も書ける
         if (it.type === 'string') return { kind: 'list', item: 'text' };
         // 文字かオブジェクト (ER の列): 全部が文字のときだけ直せる
         if (Array.isArray(it.anyOf) && it.anyOf.some((x) => resolve(x, root).type === 'string')) return { kind: 'list', item: 'text', mixed: true };
@@ -39,13 +39,9 @@ function kindOf(s0, root) {
     return null;
 }
 
-/** 部品の data の schema (オブジェクトで、配列を持つもの)。なければ null */
+/** データの表で直す部品の schema。そうでない部品なら null */
 export function dataSchema(def) {
-    const root = def && def.schema;
-    const d = root && root.properties && root.properties.data ? resolve(root.properties.data, root) : null;
-    if (!d || d.type !== 'object' || !d.properties) return null;
-    const hasList = Object.values(d.properties).some((p) => resolve(p, root).type === 'array');
-    return hasList ? d : null;
+    return def && def.dataPanel && def.schema && def.schema.properties ? def.schema : null;
 }
 
 /** データの表で直せる部品か */
@@ -61,7 +57,7 @@ const ENTITY_LISTS = ['nodes', 'participants', 'tables'];
 
 /**
  * 配列の schema と値から、表の形 (lists の 1 つ) を作る。直せない形なら null。
- * 形が何通りかあるオブジェクト (端末の行: cmd の行と out の行) は、欄を合わせた 1 つの表にする。
+ * 形が何通りかあるオブジェクト (今の部品にはないが、自作の形を足しても読めるように) は、欄を合わせた 1 つの表にする。
  * どの欄も必須にはせず、足す行は最初の形の必須の欄で始める
  */
 function buildList(key, p, value, root, { mixed = false } = {}) {
@@ -144,7 +140,7 @@ export function cellText(col, v) {
         if (v.some((x) => x !== null && typeof x === 'object')) {
             return { text: v.map((x) => (x && typeof x === 'object' ? x.name || '?' : String(x))).join(', '), readOnly: true };
         }
-        return { text: v.join(', ') };
+        return { text: v.map((x) => (x === null ? '-' : x)).join(', ') };
     }
     if (typeof v === 'object') return { text: JSON.stringify(v), readOnly: true };
     return { text: String(v) };
@@ -160,7 +156,7 @@ export function parseCell(col, text) {
     if (col.kind === 'list') {
         const items = s.split(/[,、]/).map((x) => x.trim()).filter(Boolean);
         if (!items.length) return null;
-        return col.item === 'number' ? items.map((x) => (/^-?\d+(\.\d+)?$/.test(x) ? Number(x) : x)) : items;
+        return col.item === 'number' ? items.map((x) => (x === '-' ? null : /^-?\d+(\.\d+)?$/.test(x) ? Number(x) : x)) : items;
     }
     if (s === '') return null;
     if (col.kind === 'number') return /^-?\d+(\.\d+)?$/.test(s.trim()) ? Number(s.trim()) : s;
@@ -168,7 +164,7 @@ export function parseCell(col, text) {
 }
 
 // 最初から出す欄 (ほかは値を書いた欄と必須の欄だけ。残りは「全部の欄」で出す)
-const MAIN_KEYS = ['id', 'name', 'label', 'from', 'to', 'lane', 'kind', 'type', 'card', 'direction', 'title', 'unit', 'stacked', 'note', 'cmd', 'out'];
+const MAIN_KEYS = ['id', 'name', 'label', 'from', 'to', 'lane', 'kind', 'type', 'card', 'direction', 'title', 'unit', 'text', 'values'];
 
 /**
  * 画面に出す形に絞る。all でなければ、主な欄・必須の欄・値を書いた欄だけにする。
@@ -194,9 +190,9 @@ export function visibleModel(model, all = false) {
     return { scalars, lists, hidden };
 }
 
-/** data の中の道筋 (data.nodes.1.label) */
+/** ブロックの中の道筋 (nodes.1.label) */
 export function dataPath(list, index, col) {
-    return ['data', list, index, col].filter((x) => x !== '' && x != null).join('.');
+    return [list, index, col].filter((x) => x !== '' && x != null).join('.');
 }
 
 /** 欄を書き換える set。文字の並びの項目は空にしない (消すのは行の × で) */
@@ -228,7 +224,7 @@ export function newRow(list, data, label = 'New') {
         return `${base}-${n}`;
     };
     // 表の行は、列の数だけ空のセル
-    if (list.table) return Array.isArray(data && data.columns) ? data.columns.map(() => '') : [''];
+    if (list.table) return ((data && data.columns) || list.rows[0] || ['']).map(() => '');
     // 文字でも書ける並びは、今の項目がみな文字なら文字で足す
     if (list.mixed && list.rows.every((r) => typeof r === 'string')) return label;
     if (list.strings) {
@@ -319,11 +315,11 @@ export function itemShapes(def) {
     const root = def && def.schema;
     const out = {};
     if (def && def.name === 'table') return { rows: [] };
-    if (!root || !root.properties) return out;
+    if (!root || !root.properties || def.dataPanel) return out;
     const walk = (props, prefix, depth) => {
         for (const [k, p0] of Object.entries(props || {})) {
             const p = resolve(p0, root);
-            if (p.type !== 'array' || k === 'data' || depth > 3) continue;
+            if (p.type !== 'array' || depth > 3) continue;
             let it = resolve(p.items, root);
             const path = prefix ? `${prefix}.${k}` : k;
             if (it.type === 'string') { out[path] = []; continue; }
@@ -388,42 +384,42 @@ export function figureLabel(data, { node = null, edge = null, from = null, to = 
     // 業務フローの矢印 (どの矢印かは from と to で分かる)
     if (from != null && to != null) {
         const i = Array.isArray(data.edges) ? data.edges.findIndex((e) => e && e.from === from && e.to === to) : -1;
-        return i < 0 ? null : { field: `data.edges.${i}.label`, value: typeof data.edges[i].label === 'string' ? data.edges[i].label : '' };
+        return i < 0 ? null : { field: `edges.${i}.label`, value: typeof data.edges[i].label === 'string' ? data.edges[i].label : '' };
     }
     // シーケンス図のメッセージ
     if (msg != null) {
         const i = Number(msg);
         const m = Array.isArray(data.messages) && Number.isInteger(i) ? data.messages[i] : null;
-        return m && typeof m === 'object' ? { field: `data.messages.${i}.label`, value: typeof m.label === 'string' ? m.label : '' } : null;
+        return m && typeof m === 'object' ? { field: `messages.${i}.label`, value: typeof m.label === 'string' ? m.label : '' } : null;
     }
     const label = (obj, base, fallback) => {
         const key = ['label', 'name', 'title'].find((k) => typeof obj[k] === 'string') || 'label';
-        return { field: `${base}.${key}`, value: typeof obj[key] === 'string' ? obj[key] : fallback };
+        return { field: `${base}${key}`, value: typeof obj[key] === 'string' ? obj[key] : fallback };
     };
     if (node != null) {
         const want = String(node);
         const walk = (v, path) => {
             if (Array.isArray(v)) {
-                for (let i = 0; i < v.length; i++) { const r = walk(v[i], `${path}.${i}`); if (r) return r; }
+                for (let i = 0; i < v.length; i++) { const r = walk(v[i], `${path}${i}.`); if (r) return r; }
             } else if (v && typeof v === 'object') {
                 if (v.id === want) return label(v, path, want);
                 // name で呼ばれるもの (ER 図の表など) は、名前を変えるとつながりが切れるので、ここでは直さない
                 if (v.id == null && v.name === want) return null;
                 for (const [k, x] of Object.entries(v)) {
-                    if (x && typeof x === 'object') { const r = walk(x, `${path}.${k}`); if (r) return r; }
+                    if (x && typeof x === 'object') { const r = walk(x, `${path}${k}.`); if (r) return r; }
                 }
             }
             return null;
         };
-        return walk(data, 'data');
+        return walk(data, '');
     }
     if (edge != null) {
-        const nested = JSON.stringify(data).includes('"children"');
+        const nested = Array.isArray(data.nodes) && data.nodes.some((n) => n && n.children);
         const key = ['edges', 'relations', 'messages', 'links'].find((k) => Array.isArray(data[k]));
         const i = Number(edge);
         if (nested || !key || !Number.isInteger(i) || !data[key][i] || typeof data[key][i] !== 'object') return null;
         const e = data[key][i];
-        return { field: `data.${key}.${i}.label`, value: typeof e.label === 'string' ? e.label : '' };
+        return { field: `${key}.${i}.label`, value: typeof e.label === 'string' ? e.label : '' };
     }
     return null;
 }
@@ -471,7 +467,7 @@ export function remapAccentRows(accent, before, after) {
 }
 
 /** 中身を空にしたら、ブロックごと消す文の部品 (本文 text だけの部品) */
-const TEXT_PARTS = ['text', 'heading', 'callout', 'quote'];
+const TEXT_PARTS = ['text', 'callout', 'markdown'];
 
 /**
  * 文字を空にして確定したときに消すもの。文の部品の本文ならブロック、箇条書きの項目なら項目。

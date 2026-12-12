@@ -11,130 +11,147 @@
   "schema": {
     "type": "object",
     "properties": {
-      "data": {
-        "type": "object",
-        "properties": {
-          "tables": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string"
-                },
-                "label": {
-                  "type": "string"
-                },
-                "detail": {
-                  "type": "string"
-                },
-                "columns": {
-                  "type": "array",
-                  "items": {
-                    "anyOf": [
-                      {
+      "direction": {
+        "type": "string",
+        "enum": [
+          "LR",
+          "TB"
+        ]
+      },
+      "tables": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "label": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "columns": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "name": {
                         "type": "string"
                       },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "name": {
-                            "type": "string"
-                          },
-                          "type": {
-                            "type": "string"
-                          },
-                          "pk": {
-                            "type": "boolean"
-                          },
-                          "fk": {
-                            "type": "boolean"
-                          },
-                          "note": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "name"
-                        ],
-                        "additionalProperties": false
+                      "type": {
+                        "type": "string"
+                      },
+                      "pk": {
+                        "type": "boolean"
+                      },
+                      "fk": {
+                        "type": "boolean"
+                      },
+                      "text": {
+                        "type": "string"
                       }
-                    ]
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "additionalProperties": false
                   }
-                }
-              },
-              "required": [
-                "name",
-                "columns"
-              ],
-              "additionalProperties": false
+                ]
+              }
             }
           },
-          "relations": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "from": {
-                  "type": "string"
-                },
-                "to": {
-                  "type": "string"
-                },
-                "card": {
+          "required": [
+            "name",
+            "columns"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "relations": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            },
+            "card": {
+              "type": "string",
+              "enum": [
+                "N:1",
+                "1:1",
+                "1:N",
+                "N:M"
+              ]
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "from",
+            "to"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "steps": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "on": {
+              "anyOf": [
+                {
                   "type": "string",
-                  "enum": [
-                    "N:1",
-                    "1:1",
-                    "1:N",
-                    "N:M"
-                  ]
+                  "minLength": 1
                 },
-                "label": {
-                  "type": "string"
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
                 }
-              },
-              "required": [
-                "from",
-                "to"
-              ],
-              "additionalProperties": false
+              ]
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1
             }
           },
-          "steps": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "show": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "note": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          }
-        },
-        "required": [
-          "tables"
-        ],
-        "additionalProperties": false
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        }
       }
     },
     "required": [
-      "data"
+      "tables"
     ],
     "additionalProperties": false
   },
   "guide": {
-    "use": "テーブルと列、外部キーの関連を 1 枚で見せる",
-    "avoid": "7 テーブル以上 (diagram の階層マップでまとまりごとに入れ子にする)",
-    "limits": "6 テーブル程度まで"
-  }
+    "use": "表と列、外部キーのつながり。表を押すと、つながる表と列が目立つ。steps に { on: 表の名前, text: 説明 } を書くと、番号と説明が付く",
+    "avoid": "列を見せなくてよいつながり (diagram)",
+    "limits": "7 表まで。列は要るものだけ",
+    "keys": "tables[]: name (表の名前), label (日本語の名前), text (押すと出る説明), columns [「id int PK」「user_id int FK」の形]。relations[]: from 「orders.user_id」, to 「users.id」, card (N:1 / 1:1 / 1:N / N:M), label"
+  },
+  "dataPanel": true
 }

@@ -12,6 +12,10 @@
   "schema": {
     "type": "object",
     "properties": {
+      "title": {
+        "type": "string",
+        "x-jh-edit": "inline"
+      },
       "text": {
         "type": "string",
         "x-jh-edit": "inline",
@@ -25,8 +29,8 @@
     "additionalProperties": false
   },
   "guide": {
-    "use": "結論の一言・注意・補足を目立たせる",
-    "avoid": "長い説明 (text や list)。1 枚に 2 つ以上",
-    "limits": "2 行まで"
+    "use": "読み飛ばすと困ること。variant で種類を選ぶ: info 補足 / warn 注意 / danger 危険 (取り返しがつかない) / success 確認済み。絵と種類の名前は自動で付く",
+    "avoid": "長い説明 (text・list)。強調したいだけの文 (太字)。1 章に 2 つ以上",
+    "limits": "2 行まで。title は種類の名前では足りないときだけ"
   }
 }

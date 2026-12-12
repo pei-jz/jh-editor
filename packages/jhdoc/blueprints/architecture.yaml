@@ -3,14 +3,11 @@
 id: architecture
 label: アーキテクチャ説明
 type: document
-style:
-  heading: bar
-  width: wide
 use: 大きなシステムの構成を、全体から部分へたどって説明する
 rules:
-  - 全体像は diagram の階層マップ (children で入れ子) で示し、1 つの階層は 8 個程度まで
+  - 全体像は diagram で示す。囲みは groups、箱が多ければ children で入れ子にし、1 つの階層は 8 個程度まで
   - 矢印は一番細かい部品同士で 1 回だけ書く (上の階層には自動でまとまる)
-  - データの流れは flows に名前を付けて登録し、steps の flow でたどる
+  - データの流れは diagram の flows に、名前を付けて書く (読む人がボタンで選べる)
   - 部分ごとの節は、全体像のどこの話かが分かる題にし、図を参照する ([](#図の id))
   - 決めた理由や制約は本文に書き、図に詰め込まない
 body:
@@ -32,25 +29,25 @@ body:
     children:
       - id: overview-body
         part: placeholder
-        intent: 利用者・このシステム・外部サービスの階層マップ (diagram、caption 付き) と、その説明
+        intent: 利用者・このシステム・外部サービスの図 (diagram、caption 付き) と、その説明
   - id: parts
     part: section
     title: 部分ごと
     children:
       - id: parts-body
         part: placeholder
-        intent: 主要な部分ごとの節 (section)。役割・中の構成 (diagram の at で中へ入る)・つながる相手
+        intent: 主要な部分ごとの節 (section)。役割・中の構成・つながる相手
   - id: dataflow
     part: section
     title: データの流れ
     children:
       - id: dataflow-body
         part: placeholder
-        intent: 代表的な流れ (diagram の flows と steps、または seq-diagram)
+        intent: 代表的な流れ (diagram の flows、または seq-diagram)
   - id: constraints
     part: section
     title: 前提と制約
     children:
       - id: constraints-body
         part: placeholder
-        intent: 非機能の前提・制約・決めた理由 (deflist か table)
+        intent: 非機能の前提・制約・決めた理由 (table)

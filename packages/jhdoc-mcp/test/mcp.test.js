@@ -97,6 +97,27 @@ describe('jhdoc MCP', () => {
     expect(s.json.issues.some((x) => x.code === 'no-proof')).toBe(true);
   });
 
+  it('テーマは、言われなければ同じフォルダの資料にそろえる。担当と期限は題の下に出る', async () => {
+    await call('create_doc', { file: 'team/a.jhdoc', type: 'document', title: 'A', points: ['言い切る'], theme: 'washi' });
+    await call('create_doc', { file: 'team/b.jhdoc', type: 'document', title: 'B', points: ['言い切る'], owner: '企画', due: '4/30' });
+    const text = fs.readFileSync(path.join(dir, 'team/b.jhdoc'), 'utf8');
+    expect(text).toContain('base: washi');
+    expect(text).toMatch(/owner: 企画\n\s+due: 4\/30/);
+  });
+
+  it('patch_doc は、名前の言い換えや data の包みを決まった形に直して書き、何を直したかを返す', async () => {
+    await call('create_doc', { file: 'tidy.jhdoc', type: 'document', title: 'T', points: ['言い切る'] });
+    const r = await call('patch_doc', { file: 'tidy.jhdoc', ops: [
+      { op: 'insert', parent: 'intro', block: { id: 'c1', part: 'chart', data: { labels: ['a', 'b'], series: [{ name: 'X', data: [1, 2] }] } } },
+      { op: 'insert', parent: 'intro', block: { id: 'k1', part: 'card', title: '題', body: '説明' } },
+    ] });
+    expect(r.isError).toBeFalsy();
+    expect(r.json.tidied).toEqual(expect.arrayContaining(['c1: series.0.data → values', 'k1: body → text']));
+    const again = await call('patch_doc', { file: 'tidy.jhdoc', ops: [{ op: 'set', id: 'c1', field: 'series', value: [{ name: 'Y', values: [3, 4] }] }] });
+    expect(again.json.tidied).toEqual(['c1: series.0.name → label']);
+    expect((await call('read_doc', { file: 'tidy.jhdoc', id: 'c1' })).json.block).toContain('label: Y');
+  });
+
   it('create_doc → patch_doc → validate_doc → read_doc → render_doc', async () => {
     const created = await call('create_doc', { file: 'docs/plan.jhdoc.yaml', type: 'document', title: '計画', points: ['要点を言い切る'], docNo: 'P-1' });
     expect(created.isError).toBeFalsy();

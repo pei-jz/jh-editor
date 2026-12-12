@@ -9,6 +9,8 @@
 import { escapeHtml } from './html.js';
 
 export const ROLES = ['accent', 'accent-2', 'accent-3', 'muted', 'danger', 'success', 'kbd', 'badge'];
+/** 状態の印: 済み・対応中・注意・未達・未着手。色のほかに形でも見分けられる (見た目は runtime/jhdoc.css) */
+export const MARKS = ['ok', 'doing', 'warn', 'ng', 'todo'];
 const ESCAPABLE = '\\*`[]{}()_';
 
 /**
@@ -98,7 +100,7 @@ function matchBracket(s, i) {
     const close = s.indexOf('}', j + 2);
     if (close < 0) return null;
     const m = /^\.([a-z0-9-]+)$/.exec(s.slice(j + 2, close).trim());
-    if (m && ROLES.includes(m[1]) && label) return { node: { t: 'role', role: m[1], c: parseInline(label) }, end: close + 1 };
+    if (m && (ROLES.includes(m[1]) || MARKS.includes(m[1])) && label) return { node: { t: 'role', role: m[1], c: parseInline(label) }, end: close + 1 };
     return null;
   }
   return null;
@@ -135,7 +137,8 @@ export function inlineToHtml(src, refLabel = () => null, vars = null) {
       case 'code': return `<code>${escapeHtml(n.v)}</code>`;
       case 'strong': return `<strong>${walk(n.c)}</strong>`;
       case 'em': return `<em>${walk(n.c)}</em>`;
-      case 'role': return `<span class="${n.role}">${walk(n.c)}</span>`;
+      case 'role': if (MARKS.includes(n.role)) return `<span class="jh-mark is-${n.role}">${walk(n.c)}</span>`;
+        return `<span class="${n.role}">${walk(n.c)}</span>`;
       case 'link': {
         const internal = n.href.startsWith('#');
         const attrs = internal ? ' class="jh-ref"' : n.file ? ' class="jh-doclink"' : ' rel="noopener noreferrer" target="_blank"';

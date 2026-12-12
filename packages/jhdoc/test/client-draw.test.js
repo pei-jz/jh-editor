@@ -32,11 +32,10 @@ body:
         items:
           - { id: a, title: 確かめる, run: [{ code: "git tag v{{version}}" }], expect: ok }
       - id: m
-        part: system-map
+        part: diagram
         caption: 関連図
-        data:
-          nodes: [{ id: x, label: X, at: [0, 0] }, { id: y, label: Y, at: [1, 0] }]
-          edges: [{ from: x, to: y, label: 呼ぶ }]
+        nodes: [{ id: x, label: X }, { id: y, label: Y }]
+        edges: [{ from: x, to: y, label: 呼ぶ }]
 `;
 
 /** HTML の本文 (データと script を除いた部分) */
@@ -57,7 +56,7 @@ describe('draw: client', () => {
     // 1 ファイルのときは読んだ JSON も持つ (YAML を読む処理を HTML ごとに入れないため)
     expect(client.html).toContain('id="jhdoc-source"');
     // 使う部品の CSS はサーバーで描くときと同じだけ入る
-    expect(client.html).toContain('/* part: system-map */');
+    expect(client.html).toContain('/* part: diagram */');
     expect(new JSDOM(server).window.document.querySelector('.jh-doc-main')).not.toBeNull();
     expect(engineModeOf(client.html)).toEqual({ engine: 'inline', draw: 'client' });
     expect(engineModeOf(server).draw).toBe('server');

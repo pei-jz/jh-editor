@@ -20,7 +20,7 @@ template:
     part: card
     variant: accent
     title: "{{what}}"
-    body: "{{why}}"
+    text: "{{why}}"
   - id: note
     part: text
     text: "決定: {{what}}"
@@ -66,7 +66,7 @@ describe('自作部品', () => {
     expect(html).toContain('data-jh-id="d1--box" data-jh-part="card" class="card is-accent"');
     expect(html).toContain('決定: YAML に持つ');
     // 値がない欄 (d2 の why) は描かない
-    expect(html).not.toMatch(/data-jh-id="d2--box" data-jh-field="body"/);
+    expect(html).not.toMatch(/data-jh-id="d2--box" data-jh-field="text"/);
   });
 
   it('値がまるごと {{名前}} の欄は、使う側の値として直せる', () => {
@@ -74,7 +74,7 @@ describe('自作部品', () => {
     const full = withCustomParts(catalog, partDirs).catalog;
     const a = customAliases(doc, full);
     expect(a.get('d1--box|title')).toEqual({ id: 'd1', field: 'what' });
-    expect(a.get('d1--box|body')).toEqual({ id: 'd1', field: 'why' });
+    expect(a.get('d1--box|text')).toEqual({ id: 'd1', field: 'why' });
     expect(a.has('d1--note|text')).toBe(false); // 文の一部に差し込んだ欄は直接は直さない
   });
 

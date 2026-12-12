@@ -13,7 +13,7 @@
         "items": {
           "type": "object",
           "properties": {
-            "term": {
+            "label": {
               "type": "string",
               "x-jh-edit": "inline",
               "minLength": 1
@@ -21,14 +21,14 @@
             "reading": {
               "type": "string"
             },
-            "desc": {
+            "text": {
               "type": "string",
               "x-jh-edit": "inline",
               "x-jh-format": "inline-markup"
             }
           },
           "required": [
-            "term"
+            "label"
           ],
           "additionalProperties": false
         }
@@ -41,7 +41,7 @@
   },
   "guide": {
     "use": "用語集。reading (読み) の順に自動で並ぶ",
-    "avoid": "キーと値の一覧 (deflist)",
-    "limits": ""
+    "avoid": "設定値・前提条件 (2 列の table)",
+    "limits": "この文書に出る言葉だけ"
   }
 }

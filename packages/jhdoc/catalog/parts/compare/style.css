@@ -1,1 +1,7 @@
-/* compare 部品の見た目。描画は runtime/diagrams.js、見た目は runtime/diagrams.css (図の部品で共有) */
+/* compare 部品を左右に並べる形の見た目。重ねて比べる形は runtime/diagrams.js・diagrams.css (図の部品で共有)。色はテーマ変数だけを使う */
+.jh-compare-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4em; }
+.jh-compare-side { display: flex; flex-direction: column; gap: .7em; min-width: 0; padding-top: .5em; border-top: 2px solid var(--border); }
+.jh-compare-side.is-after { border-top-color: var(--accent); }
+.jh-compare-label { font-weight: 700; color: var(--muted); }
+.is-after > .jh-compare-label { color: var(--accent); }
+@media screen and (max-width: 560px) { .jh-compare-pair { grid-template-columns: minmax(0, 1fr); } }

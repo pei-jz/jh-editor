@@ -2,14 +2,11 @@
 id: procedure
 label: 手順書
 type: document
-style:
-  heading: bar
-  card: outline
 use: 作業を、誰がやっても同じ結果になるように順番どおりに示す
 rules:
   - 1 つの手順 (procedure の項目) には 1 つの操作だけを書く
   - 手順ごとに、成功したと分かる確認 (check) を書く。危ない操作には注意 (caution) を書く
-  - 前提条件は deflist で、作業の前に満たしておくことを全部書く
+  - 前提条件は 2 列の table で、作業の前に満たしておくことを全部書く
   - 戻し方は、どの手順の後で失敗したら何をするかが分かるように書く
 body:
   - id: toc
@@ -30,7 +27,7 @@ body:
     children:
       - id: prereq-body
         part: placeholder
-        intent: 必要な権限・道具・状態 (deflist)
+        intent: 必要な権限・道具・状態 (2 列の table)
   - id: steps
     part: section
     title: 手順
@@ -58,4 +55,4 @@ body:
     children:
       - id: troubleshoot-body
         part: placeholder
-        intent: よくある失敗と対処 (table か deflist)
+        intent: よくある失敗と対処 (table)

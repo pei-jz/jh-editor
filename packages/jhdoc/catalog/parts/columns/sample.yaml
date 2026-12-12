@@ -3,5 +3,5 @@
   ratio: 1-1
   align: stretch
   children:
-    - { id: sample-cols-a, part: card, title: 左, body: 左の列 }
-    - { id: sample-cols-b, part: card, title: 右, body: 右の列 }
+    - { id: sample-cols-a, part: card, title: 左, text: 左の列 }
+    - { id: sample-cols-b, part: card, title: 右, text: 右の列 }

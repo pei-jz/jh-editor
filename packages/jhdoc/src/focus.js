@@ -18,12 +18,12 @@ const READ_PER_MIN = 500; // 日本語の黙読の目安 (文字/分)
 
 // 読ませる文を持つ欄。図の中の短い名前・コマンド・実行結果は数えない
 const PROSE = {
-  text: ['text'], callout: ['text'], quote: ['text'], card: ['title', 'body'], list: ['items'], markdown: ['md'],
-  deflist: ['items'], glossary: ['items'], table: ['rows'], checklist: ['items'], timeline: ['items'],
+  text: ['text'], callout: ['text'], card: ['title', 'text'], list: ['items'], markdown: ['text'],
+  glossary: ['items'], table: ['rows'], checklist: ['items'], timeline: ['items'],
 };
-const PROCEDURE_KEYS = ['title', 'body', 'caution', 'check'];
-const FLOWING = new Set(['text', 'list', 'markdown', 'quote']); // 続くと「文の壁」になる部品
-const VISUAL = new Set(['diagram', 'system-map', 'er-diagram', 'seq-diagram', 'swimlane', 'flow', 'timeline', 'chart', 'stats', 'stat', 'table', 'layers', 'stack3d', 'screen-layers', 'compare', 'image', 'terminal', 'procedure', 'checklist', 'card', 'deflist']);
+const PROCEDURE_KEYS = ['title', 'text', 'caution', 'check'];
+const FLOWING = new Set(['text', 'list', 'markdown']); // 続くと「文の壁」になる部品
+const VISUAL = new Set(['diagram', 'er-diagram', 'seq-diagram', 'swimlane', 'flow', 'timeline', 'chart', 'stats', 'table', 'layers', 'compare', 'image', 'code', 'procedure', 'checklist', 'card']);
 
 const strings = (v) => (typeof v === 'string' ? [v] : typeof v === 'number' ? [String(v)] : Array.isArray(v) ? v.flatMap(strings)
   : v && typeof v === 'object' ? Object.entries(v).filter(([k]) => k !== 'id').flatMap(([, x]) => strings(x)) : []);

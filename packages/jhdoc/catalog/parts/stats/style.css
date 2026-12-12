@@ -1,1 +1,6 @@
-/* stats 部品の見た目。共通の runtime/base.css と jhdoc.css で足りる */
+/* stats 部品の見た目。数を大きく、名前を小さく。色はテーマ変数だけを使う */
+.stat { text-align: center; }
+.stat-value { font-size: 150px; font-weight: 700; line-height: 1.1; color: var(--fg); font-variant-numeric: tabular-nums; }
+.stat-value .unit { margin-left: .12em; font-size: .4em; color: var(--muted); }
+.stat-label { margin-top: 12px; font-size: 34px; color: var(--muted); }
+.jh-stats:not([class*="cols-"]) { display: block; }

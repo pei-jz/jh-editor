@@ -20,7 +20,7 @@ meta:
   title: 入れ物の確認
   docNo: T-1
 theme:
-  base: jh-paper
+  base: paper
 body:
   - id: t1
     part: text

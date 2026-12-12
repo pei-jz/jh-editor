@@ -5,11 +5,36 @@
   "variants": [],
   "caption": "figure",
   "runtime": [
-    "iso"
+    {
+      "name": "iso",
+      "when": {
+        "view": [
+          "3d",
+          "screen"
+        ]
+      }
+    }
   ],
   "schema": {
     "type": "object",
     "properties": {
+      "view": {
+        "type": "string",
+        "enum": [
+          "flat",
+          "3d",
+          "screen"
+        ]
+      },
+      "size": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 2,
+        "items": {
+          "type": "number",
+          "minimum": 1
+        }
+      },
       "layers": {
         "type": "array",
         "minItems": 2,
@@ -19,8 +44,8 @@
           "properties": {
             "label": {
               "type": "string",
-              "minLength": 1,
-              "x-jh-edit": "inline"
+              "x-jh-edit": "inline",
+              "minLength": 1
             },
             "sub": {
               "type": "string",
@@ -30,14 +55,28 @@
               "type": "array",
               "items": {
                 "type": "string",
-                "minLength": 1,
-                "x-jh-edit": "inline"
+                "x-jh-edit": "inline",
+                "minLength": 1
               }
             },
-            "detail": {
+            "text": {
               "type": "string",
               "x-jh-edit": "inline",
               "x-jh-format": "inline-markup"
+            },
+            "at": {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 4,
+              "items": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "asset": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]+$",
+              "x-jh-asset": true
             }
           },
           "required": [
@@ -45,13 +84,6 @@
           ],
           "additionalProperties": false
         }
-      },
-      "view": {
-        "type": "string",
-        "enum": [
-          "flat",
-          "3d"
-        ]
       },
       "flows": {
         "type": "array",
@@ -74,7 +106,7 @@
                 "minLength": 1
               }
             },
-            "note": {
+            "text": {
               "type": "string",
               "x-jh-edit": "inline"
             }
@@ -93,9 +125,9 @@
     "additionalProperties": false
   },
   "guide": {
-    "use": "層の構成 (画面・処理・保存先など)。上の層から順に書き、その層にある物を items に並べる。sub はその層の役割を短く、detail は補足の文。1 つの操作がどの層の何を通るかも見せたいときは view: 3d にして、flows に物の名前の並び (path) を書く (通る物だけが色づき、番号が付く)",
-    "avoid": "上下の関係がない並び (card)。流れを見せないのに view: 3d にすること (平らな帯のほうが速く読める)。同じ層の中のやり取り (seq-diagram・diagram)",
-    "limits": "層は 3〜6。items は 1 層に 6 つまで (view: 3d では 4 つまで)。flows は 3 つまで、path の名前は items と同じ文字で書く",
-    "keys": "layers[]: label, sub, items [名前...], detail。view: flat (既定) / 3d。flows[]: label, path [items の名前...], note (その流れで分かること)"
+    "use": "上下に重なる構成。view: flat は横の帯 (画面・処理・保存先など。上の層から順に書き、その層にある物を items に並べる)。view: 3d は、1 つの操作がどの層の何を通るかを立体で見せる (flows に物の名前の並びを書く)。view: screen は、画面の重なりの順 (本体・引き出し・確認の窓など。奥から順に書き、size に画面の大きさ、at にその層の場所を書く)",
+    "avoid": "上下の関係がない並び (card)。流れを見せないのに view: 3d にすること (帯のほうが速く読める)。画面の移り変わり (diagram)",
+    "limits": "層は 3〜6。items は 1 層に 6 つまで (3d では 4 つまで)。flows は 3 つまで",
+    "keys": "layers[]: label, sub (役割を短く), items [名前...], text (補足)。3d: flows[]: label, path [items と同じ名前...], text。screen: size [幅, 高さ] (px)、layers[] に at [左, 上, 幅, 高さ] (省くと全体)・asset (画面の写真の名前)"
   }
 }

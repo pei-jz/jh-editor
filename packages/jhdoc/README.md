@@ -56,6 +56,16 @@ const { text } = patchSource(src, [{ op: 'set', id: 'why-split', field: 'title',
 
 AI からは MCP サーバー (`packages/jhdoc-mcp`) を通して使う。
 
+## 部品の決まり
+
+- 1 つの役割には 1 つの部品。見せ方の違いは部品を増やさず、`view` や `lang` などの値で分ける
+  (箱と線の図は全部 `diagram`、層は `layers`、コマンドもコードも `code`、名前と値の組は 2 列の `table`)
+- キーの名前はどの部品でも同じ意味で使う: 題は `title`、並べる項目の名前は `label`、説明は `text`。図のデータも包まず、ブロックに直接書く
+- 図の説明は、どの図でも `steps: [{ on, text }]`。番号が付き、図の下に同じ番号の説明が並ぶ
+- MCP の `patch_doc` は、AI が書きがちな似た名前 (`desc`・`detail`・`name`・`data:` など) を決まった名前に直してから書く (`src/tidy.js`)
+- `part.json` の `runtime` には、要るときだけ入れる実行部品を `{ "name": "iso", "when": { "view": "3d" } }` と書ける。
+  `dataPanel: true` の部品は、エディタの「データ」で表の形で直せる
+
 ## 文書 (.jhdoc) と、書き出した HTML・PDF
 
 正は `.jhdoc` (中身は YAML の文字。git で差分が読める)。人に渡すときは HTML か PDF に書き出す。

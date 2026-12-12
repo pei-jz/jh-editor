@@ -1,6 +1,4 @@
 - id: sample-card
   part: card
-  variant: accent
-  icon: check
-  title: カードの題
-  body: 短い説明を **1〜2 行** で書く
+  title: 題は文字だけ
+  text: "**強調** と改行\n2 行目"

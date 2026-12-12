@@ -6,143 +6,152 @@
   "caption": "figure",
   "runtime": [
     "zoom",
+    "figures",
     "swimlane"
   ],
   "schema": {
     "type": "object",
     "properties": {
-      "data": {
-        "type": "object",
-        "properties": {
-          "direction": {
-            "type": "string",
-            "enum": [
-              "LR",
-              "TB"
-            ]
+      "direction": {
+        "type": "string",
+        "enum": [
+          "LR",
+          "TB"
+        ]
+      },
+      "lanes": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 8,
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "label": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "person",
+                "system"
+              ]
+            }
           },
-          "lanes": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 8,
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "nodes": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "lane": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "task",
+                "decision",
+                "start",
+                "end",
+                "doc",
+                "wait"
+              ]
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "lane"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "edges": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "from",
+            "to"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "steps": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "on": {
+              "anyOf": [
+                {
                   "type": "string",
                   "minLength": 1
                 },
-                "label": {
-                  "type": "string"
-                },
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "person",
-                    "system"
-                  ]
-                }
-              },
-              "required": [
-                "id"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "nodes": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "lane": {
-                  "type": "string"
-                },
-                "label": {
-                  "type": "string"
-                },
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "task",
-                    "decision",
-                    "start",
-                    "end",
-                    "doc",
-                    "wait"
-                  ]
-                },
-                "detail": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "id",
-                "lane"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "edges": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "from": {
-                  "type": "string"
-                },
-                "to": {
-                  "type": "string"
-                },
-                "label": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "from",
-                "to"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "steps": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "note": {
-                  "type": "string"
-                },
-                "focus": {
+                {
                   "type": "array",
+                  "minItems": 1,
                   "items": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 1
                   }
                 }
-              },
-              "additionalProperties": false
+              ]
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1
             }
-          }
-        },
-        "required": [
-          "lanes",
-          "nodes"
-        ],
-        "additionalProperties": false
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        }
       }
     },
     "required": [
-      "data"
+      "lanes",
+      "nodes"
     ],
     "additionalProperties": false
   },
   "guide": {
-    "use": "業務フロー。担当者 (レーン) ごとの帯に、流れの順に左からノードを自動で並べる。kind: decision はひし形、start / end は丸。steps で段階表示、detail でクリックの詳細",
-    "avoid": "担当者の区別がない流れ (diagram か flow)。1 つの図に 20 個を超えるノード (業務のまとまりごとに分ける)",
-    "limits": "ノードは 20 個程度まで、レーンは 6 本程度まで"
-  }
+    "use": "業務の流れ。担当 (レーン) ごとの帯に、流れの順で自動で並べる。kind: decision は分かれ道、start / end は丸。steps に { on: [箱の id...], text: 説明 } を書くと、番号と説明が付く",
+    "avoid": "担当の区別がない流れ (diagram か flow)",
+    "limits": "箱は 20 個、レーンは 6 本まで",
+    "keys": "lanes[]: id, label, kind (person / system)。nodes[]: id, lane, label, kind (task / decision / start / end / doc 帳票 / wait 待ち), text (押すと出る説明)。edges[]: from, to, label。steps[]: on, text"
+  },
+  "dataPanel": true
 }

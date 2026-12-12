@@ -1,0 +1,17 @@
+/* @theme paper
+ * @label 白黒
+ * @description 白い紙に黒の明朝。印刷した設計書の見た目
+ * @tags 白黒, 印刷, 設計書
+ */
+
+/* default.css の後に重ねて読み込む */
+:root {
+  --page: #ffffff; --page-fg: #111111; --page-muted: #555555;
+  --bg: #ffffff; --fg: #111111; --muted: #555555;
+  --surface: #f3f3f3; --surface-2: #e6e6e6; --border: #bcbcbc;
+  --accent: #111111; --accent-2: #707070; --accent-3: #a0a0a0; --danger: #111111; --success: #333333;
+  --accent-soft: rgba(0, 0, 0, .05); --on-accent: #ffffff; --emph-bg: rgba(0, 0, 0, .12);
+  --code-bg: #1a1a1a; --radius: 0px;
+  --font-sans: "JH Glyph", "Yu Mincho", "YuMincho", "BIZ UDPMincho", "Hiragino Mincho ProN", "Noto Serif JP", serif;
+  --font-heading: var(--font-sans);
+}

@@ -1,5 +1,5 @@
 - id: sample-stats
   part: stats
   items:
-    - { value: 52, unit: "%", label: 待ち時間の削減 }
-    - { value: 3, unit: 倍, label: 1 日の処理数 }
+    - { value: 12000, label: 利用者 }
+    - { value: 99.9, unit: "%", label: 稼働率 }

@@ -17,6 +17,7 @@ import { patchSource } from './patch.js';
 
 export { loadCatalog, loadFile, parseSource, LoadError, validate, render, ValidationError };
 export { skim, MAX_POINTS } from './focus.js';
+export { tidyBlock } from './tidy.js';
 export { parseInline, inlineToHtml } from './inline.js';
 export { DOC_NAME, isJhDocHtml, sourceFromHtml, editsFromHtml, applyEditsToDoc, replaceSourceInHtml, encodeScriptText, decodeScriptText, engineModeOf } from './container.js';
 export { checkTokens, builtinThemes, selectableThemes, checkCustomTheme, loadCustomTheme } from './theme.js';

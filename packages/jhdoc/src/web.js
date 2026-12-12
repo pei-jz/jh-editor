@@ -19,6 +19,7 @@ export { patchSource, PatchError, nextVersion } from './patch.js';
 export { diffDocs, diffSummary, diffCount, wordDiff } from './diff.js';
 export { describeChanges } from './compare.js';
 export { EMPHASIS, GUIDE_RULES } from './guide.js';
+export { tidySource } from './tidy-source.js';
 export { listBlueprints, docFromBlueprint } from './blueprints.js';
 export { builtinThemes, selectableThemes, STYLE_VALUES } from './theme.js';
 export { THEME_STYLE_DEFAULTS } from './style.js';

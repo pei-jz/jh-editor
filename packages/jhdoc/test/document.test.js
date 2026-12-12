@@ -32,7 +32,7 @@ describe('番号と相互参照 (仕様 5.7)', () => {
       sec('a2', '対象外'),
     ]),
     sec('b', '方式', [
-      { id: 'fig', part: 'diagram', caption: '構成', data: { nodes: [{ id: 'x' }] } },
+      { id: 'fig', part: 'diagram', caption: '構成', nodes: [{ id: 'x' }] },
       { id: 'tbl', part: 'table', caption: '項目', columns: ['a'], rows: [['1']] },
       { id: 'proc', part: 'procedure', items: [{ id: 'p1', title: '1 つ目' }, { id: 'p2', title: '2 つ目', items: [{ id: 'p2-1', title: '下位' }] }] },
       sec('b1', '詳細'),
@@ -103,26 +103,38 @@ describe('版と承認 (仕様 16.1, 16.2)', () => {
 describe('図の中の参照 (check.js)', () => {
   const codesOf = (d) => errorsOf(d).map((e) => e.code);
 
-  it('diagram: 矢印の両端・steps の focus / flow・flows の path', () => {
+  it('diagram: 線の両端・steps の on・囲み', () => {
     const data = {
       nodes: [{ id: 'a' }, { id: 'b', children: { nodes: [{ id: 'b.x' }] } }],
       edges: [{ from: 'a', to: 'b.x' }, { from: 'a', to: 'nope' }],
-      flows: [{ id: 'f', path: ['a', 'b.x', 'ghost'] }],
-      steps: [{ focus: ['a', 'zzz'] }, { flow: 'missing-flow' }, { flow: ['a->q'] }, { at: 'b' }],
+      groups: [{ label: 'g', nodes: ['a', 'b.x'] }],
+      steps: [{ on: ['a', 'zzz'], text: 'x' }, { on: 'b.x->a', text: 'x' }, { on: 'a->b.x', text: 'よい' }, { text: 'どこも指さない' }],
     };
-    const errs = errorsOf(deck([{ id: 'd', part: 'diagram', data }]));
+    const errs = errorsOf(deck([{ id: 'd', part: 'diagram', ...data }]));
     expect(errs.every((e) => e.code === 'data' && e.id === 'd')).toBe(true);
     const text = errs.map((e) => e.message).join('\n');
-    for (const word of ['nope', 'ghost', 'zzz', 'missing-flow', 'a->q']) expect(text).toContain(word);
-    expect(text).not.toMatch(/b\.x のノード|at のノードがありません: b/);
+    for (const word of ['edges[1].to の箱がありません: nope', 'steps[0].on の箱がありません: zzz', '線は逆向き', '同じ階層にありません: b.x']) expect(text).toContain(word);
+    expect(errs).toHaveLength(4);
+    const two = { nodes: [{ id: 'a' }, { id: 'b' }], edges: [{ from: 'a', to: 'b' }] };
+    expect(errorsOf(deck([{ id: 'd', part: 'diagram', ...two, steps: [{ text: 'x' }], flows: [{ label: 'f', steps: [{ text: 'x' }] }] }]))[0].message).toContain('steps と flows は両方書けません');
   });
 
-  it('er-diagram: 関連の列、seq-diagram: participants、chart: data の数、swimlane: レーンと矢印', () => {
-    expect(codesOf(deck([{ id: 'e', part: 'er-diagram', data: { tables: [{ name: 'u', columns: ['id PK'] }], relations: [{ from: 'u.nope', to: 'u.id' }] } }]))).toEqual(['data']);
-    expect(codesOf(deck([{ id: 'q', part: 'seq-diagram', data: { participants: ['A', 'B'], messages: [{ from: 'A', to: 'C' }] } }]))).toEqual(['data']);
-    expect(codesOf(deck([{ id: 'c', part: 'chart', data: { labels: ['a', 'b'], series: [{ data: [1] }] } }]))).toEqual(['data']);
-    const sw = { lanes: [{ id: 'l1' }], nodes: [{ id: 'n1', lane: 'l1' }, { id: 'n2', lane: 'l9' }], edges: [{ from: 'n1', to: 'n3' }], steps: [{ focus: ['n4'] }] };
-    expect(errorsOf(doc([{ id: 'sw', part: 'swimlane', data: sw }])).map((e) => e.message)).toHaveLength(3);
+  it('diagram: 位置 (at) は全部の箱に書き、囲みが重ならないようにする', () => {
+    const at = (nodes, groups = []) => errorsOf(deck([{ id: 'd', part: 'diagram', nodes, groups }])).map((e) => e.message).join('\n');
+    expect(at([{ id: 'a', at: [0, 0] }, { id: 'b' }])).toContain('ない箱: b');
+    expect(at([{ id: 'a', at: [0, 0] }, { id: 'b', at: [0, 0] }])).toContain('同じ位置');
+    const row = [{ id: 'a', at: [0, 0] }, { id: 'b', at: [1, 0] }, { id: 'c', at: [2, 0] }];
+    expect(at(row, [{ label: '中', nodes: ['a', 'c'] }, { label: '外', nodes: ['b'] }])).toContain('囲み「中」と「外」が重なります');
+    expect(at(row, [{ label: '中', nodes: ['a', 'c'] }])).toContain('箱「b」が、入っていない囲み「中」の中');
+    expect(at(row, [{ label: '中', nodes: ['a', 'b'] }])).toBe('');
+  });
+
+  it('er-diagram: 関連の列、seq-diagram: participants、chart: values の数、swimlane: レーンと矢印', () => {
+    expect(codesOf(deck([{ id: 'e', part: 'er-diagram', tables: [{ name: 'u', columns: ['id PK'] }], relations: [{ from: 'u.nope', to: 'u.id' }] }]))).toEqual(['data']);
+    expect(codesOf(deck([{ id: 'q', part: 'seq-diagram', participants: ['A', 'B'], messages: [{ from: 'A', to: 'C' }] }]))).toEqual(['data']);
+    expect(codesOf(deck([{ id: 'c', part: 'chart', labels: ['a', 'b'], series: [{ values: [1] }] }]))).toEqual(['data']);
+    const sw = { lanes: [{ id: 'l1' }], nodes: [{ id: 'n1', lane: 'l1' }, { id: 'n2', lane: 'l9' }], edges: [{ from: 'n1', to: 'n3' }], steps: [{ on: 'n4', text: 'x' }] };
+    expect(errorsOf(doc([{ id: 'sw', part: 'swimlane', ...sw }])).map((e) => e.message)).toHaveLength(3);
   });
 });
 
@@ -133,10 +145,10 @@ describe('文書型の出力 (仕様 14 章)', () => {
     sec('a', '目的', [sec('a1', '範囲'), sec('a2', '対象外')]),
     sec('b', '手順', [
       { id: 'proc', part: 'procedure', items: [{ id: 'p1', title: '始める', image: 'shot' }] },
-      { id: 'chk', part: 'checklist', interactive: true, items: [{ id: 'c1', text: '確認した', required: true }] },
-      { id: 'sw', part: 'swimlane', caption: '流れ', data: { lanes: [{ id: 'l' }], nodes: [{ id: 'n', lane: 'l', label: '受注を登録' }] } },
+      { id: 'chk', part: 'checklist', interactive: true, items: [{ id: 'c1', label: '確認した', required: true }] },
+      { id: 'sw', part: 'swimlane', caption: '流れ', lanes: [{ id: 'l' }], nodes: [{ id: 'n', lane: 'l', label: '受注を登録' }] },
     ], { pageBreak: true }),
-    sec('c', '用語', [{ id: 'g', part: 'glossary', items: [{ term: '版', reading: 'はん' }, { term: '改訂', reading: 'かいてい' }, { term: 'API' }] }]),
+    sec('c', '用語', [{ id: 'g', part: 'glossary', items: [{ label: '版', reading: 'はん' }, { label: '改訂', reading: 'かいてい' }, { label: 'API' }] }]),
   ], {
     meta: {
       title: '手順書 "A" </style><script>x</script>', docNo: 'OPS-1', status: 'draft', version: '1.0',

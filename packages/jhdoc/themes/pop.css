@@ -6,17 +6,20 @@
 
 /* default.css の後に重ねて読み込む */
 :root {
-  --bg: #fffaf2;
+  --page: #fdeed8;
+  --page-fg: #3a2e2a;
+  --page-muted: #7d6a5f;
+  --bg: #fffdf9;
   --fg: #3a2e2a;
-  --muted: #8a7a72;
+  --muted: #7a6a62;
   --surface: #fff1e0;
   --surface-2: #ffe6cc;
   --border: #f1dcc4;
-  --accent: #f0563a;
+  --accent: #d8452b;
   --accent-2: #2a9d8f;
-  --accent-3: #f4a91c;
+  --accent-3: #e09412;
   --success: #2a9d8f;
-  --accent-soft: rgba(240, 86, 58, .10);
+  --accent-soft: rgba(216, 69, 43, .08);
   --on-accent: #ffffff;
   --emph-bg: rgba(244, 169, 28, .35);
   --code-bg: #2b2220;
@@ -54,17 +57,15 @@
 }
 .layout-title h1 { max-width: 1100px; }
 
-/* セクション扉: コーラル → 黄色 */
+/* セクション扉: コーラルのベタ + 丸 */
 .layout-section {
   background:
     radial-gradient(circle at 90% 80%, rgba(255, 255, 255, .18) 0 260px, transparent 261px),
-    linear-gradient(120deg, var(--accent), var(--accent-3));
+    var(--accent);
 }
 
 .card { border: 0; box-shadow: 0 10px 30px rgba(120, 70, 40, .12); background: #fff; }
 .card.is-accent { background: var(--surface); box-shadow: 0 0 0 4px var(--accent); }
-.callout { border-left: 0; border-radius: var(--radius); box-shadow: inset 12px 0 0 var(--accent); }
-.flow > * { border-width: 4px; }
 .stat-value { color: var(--accent); }
 
 /* ブランド枠: 表紙右上の図形と重ならないよう左上に */

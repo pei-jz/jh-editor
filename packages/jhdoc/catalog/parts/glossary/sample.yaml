@@ -1,5 +1,5 @@
 - id: sample-glossary
   part: glossary
   items:
-    - { term: 版, reading: はん, desc: 文書の版 }
-    - { term: 改訂履歴, reading: かいていりれき, desc: 版ごとの変更 }
+    - { label: 版, reading: はん, text: 文書の版 }
+    - { label: 改訂履歴, reading: かいていりれき, text: 版ごとの変更 }

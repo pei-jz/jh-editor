@@ -6,6 +6,9 @@
 
 /* default.css の後に重ねて読み込む */
 :root {
+  --page: #e9edf4;
+  --page-fg: #1c2636;
+  --page-muted: #5c6780;
   --bg: #ffffff;
   --fg: #1c2636;
   --muted: #64708a;
@@ -72,7 +75,6 @@
 
 .card { border-width: 1px; border-top: 6px solid var(--accent); }
 .card.is-accent { border-color: var(--accent); }
-.callout { border-left-width: 8px; border-radius: 2px; }
 .badge { border-radius: 2px; }
 .btn { border-radius: 4px; }
 

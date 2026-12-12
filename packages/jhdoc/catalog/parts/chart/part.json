@@ -10,137 +10,134 @@
   "schema": {
     "type": "object",
     "properties": {
-      "data": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "enum": [
-              "bar",
-              "hbar",
-              "line",
-              "pie",
-              "donut",
-              "stacked",
-              "share",
-              "area",
-              "scatter",
-              "heatmap",
-              "waterfall",
-              "bullet",
-              "dumbbell",
-              "gantt",
-              "funnel",
-              "radar",
-              "treemap"
-            ]
+      "type": {
+        "type": "string",
+        "enum": [
+          "bar",
+          "hbar",
+          "line",
+          "stacked",
+          "share",
+          "donut",
+          "scatter",
+          "heatmap",
+          "waterfall",
+          "bullet",
+          "dumbbell",
+          "gantt",
+          "funnel",
+          "radar",
+          "treemap"
+        ]
+      },
+      "labels": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "string"
+        }
+      },
+      "series": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "x": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
           },
-          "labels": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
+          "required": [
+            "values"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "highlight": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "string"
+        }
+      },
+      "unit": {
+        "type": "string"
+      },
+      "max": {
+        "type": "number"
+      },
+      "totals": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "tasks": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "start": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "end": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "group": {
               "type": "string"
             }
           },
-          "series": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string"
-                },
-                "x": {
-                  "type": "array",
-                  "items": {
-                    "type": "number"
-                  }
-                },
-                "data": {
-                  "type": "array",
-                  "items": {
-                    "type": "number"
-                  }
-                }
-              },
-              "required": [
-                "data"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "unit": {
-            "type": "string"
-          },
-          "stacked": {
-            "type": "boolean"
-          },
-          "steps": {
-            "type": "string",
-            "enum": [
-              "series",
-              "points"
-            ]
-          },
-          "max": {
-            "type": "number"
-          },
-          "totals": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "tasks": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "start": {
-                  "type": "string",
-                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-                },
-                "end": {
-                  "type": "string",
-                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-                },
-                "group": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "name",
-                "start",
-                "end"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "xLabel": {
-            "type": "string"
-          },
-          "yLabel": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
+          "required": [
+            "label",
+            "start",
+            "end"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "xLabel": {
+        "type": "string"
+      },
+      "yLabel": {
+        "type": "string"
+      },
+      "reveal": {
+        "type": "string",
+        "enum": [
+          "none",
+          "series",
+          "points"
+        ]
       }
     },
-    "required": [
-      "data"
-    ],
     "additionalProperties": false
   },
   "guide": {
-    "use": "数値のグラフ。type で形を選ぶ: bar 棒 / hbar 横棒 / line 折れ線 / area 面 (量の増え方) / stacked 積み上げ (合計と内訳) / share 100% の帯 (割合の比べ) / pie・donut 円 (内訳が 5 つまで) / scatter 散布図 (2 つの量の関係) / heatmap (曜日×時間など) / waterfall 滝 (増減の内訳) / bullet 目標との対比 / dumbbell 前後の比較 / gantt 作業の期間 / funnel 漏斗 (段階ごとの減り) / radar 少数の案を複数の観点で比べる / treemap 面積で比べる",
-    "avoid": "与えられていない数値を作ること。数値が 1～4 個だけのとき (stats)。単位の違う 2 つの量を 1 つのグラフに重ねること (グラフを 2 つに分ける)",
-    "limits": "系列は 4 つまで (radar は 3 つまで)。項目は 12 個くらいまで",
-    "keys": "labels 項目の名前、series[] { name, data } 値、unit 単位、max 目盛りの上限、xLabel / yLabel 軸の名前。scatter: series[] に x と data (縦の値) を同じ数だけ (labels は不要)。heatmap: labels が列、series の 1 つが 1 行。waterfall: 増減を data に書き、合計の棒にする項目の名前を totals に書く。bullet: series の 1 つ目が実績、2 つ目が目標。dumbbell: 1 つ目が前、2 つ目が後。gantt: labels と series の代わりに tasks[] { name, start, end (YYYY-MM-DD), group }"
-  }
+    "use": "数値のグラフ。caption に「何が分かるか」を言い切り (「C 社だけが 2 倍」)、それを示す棒や線の名前を highlight に書く (そこだけに色が付き、残りは灰色になる)。type: bar 棒 / hbar 横棒 (順位・名前が長い) / line 折れ線 (推移) / stacked 積み上げ (合計と内訳) / share 100% の帯 (割合の比べ) / donut 円 (内訳が 5 つまで) / scatter 2 つの量の関係 / heatmap 曜日×時間など / waterfall 増減の内訳 / bullet 目標との対比 / dumbbell 前後の比較 / gantt 作業の期間 / funnel 段階ごとの減り / radar 少数の案を複数の観点で / treemap 面積で比べる",
+    "avoid": "与えられていない数値を作ること。数値が 1～4 個だけのとき (stats)。単位の違う 2 つの量を 1 つに重ねること (グラフを 2 つに分ける)",
+    "limits": "系列は 4 つまで (radar は 3 つまで)。項目は 12 個くらいまで。highlight は 1〜2 個",
+    "keys": "labels 項目の名前、series[] { label, values } 、unit 単位、highlight 目立たせる項目か系列の名前。scatter: series[] に x と values を同じ数だけ (labels は不要)。heatmap: labels が列、series の 1 つが 1 行。waterfall: 増減を values に書く。合計の棒にする項目の名前を totals に書く (最初の値だけ書けば、あとの合計は null のままで計算される)。bullet: series の 1 つ目が実績、2 つ目が目標。dumbbell: 1 つ目が前、2 つ目が後。gantt: labels と series の代わりに tasks[] { label, start, end (YYYY-MM-DD), group }"
+  },
+  "dataPanel": true
 }

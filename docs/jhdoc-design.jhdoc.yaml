@@ -2,7 +2,6 @@
 jhdoc: 1
 type: document
 catalog: 1
-
 meta:
   title: JH Doc 詳細設計
   subtitle: データと部品とテーマで作る 1 ファイルの HTML 資料
@@ -12,22 +11,17 @@ meta:
   status: draft
   version: "0.1"
   revisions:
-    - { version: "0.1", date: 2026-12-08, summary: 初版 (エンジン・MCP・エディタの今の作りを書き起こした) }
-
+    - version: "0.1"
+      date: 2026-12-08
+      summary: 初版 (エンジン・MCP・エディタの今の作りを書き起こした)
 theme:
   base: corporate
-  style:
-    heading: numbered-box
-    width: wide
-
 body:
   - id: toc
     part: toc
     depth: 2
   - id: history
     part: revision-history
-
-  # -------------------------------------------------------------------
   - id: purpose
     part: section
     title: 目的と範囲
@@ -38,22 +32,33 @@ body:
       - id: purpose-goals
         part: list
         items:
-          - { text: "**見た目の揺れをなくす**: 見た目は部品とテーマが決め、データは中身だけを持つ" }
-          - { text: "**AI が安全に直せる**: ブロック id を手がかりに、原文の該当範囲だけを書き換える" }
-          - { text: "**人が画面で直せる**: エディタの JH Doc 表示で、描いた資料の上をクリックして直す" }
-          - { text: "**正式な文書として残せる**: 版・改訂履歴・承認・前の版との差分を持つ" }
+          - text: "**見た目の揺れをなくす**: 見た目は部品とテーマが決め、データは中身だけを持つ"
+          - text: "**AI が安全に直せる**: ブロック id を手がかりに、原文の該当範囲だけを書き換える"
+          - text: "**人が画面で直せる**: エディタの JH Doc 表示で、描いた資料の上をクリックして直す"
+          - text: "**正式な文書として残せる**: 版・改訂履歴・承認・前の版との差分を持つ"
       - id: purpose-scope
         part: table
         caption: この文書が扱う範囲
-        columns: [対象, 置き場所, 扱い]
+        columns:
+          - 対象
+          - 置き場所
+          - 扱い
         rows:
-          - [描画エンジン, "`packages/jhdoc`", 本文で扱う]
-          - [MCP サーバー, "`packages/jhdoc-mcp`", 本文で扱う]
-          - [エディタの JH Doc 表示, "`src/modules/views/JhDocView.js` ほか", 本文で扱う]
-          - [スライドのエンジン (jh-presentation 由来), "`packages/jhdoc/runtime/engine.js`", 呼び出し口だけ]
-          - [Tauri の配布・更新, "`src-tauri`", 扱わない]
-
-  # -------------------------------------------------------------------
+          - - 描画エンジン
+            - "`packages/jhdoc`"
+            - 本文で扱う
+          - - MCP サーバー
+            - "`packages/jhdoc-mcp`"
+            - 本文で扱う
+          - - エディタの JH Doc 表示
+            - "`src/modules/views/JhDocView.js` ほか"
+            - 本文で扱う
+          - - スライドのエンジン (jh-presentation 由来)
+            - "`packages/jhdoc/runtime/engine.js`"
+            - 呼び出し口だけ
+          - - Tauri の配布・更新
+            - "`src-tauri`"
+            - 扱わない
   - id: overview
     part: section
     title: 全体構成
@@ -61,121 +66,190 @@ body:
       - id: overview-diagram
         part: diagram
         caption: 構成要素とつながり
-        data:
-          direction: LR
-          nodes:
-            - { id: human, label: 人, kind: user }
-            - { id: ai, label: AI, kind: user }
-            - { id: editor, label: エディタ, sub: JH Doc 表示, accent: true }
-            - { id: mcp, label: MCP サーバー, sub: packages/jhdoc-mcp }
-            - { id: engine, label: 描画エンジン, sub: packages/jhdoc, accent: true }
-            - { id: src, label: .jhdoc.yaml, kind: db }
-            - { id: html, label: 1 ファイルの HTML, kind: ext }
-          edges:
-            - { from: human, to: editor, label: クリックで直す }
-            - { from: ai, to: mcp, label: 道具を呼ぶ }
-            - { from: editor, to: engine, label: web の入口 }
-            - { from: mcp, to: engine, label: node の入口 }
-            - { from: engine, to: src, label: 読む・部分的に書く, both: true }
-            - { from: engine, to: html, label: 描く }
+        direction: LR
+        nodes:
+          - id: human
+            label: 人
+            kind: user
+          - id: ai
+            label: AI
+            kind: user
+          - id: editor
+            label: エディタ
+            sub: JH Doc 表示
+            accent: true
+          - id: mcp
+            label: MCP サーバー
+            sub: packages/jhdoc-mcp
+          - id: engine
+            label: 描画エンジン
+            sub: packages/jhdoc
+            accent: true
+          - id: src
+            label: .jhdoc.yaml
+            kind: db
+          - id: html
+            label: 1 ファイルの HTML
+            kind: ext
+        edges:
+          - from: human
+            to: editor
+            label: クリックで直す
+          - from: ai
+            to: mcp
+            label: 道具を呼ぶ
+          - from: editor
+            to: engine
+            label: web の入口
+          - from: mcp
+            to: engine
+            label: node の入口
+          - from: engine
+            to: src
+            label: 読む・部分的に書く
+            both: true
+          - from: engine
+            to: html
+            label: 描く
       - id: overview-text
         part: text
         text: エンジンは 1 つで、入口だけを分ける。CLI・MCP・テストは node の入口 (`src/index.js`)、エディタの画面は web の入口 (`src/web.js`) を使う。どちらも同じ検証・描画・書き換えを通るので、AI が書いた結果と人が画面で見る結果は同じになる。
       - id: overview-decisions
         part: table
         caption: 全体で決めたこと
-        columns: [決めたこと, 理由]
+        columns:
+          - 決めたこと
+          - 理由
         rows:
-          - [データに HTML・CSS・JS を書かせない, 見た目の揺れと、資料に紛れ込むスクリプトを両方なくすため]
-          - [出力は外部を読まない 1 ファイル, メールやチャットで渡しても、そのまま開けて崩れないため]
-          - [エンジンを 1 つにし、入口だけを node と web に分ける, 画面の CSP では eval もファイルの同期読み込みもできないが、結果は揃えたいため]
-          - [元データを HTML に埋め込む (既定), 渡された HTML から元データを取り出して直せるようにするため]
-
-  # -------------------------------------------------------------------
+          - - データに HTML・CSS・JS を書かせない
+            - 見た目の揺れと、資料に紛れ込むスクリプトを両方なくすため
+          - - 出力は外部を読まない 1 ファイル
+            - メールやチャットで渡しても、そのまま開けて崩れないため
+          - - エンジンを 1 つにし、入口だけを node と web に分ける
+            - 画面の CSP では eval もファイルの同期読み込みもできないが、結果は揃えたいため
+          - - 元データを HTML に埋め込む (既定)
+            - 渡された HTML から元データを取り出して直せるようにするため
   - id: details
     part: section
     title: 方式と詳細
     children:
-      # --- データ ---
       - id: data-format
         part: section
         title: データの形
         children:
           - id: data-keys
-            part: deflist
+            part: table
             caption: 文書の最上位のキー
-            items:
-              - { term: jhdoc / catalog, desc: "形式の版 (1) と部品カタログの版。部品を変えても古い文書を読めるようにする" }
-              - { term: type, desc: "`slides` (1920x1080 のスライド) か `document` (縦に読む文書)" }
-              - { term: meta, desc: 題・副題・文書番号・日付・作成者・状態 (draft / review / final)・版・改訂履歴・承認 }
-              - { term: theme, desc: "テーマ (`base`)・スタイルの選択肢 (`style`)・部品ごとの既定 (`parts`)・色などのトークン (`tokens`)" }
-              - { term: assets, desc: 画像の名前と置き場所。部品からは名前で指す (URL を直接書かない) }
-              - { term: body, desc: "ブロックの木。ブロックは `{ id, part, ...部品のデータ }`" }
-              - { term: requests, desc: 人と AI の間の頼み。描画には出さず、出力に埋め込む元データからも外す }
+            rows:
+              - - jhdoc / catalog
+                - 形式の版 (1) と部品カタログの版。部品を変えても古い文書を読めるようにする
+              - - type
+                - "`slides` (1920x1080 のスライド) か `document` (縦に読む文書)"
+              - - meta
+                - 題・副題・文書番号・日付・作成者・状態 (draft / review / final)・版・改訂履歴・承認
+              - - theme
+                - テーマ (`base`)・スタイルの選択肢 (`style`)・部品ごとの既定 (`parts`)・色などのトークン (`tokens`)
+              - - assets
+                - 画像の名前と置き場所。部品からは名前で指す (URL を直接書かない)
+              - - body
+                - ブロックの木。ブロックは `{ id, part, ...部品のデータ }`
+              - - requests
+                - 人と AI の間の頼み。描画には出さず、出力に埋め込む元データからも外す
           - id: data-block
             part: text
-            text: "ブロックの共通のキーは `id`・`part`・`variant`・`step`・`hidden`・`note`・`children`。id は英小文字・数字・`-` で文書の中で一意にし、一度付けたら変えない。文の中の `[](#id)` は「1.2 節」「図 3」のような番号に置き換わる。"
+            text: ブロックの共通のキーは `id`・`part`・`variant`・`step`・`hidden`・`note`・`children`。id は英小文字・数字・`-` で文書の中で一意にし、一度付けたら変えない。文の中の `[](#id)` は「1.2 節」「図 3」のような番号に置き換わる。
           - id: data-decisions
             part: table
             caption: データの形で決めたこと
-            columns: [決めたこと, 理由]
+            columns:
+              - 決めたこと
+              - 理由
             rows:
-              - [番号はデータに書かず、描くたびに計算する, 章や図を足したときに番号を直して回らなくてよいため]
-              - [文字の装飾はインライン記法の小さな部分集合だけ, "**太字**・`code`・リンク・役割 ({.accent} など) で足り、書ける形を絞ると検証できるため"]
-              - ["トークンの値に `url(` や `; { } < >` を書かせない", テーマから外部を読んだり CSS を差し込んだりできないようにするため]
-
-      # --- 部品 ---
+              - - 番号はデータに書かず、描くたびに計算する
+                - 章や図を足したときに番号を直して回らなくてよいため
+              - - 文字の装飾はインライン記法の小さな部分集合だけ
+                - "**太字**・`code`・リンク・役割 ({.accent} など) で足り、書ける形を絞ると検証できるため"
+              - - トークンの値に `url(` や `; { } < >` を書かせない
+                - テーマから外部を読んだり CSS を差し込んだりできないようにするため
       - id: parts
         part: section
         title: 部品カタログ
         children:
           - id: parts-files
-            part: deflist
+            part: table
             caption: 部品 1 つを作るファイル (catalog/parts/<名前>/)
-            items:
-              - { term: part.json, desc: "スキーマ (データの形)・入れられる子・既定にできるキー・使いどころ" }
-              - { term: render.js, desc: "データ → HTML。`ctx.el` / `ctx.text` / `ctx.inline` でだけ作り、文字はすべてエスケープする" }
-              - { term: style.css, desc: 部品の見た目。テーマのトークンだけを使う }
-              - { term: sample.yaml, desc: 見本。ガイドと部品の一覧に出す }
+            rows:
+              - - part.json
+                - スキーマ (データの形)・入れられる子・既定にできるキー・使いどころ
+              - - render.js
+                - データ → HTML。`ctx.el` / `ctx.text` / `ctx.inline` でだけ作り、文字はすべてエスケープする
+              - - style.css
+                - 部品の見た目。テーマのトークンだけを使う
+              - - sample.yaml
+                - 見本。ガイドと部品の一覧に出す
           - id: parts-list
             part: table
             caption: 同梱の部品
-            columns: [まとまり, 部品]
+            columns:
+              - まとまり
+              - 部品
             rows:
-              - [文と箇条, "text / heading / list / callout / quote / code"]
-              - [並べる, "columns / group / card / compare"]
-              - [数と表, "stat / stats / table / deflist / glossary / chart"]
-              - [流れと図, "system-map / layers / screen-layers / flow / timeline / diagram / er-diagram / seq-diagram / swimlane / terminal"]
-              - [文書の骨組み, "section / toc / revision-history / slide / placeholder"]
-              - [作業, "procedure / checklist / image"]
+              - - 文と箇条
+                - keypoints / text / list / callout / code / markdown / html
+              - - 並べる
+                - columns / group / card / tabs / more / compare
+              - - 数と表
+                - stats / table / glossary / chart
+              - - 流れと図
+                - diagram / flow / timeline / swimlane / seq-diagram / er-diagram / layers / image
+              - - 文書の骨組み
+                - section / toc / revision-history / slide / placeholder
+              - - 作業
+                - procedure / checklist / vars
+          - id: parts-names
+            part: table
+            caption: キーの名前は、どの部品でも同じ意味で使う
+            columns: [キー, 意味]
+            rows:
+              - [title, 題 (章・カード・手順・コードなど、まとまりに付ける名前)]
+              - [label, 並べる項目の名前 (箱・系列・年表の項目・用語など)]
+              - [text, 説明 (本文・補足・番号に添える説明)]
+              - [on, "図の説明が指す所。線は「from->to」、箱は id"]
           - id: parts-marks
             part: text
-            text: "render.js は直せる文字に `field` (例: `items.0.text`) を付け、ブロックの根に `root: true` を付ける。出力には `data-jh-id`・`data-jh-part`・`data-jh-field` が入り、エディタはこの印だけを手がかりにする。図 (diagram など) の SVG は実行時に runtime/diagrams.js が描くので、文字に印はない。"
-
-      # --- 描画 ---
+            text: "render.js は直せる文字に `field` (例: `items.0.text`) を付け、ブロックの根に `root: true` を付ける。出力には `data-jh-id`・`data-jh-part`・`data-jh-field` が入り、エディタはこの印だけを手がかりにする。図 (diagram など) の SVG は実行時に描くので、文字に印はない (共通の道具は runtime/figure-kit.js、描き方は diagram-flow.js・diagram-records.js・swimlane.js・charts.js)。"
       - id: render
         part: section
         title: 検証と描画
         children:
           - id: render-flow
             part: flow
-            items: [読む (YAML / JSON), 自作部品を展開, 検証, 番号を計算, 部品ごとに描く, 1 ファイルの HTML]
+            items:
+              - 読む (YAML / JSON)
+              - 自作部品を展開
+              - 検証
+              - 番号を計算
+              - 部品ごとに描く
+              - 1 ファイルの HTML
           - id: render-validate
             part: list
             items:
-              - { text: "外枠のスキーマ (`schema/jhdoc.schema.json`) と、部品ごとのスキーマで検証する" }
-              - { text: "ブロック id の重複・`#id` の参照先・assets・型の規則 (document の最上位は章など)・版と承認を見る" }
-              - { text: "誤りにはブロック id と、形式の誤りなら例 (`年-月-日 で書いてください (例: 2026-04-01)`) を付ける" }
+              - text: 外枠のスキーマ (`schema/jhdoc.schema.json`) と、部品ごとのスキーマで検証する
+              - text: ブロック id の重複・`#id` の参照先・assets・型の規則 (document の最上位は章など)・版と承認を見る
+              - text: "誤りにはブロック id と、形式の誤りなら例 (`年-月-日 で書いてください (例: 2026-04-01)`) を付ける"
           - id: render-decisions
             part: table
             caption: 描画で決めたこと
-            columns: [決めたこと, 理由]
+            columns:
+              - 決めたこと
+              - 理由
             rows:
-              - [同じ入力からは必ず同じ文字列を返す (時刻・乱数を使わない), 差分を取りやすく、テストで出力を比べられるため]
-              - [実行部品 (runtime) は使う部品の分だけ埋め込む, 1 ファイルを小さく保つため]
-              - [画面の側の検証関数は ajv の standalone で前もって作る, エディタの CSP で eval を使えないため]
-
-      # --- 書き換え ---
+              - - 同じ入力からは必ず同じ文字列を返す (時刻・乱数を使わない)
+                - 差分を取りやすく、テストで出力を比べられるため
+              - - 実行部品 (runtime) は使う部品の分だけ埋め込む
+                - 1 ファイルを小さく保つため
+              - - 画面の側の検証関数は ajv の standalone で前もって作る
+                - エディタの CSP で eval を使えないため
       - id: patch
         part: section
         title: 部分的な書き換え (patch)
@@ -183,59 +257,70 @@ body:
           - id: patch-ops
             part: table
             caption: 書き換えの操作
-            columns: [操作, 内容]
+            columns:
+              - 操作
+              - 内容
             rows:
-              - [set, "ブロックの中の値を書き換える。field は `items.0.text` のような道筋。null でキーを消し、配列の項目なら詰める"]
-              - [replace / insert / move / delete, ブロックを置き換える・足す・移す・消す (parent と slot で入れ子の中へ)]
-              - [set-doc, "body の外の値 (`meta.title` など) を書き換える"]
-              - [bump, 版を上げ、状態を draft に戻し、改訂履歴の先頭に 1 行足す]
-              - [request / resolve-request / delete-request, "頼みを足す・済みにする・消す。頼みは target (ブロック)・field (欄)・quote (選んだ文言) を持つ"]
+              - - set
+                - ブロックの中の値を書き換える。field は `items.0.text` のような道筋。null でキーを消し、配列の項目なら詰める
+              - - replace / insert / move / delete
+                - ブロックを置き換える・足す・移す・消す (parent と slot で入れ子の中へ)
+              - - set-doc
+                - body の外の値 (`meta.title` など) を書き換える
+              - - bump
+                - 版を上げ、状態を draft に戻し、改訂履歴の先頭に 1 行足す
+              - - request / resolve-request / delete-request
+                - 頼みを足す・済みにする・消す。頼みは target (ブロック)・field (欄)・quote (選んだ文言) を持つ
           - id: patch-steps
             part: procedure
             items:
-              - { title: 元データ (JS のオブジェクト) に操作を当て、正しい結果を作る }
-              - { title: 原文の該当範囲だけを差し替える (コメント・並び・flow の書き方を残す) }
-              - { title: 差し替えた原文を読み直し、1 と同じか確かめる。違えば yaml の Document API で書き直し、reformatted に操作の番号を入れる }
-              - { title: 全部の操作のあとに文書を検証し、誤りがあれば書き換えた原文を返さない }
+              - title: 元データ (JS のオブジェクト) に操作を当て、正しい結果を作る
+              - title: 原文の該当範囲だけを差し替える (コメント・並び・flow の書き方を残す)
+              - title: 差し替えた原文を読み直し、1 と同じか確かめる。違えば yaml の Document API で書き直し、reformatted に操作の番号を入れる
+              - title: 全部の操作のあとに文書を検証し、誤りがあれば書き換えた原文を返さない
           - id: patch-final
             part: callout
             variant: warn
-            text: "final の文書の中身は、bump を伴わない書き換えを拒む。状態と承認の記録 (`meta.status` / `meta.approvals`) と頼みだけは変えられる。"
-
-      # --- テーマ ---
+            text: final の文書の中身は、bump を伴わない書き換えを拒む。状態と承認の記録 (`meta.status` / `meta.approvals`) と頼みだけは変えられる。
       - id: theme
         part: section
         title: テーマとスタイル
         children:
           - id: theme-layers
-            part: stack3d
+            part: layers
             layers:
-              - { label: 文書の tokens, detail: 色・フォント・長さだけを上書きする }
-              - { label: 部品ごとの既定 (theme.parts), detail: variant と選択肢・真偽のキーだけ }
-              - { label: スタイルの選択肢 (theme.style), detail: 見出し・カード・表・余白・角・表紙・章番号・幅 }
-              - { label: テーマ (base), detail: "同梱の default / corporate / pop と J.H のアプリと同じ色の jh-* (6 つ)、themes/ の自作テーマ" }
+              - label: 文書の tokens
+                text: 色・フォント・長さだけを上書きする
+              - label: 部品ごとの既定 (theme.parts)
+                text: variant と選択肢・真偽のキーだけ
+              - label: スタイルの選択肢 (theme.style)
+                text: 見出し・カード・表・余白・角・表紙・章番号・幅
+              - label: テーマ (base)
+                text: 同梱の 8 つ (default / dark / paper / washi / old-paper / kakejiku / corporate / pop) と、themes/ の自作テーマ。目次の地 (--page) と本文の紙 (--bg) は別の色
           - id: theme-text
             part: text
-            text: "上の層ほど強い。スタイルの選択肢は出力の `<html>` に data 属性として入り、CSS が切り替える。幅 (narrow / normal / wide) は document だけに効き、文章は約 46 字の幅のまま、表・図・段組みが広い幅を使う。"
-
-      # --- 自作部品・ひな形 ---
+            text: 上の層ほど強い。スタイルの選択肢は出力の `<html>` に data 属性として入り、CSS が切り替える。幅 (narrow / normal / wide) は document だけに効き、文章は約 46 字の幅のまま、表・図・段組みが広い幅を使う。
       - id: custom
         part: section
         title: 自作部品とひな形
         children:
           - id: custom-parts
-            part: deflist
-            items:
-              - { term: "自作部品 (x-<名前>)", desc: "ワークスペースの `parts/<名前>.part.yaml`。同梱の部品で組んだ骨組みと、差し込む値 ({{名前}}) だけを持つ。描く前に同梱の部品へ展開する" }
-              - { term: ひな形, desc: "`blueprints/*.yaml`。資料の種類ごとの章立て (placeholder 入り) と書き方の規則。同梱は 8 つ (設計書・手順書・業務フロー・チェックリスト・解説・アーキテクチャ・提案・進捗報告)" }
+            part: table
+            rows:
+              - - 自作部品 (x-<名前>)
+                - ワークスペースの `parts/<名前>.part.yaml`。同梱の部品で組んだ骨組みと、差し込む値 ({{名前}}) だけを持つ。描く前に同梱の部品へ展開する
+              - - ひな形
+                - "`blueprints/*.yaml`。資料の種類ごとの章立て (placeholder 入り) と書き方の規則。同梱は 8 つ (設計書・手順書・業務フロー・チェックリスト・解説・アーキテクチャ・提案・進捗報告)"
           - id: custom-decisions
             part: table
-            columns: [決めたこと, 理由]
+            columns:
+              - 決めたこと
+              - 理由
             rows:
-              - [自作部品は HTML を持たず、同梱の部品の組み合わせだけにする, 自作部品からも HTML を書けないという約束を崩さないため]
-              - [展開したブロックの id は「使う側の id--骨組みの id」にする, 一意を保ち、エディタが使う側のブロックへたどれるようにするため]
-
-      # --- 版と頼み ---
+              - - 自作部品は HTML を持たず、同梱の部品の組み合わせだけにする
+                - 自作部品からも HTML を書けないという約束を崩さないため
+              - - 展開したブロックの id は「使う側の id--骨組みの id」にする
+                - 一意を保ち、エディタが使う側のブロックへたどれるようにするため
       - id: versions
         part: section
         title: 版・差分・頼み
@@ -243,11 +328,9 @@ body:
           - id: versions-list
             part: list
             items:
-              - { text: "差分はブロックを id で突き合わせ、追加・変更・削除を出す。前の版と比べて描くと、出力に「変更点を表示」の切り替えと印が入る" }
-              - { text: "頼み (requests) は人が残し、AI が read_doc で読んで直し、resolve-request で済みにして reply に何をしたかを書く。消すのは人" }
-              - { text: "残っている頼みは検証の注意に出る。quote があれば「「文言」について: 頼み」の形で出す" }
-
-      # --- MCP ---
+              - text: 差分はブロックを id で突き合わせ、追加・変更・削除を出す。前の版と比べて描くと、出力に「変更点を表示」の切り替えと印が入る
+              - text: 頼み (requests) は人が残し、AI が read_doc で読んで直し、resolve-request で済みにして reply に何をしたかを書く。消すのは人
+              - text: "残っている頼みは検証の注意に出る。quote があれば「「文言」について: 頼み」の形で出す"
       - id: mcp
         part: section
         title: MCP サーバー
@@ -255,21 +338,28 @@ body:
           - id: mcp-tools
             part: table
             caption: 道具
-            columns: [道具, 内容]
+            columns:
+              - 道具
+              - 内容
             rows:
-              - [get_guide / list_blueprints, 型の説明・書き方の規則・部品カタログ・ひな形]
-              - [create_doc, ひな形か型の骨組みで新しい文書を作る]
-              - [read_doc, 文書かブロックを読む。ブロックの木と、残っている頼みも返す]
-              - [patch_doc, id を指定して部分的に書き換える (書き込む前に検証する)]
-              - [validate_doc / render_doc / diff_doc, 検証・HTML (と PDF) の書き出し・2 つの版の差分]
-              - [audit_doc / screenshot_doc, ブラウザで開いて監査する・スクリーンショット]
-              - [create_theme / create_part / preview_themes, 自作テーマ・自作部品を作る、複数のテーマで並べて描く]
+              - - get_guide / list_blueprints
+                - 型の説明・書き方の規則・部品カタログ・ひな形
+              - - create_doc
+                - ひな形か型の骨組みで新しい文書を作る
+              - - read_doc
+                - 文書かブロックを読む。ブロックの木と、残っている頼みも返す
+              - - patch_doc
+                - id を指定して部分的に書き換える (書き込む前に検証する)
+              - - validate_doc / render_doc / diff_doc
+                - 検証・HTML (と PDF) の書き出し・2 つの版の差分
+              - - audit_doc / screenshot_doc
+                - ブラウザで開いて監査する・スクリーンショット
+              - - create_theme / create_part / preview_themes
+                - 自作テーマ・自作部品を作る、複数のテーマで並べて描く
           - id: mcp-scope
             part: callout
             variant: info
             text: 読み書きできるのは、作業フォルダ (MCP の roots) の中の .jhdoc.yaml / .jhdoc.json と、その出力・themes/・parts/・blueprints/ だけ。
-
-      # --- エディタ ---
       - id: editor
         part: section
         title: エディタの JH Doc 表示
@@ -277,27 +367,55 @@ body:
           - id: editor-diagram
             part: diagram
             caption: JH Doc 表示の構成
-            data:
-              direction: LR
-              nodes:
-                - { id: buffer, label: バッファ, sub: CodeMirror と共有, kind: db }
-                - { id: view, label: JhDocView, accent: true }
-                - { id: host, label: JhDocHost, sub: エンジンの呼び出し }
-                - { id: data, label: JhDocData, sub: 表の形と項目の操作 }
-                - { id: panels, label: 下の枠, sub: 問題・頼み・見た目・データ }
-                - { id: frame, label: プレビュー (iframe), sub: sandbox allow-scripts }
-                - { id: bridge, label: JhDocBridge, sub: iframe に足す, accent: true }
-              edges:
-                - { from: view, to: host, label: 描く・書き換える }
-                - { from: view, to: data }
-                - { from: view, to: panels }
-                - { from: host, to: buffer, label: 最小の差分で書く }
-                - { from: view, to: frame, label: srcdoc }
-                - { from: view, to: bridge, label: postMessage, both: true }
-                - { from: frame, to: bridge, style: dashed }
+            direction: LR
+            nodes:
+              - id: buffer
+                label: バッファ
+                sub: CodeMirror と共有
+                kind: db
+              - id: view
+                label: JhDocView
+                accent: true
+              - id: host
+                label: JhDocHost
+                sub: エンジンの呼び出し
+              - id: data
+                label: JhDocData
+                sub: 表の形と項目の操作
+              - id: panels
+                label: 下の枠
+                sub: 問題・頼み・見た目・データ
+              - id: frame
+                label: プレビュー (iframe)
+                sub: sandbox allow-scripts
+              - id: bridge
+                label: JhDocBridge
+                sub: iframe に足す
+                accent: true
+            edges:
+              - from: view
+                to: host
+                label: 描く・書き換える
+              - from: view
+                to: data
+              - from: view
+                to: panels
+              - from: host
+                to: buffer
+                label: 最小の差分で書く
+              - from: view
+                to: frame
+                label: srcdoc
+              - from: view
+                to: bridge
+                label: postMessage
+                both: true
+              - from: frame
+                to: bridge
+                style: dashed
           - id: editor-text
             part: text
-            text: "書き出す HTML には連携のスクリプトを入れない。表示するときだけ `</body>` の前に足す。iframe は allow-scripts だけの sandbox で、やり取りは `jhdocHost` の印を付けた postMessage だけにする。"
+            text: 書き出す HTML には連携のスクリプトを入れない。表示するときだけ `</body>` の前に足す。iframe は allow-scripts だけの sandbox で、やり取りは `jhdocHost` の印を付けた postMessage だけにする。
           - id: editor-edit
             part: section
             title: 文字を直す流れ
@@ -305,25 +423,46 @@ body:
               - id: editor-seq
                 part: seq-diagram
                 caption: 文字をクリックして直す
-                data:
-                  steps: false
-                  participants: [人, プレビュー, JhDocView, エンジン, バッファ]
-                  messages:
-                    - { from: 人, to: プレビュー, label: 文字をクリック }
-                    - { from: プレビュー, to: JhDocView, label: "edit-start { id, field }" }
-                    - { from: JhDocView, to: プレビュー, label: "edit-value (原文の値)", type: return }
-                    - { from: 人, to: プレビュー, label: 直して Enter }
-                    - { from: プレビュー, to: JhDocView, label: "edit-commit { value }" }
-                    - { from: JhDocView, to: エンジン, label: "applyOps (set)" }
-                    - { from: エンジン, to: JhDocView, label: 書き換えた原文, type: return }
-                    - { from: JhDocView, to: バッファ, label: 最小の差分を当てる (Undo できる) }
+                participants:
+                  - 人
+                  - プレビュー
+                  - JhDocView
+                  - エンジン
+                  - バッファ
+                messages:
+                  - from: 人
+                    to: プレビュー
+                    label: 文字をクリック
+                  - from: プレビュー
+                    to: JhDocView
+                    label: edit-start { id, field }
+                  - from: JhDocView
+                    to: プレビュー
+                    label: edit-value (原文の値)
+                    type: return
+                  - from: 人
+                    to: プレビュー
+                    label: 直して Enter
+                  - from: プレビュー
+                    to: JhDocView
+                    label: edit-commit { value }
+                  - from: JhDocView
+                    to: エンジン
+                    label: applyOps (set)
+                  - from: エンジン
+                    to: JhDocView
+                    label: 書き換えた原文
+                    type: return
+                  - from: JhDocView
+                    to: バッファ
+                    label: 最小の差分を当てる (Undo できる)
               - id: editor-edit-notes
                 part: list
                 items:
-                  - { text: 枠には描いた文字ではなく、原文の値 (インライン記法のまま) を出す }
-                  - { text: "表のセルの数は数のまま書き戻し、空のセルは空の枠で書き始める。コードの本文は複数行で直し、Enter は改行、Ctrl+Enter で確定する" }
-                  - { text: "表紙に書かれていない値 (副題・文書番号・日付・作成者) は、表紙にマウスを載せると足せる" }
-                  - { text: "書き換えを待つ間にバッファが変わっていたら当てない (古い原文への書き換えになるため)" }
+                  - text: 枠には描いた文字ではなく、原文の値 (インライン記法のまま) を出す
+                  - text: 表のセルの数は数のまま書き戻し、空のセルは空の枠で書き始める。コードの本文は複数行で直し、Enter は改行、Ctrl+Enter で確定する
+                  - text: 表紙に書かれていない値 (副題・文書番号・日付・作成者) は、表紙にマウスを載せると足せる
+                  - text: 書き換えを待つ間にバッファが変わっていたら当てない (古い原文への書き換えになるため)
           - id: editor-handles
             part: section
             title: 取っ手と項目の操作
@@ -331,35 +470,56 @@ body:
               - id: editor-handles-table
                 part: table
                 caption: 直せる単位と、動かせる範囲
-                columns: [単位, 出る所, できること, 動かせる範囲]
+                columns:
+                  - 単位
+                  - 出る所
+                  - できること
+                  - 動かせる範囲
                 rows:
-                  - [文字, 直せる文字の上 (薄く色が付く), クリックで直す・文言を選んで AI に頼む, なし]
-                  - [項目, 項目の左 (横に並ぶ項目は上の真ん中), "上へ・下へ・足す・消す・真偽の欄 (必須など) の切り替え・ドラッグ", 同じ部品の同じ並びの中だけ]
-                  - [ブロック, ブロックの左の外 (点の並び) と右上の帯, "足す・AI に頼む・消す・図のデータ・表の行と列・ドラッグ", ほかのブロックの前後 (置けない所は検証が拒む)]
-                  - [表紙, 表紙にマウスを載せたときの帯, 書かれていない値を足す, なし]
+                  - - 文字
+                    - 直せる文字の上 (薄く色が付く)
+                    - クリックで直す・文言を選んで AI に頼む
+                    - なし
+                  - - 項目
+                    - 項目の左 (横に並ぶ項目は上の真ん中)
+                    - 上へ・下へ・足す・消す・真偽の欄 (必須など) の切り替え・ドラッグ
+                    - 同じ部品の同じ並びの中だけ
+                  - - ブロック
+                    - ブロックの左の外 (点の並び) と右上の帯
+                    - 足す・AI に頼む・消す・図のデータ・表の行と列・ドラッグ
+                    - ほかのブロックの前後 (置けない所は検証が拒む)
+                  - - 表紙
+                    - 表紙にマウスを載せたときの帯
+                    - 書かれていない値を足す
+                    - なし
               - id: editor-items-how
                 part: text
-                text: "項目は部品ごとに書かない。欄の道筋 (`items.3.text`) から並び (`items`) と番号 (`3`) を読み、その項目の欄を全部含み、同じ並びのほかの項目を含まない一番外側の要素を項目とみなす。どの並びを項目として扱うかは、部品のスキーマ (配列の項目がオブジェクトか文字) からエディタが決めて知らせる。表と図は除く。"
+                text: 項目は部品ごとに書かない。欄の道筋 (`items.3.text`) から並び (`items`) と番号 (`3`) を読み、その項目の欄を全部含み、同じ並びのほかの項目を含まない一番外側の要素を項目とみなす。どの並びを項目として扱うかは、部品のスキーマ (配列の項目がオブジェクトか文字) からエディタが決めて知らせる。表と図は除く。
               - id: editor-handles-decisions
                 part: table
-                columns: [決めたこと, 理由]
+                columns:
+                  - 決めたこと
+                  - 理由
                 rows:
-                  - [直せる文字に枠線を出さず、薄く色を付けるだけにする, "Markdown 表示と同じ見た目にし、資料の読みやすさを崩さないため"]
-                  - [項目のドラッグは部品の外では禁止の形にし、動かせる範囲に薄く色を付ける, どこまで動かせるかを、動かしている間に目で分かるようにするため]
-                  - [書き換えはどれも patch の set / move にする, 原文の差分を小さく保ち、Undo をソースの編集と共有するため]
+                  - - 直せる文字に枠線を出さず、薄く色を付けるだけにする
+                    - Markdown 表示と同じ見た目にし、資料の読みやすさを崩さないため
+                  - - 項目のドラッグは部品の外では禁止の形にし、動かせる範囲に薄く色を付ける
+                    - どこまで動かせるかを、動かしている間に目で分かるようにするため
+                  - - 書き換えはどれも patch の set / move にする
+                    - 原文の差分を小さく保ち、Undo をソースの編集と共有するため
           - id: editor-data
             part: section
             title: 図・グラフのデータの表
             children:
               - id: editor-data-text
                 part: text
-                text: "図・スイムレーン・シーケンス図・ER 図・グラフ・端末は、取っ手の「データ」から下の枠に表を開く。表の形は部品のスキーマの data から作る (`$ref` をたどり、形が何通りかある項目は欄を合わせた 1 つの表にする)。"
+                text: 図・スイムレーン・シーケンス図・ER 図・グラフ・端末は、取っ手の「データ」から下の枠に表を開く。表の形は部品のスキーマの data から作る (`$ref` をたどり、形が何通りかある項目は欄を合わせた 1 つの表にする)。
               - id: editor-data-list
                 part: list
                 items:
-                  - { text: "最初は主な欄と値のある欄だけを出し、残りは「全部の欄を出す」で出す" }
-                  - { text: "from / to / lane には指せる名前を候補に出す。足した行の id は node-4 のようにかぶらない名前にする" }
-                  - { text: 拒まれた値は理由を出し、枠を元の値に戻す }
+                  - text: 最初は主な欄と値のある欄だけを出し、残りは「全部の欄を出す」で出す
+                  - text: from / to / lane には指せる名前を候補に出す。足した行の id は node-4 のようにかぶらない名前にする
+                  - text: 拒まれた値は理由を出し、枠を元の値に戻す
           - id: editor-messages
             part: section
             title: プレビューとのやり取り
@@ -367,32 +527,53 @@ body:
               - id: editor-messages-table
                 part: table
                 caption: postMessage の種類
-                columns: [{ label: 向き, width: "20%" }, 種類, 内容]
+                columns:
+                  - label: 向き
+                    width: 20%
+                  - 種類
+                  - 内容
                 rows:
-                  - [プレビュー → エディタ, ready / scroll / slide, 開いた・読んでいる位置・スライドの番号]
-                  - [プレビュー → エディタ, edit-start / edit-commit, "直す枠を選んだ・直した値 (id と field、ブロックの外なら doc)"]
-                  - [プレビュー → エディタ, block-action, "up / down / add / request / delete / data / move-to、表の row- / col-"]
-                  - [プレビュー → エディタ, item-action, "項目の up / down / add / del / move / flag"]
-                  - [プレビュー → エディタ, ask-ai, "選んだ文言 { id, field, quote }"]
-                  - [エディタ → プレビュー, edit / edit-value / edit-refused, 直すモード・原文の値・直せない枠]
-                  - [エディタ → プレビュー, labels, ボタンの説明 (エディタの言語で)・データの表を出す部品・項目の並び]
-                  - [エディタ → プレビュー, requests / highlight / show-changes, 頼みの印・ブロックを目立たせる・変更点を出す]
-
-  # -------------------------------------------------------------------
+                  - - プレビュー → エディタ
+                    - ready / scroll / slide
+                    - 開いた・読んでいる位置・スライドの番号
+                  - - プレビュー → エディタ
+                    - edit-start / edit-commit
+                    - 直す枠を選んだ・直した値 (id と field、ブロックの外なら doc)
+                  - - プレビュー → エディタ
+                    - block-action
+                    - up / down / add / request / delete / data / move-to、表の row- / col-
+                  - - プレビュー → エディタ
+                    - item-action
+                    - 項目の up / down / add / del / move / flag
+                  - - プレビュー → エディタ
+                    - ask-ai
+                    - 選んだ文言 { id, field, quote }
+                  - - エディタ → プレビュー
+                    - edit / edit-value / edit-refused
+                    - 直すモード・原文の値・直せない枠
+                  - - エディタ → プレビュー
+                    - labels
+                    - ボタンの説明 (エディタの言語で)・データの表を出す部品・項目の並び
+                  - - エディタ → プレビュー
+                    - requests / highlight / show-changes
+                    - 頼みの印・ブロックを目立たせる・変更点を出す
   - id: nonfunctional
     part: section
     title: 非機能
     children:
       - id: nf-list
-        part: deflist
-        items:
-          - { term: セキュリティ, desc: "データに HTML を書けず、文字はすべてエスケープする。トークンは url( などを拒む。エディタのプレビューは allow-scripts だけの sandbox" }
-          - { term: 外部通信, desc: 出力は外部を読まない。監査 (audit) は JS のエラーと外部通信も指摘する }
-          - { term: 再現性, desc: 同じ入力からは同じ出力。番号・差分・テストが出力の比較に頼れる }
-          - { term: 書き換えの安全, desc: 書き換えは毎回、読み直しの確認と文書全体の検証を通る。誤りのある原文は書かない }
-          - { term: 言語, desc: "エディタのボタンと説明は ja / ko / zh の訳を持つ。エンジンの誤りの文は日本語" }
-
-  # -------------------------------------------------------------------
+        part: table
+        rows:
+          - - セキュリティ
+            - データに HTML を書けず、文字はすべてエスケープする。トークンは url( などを拒む。エディタのプレビューは allow-scripts だけの sandbox
+          - - 外部通信
+            - 出力は外部を読まない。監査 (audit) は JS のエラーと外部通信も指摘する
+          - - 再現性
+            - 同じ入力からは同じ出力。番号・差分・テストが出力の比較に頼れる
+          - - 書き換えの安全
+            - 書き換えは毎回、読み直しの確認と文書全体の検証を通る。誤りのある原文は書かない
+          - - 言語
+            - エディタのボタンと説明は ja / ko / zh の訳を持つ。エンジンの誤りの文は日本語
   - id: open-issues
     part: section
     title: 決める必要があること
@@ -400,9 +581,20 @@ body:
       - id: open-issues-table
         part: table
         caption: 未決の事項
-        columns: [事項, 今の状態, 決める人]
+        columns:
+          - 事項
+          - 今の状態
+          - 決める人
         rows:
-          - [Tauri の実機での確かめ, ブラウザの開発版とテストだけで確かめている, 未定]
-          - [図の上の文字を直接クリックして直すか, データの表で直す。SVG の文字には印がない, 未定]
-          - [書かれていない欄 (チェックリストの detail など) を項目から足すか, 今はソースで足す, 未定]
-          - [項目の真偽の欄に出す名前, required と accent だけ訳がある。ほかはキーの名前のまま, 未定]
+          - - Tauri の実機での確かめ
+            - ブラウザの開発版とテストだけで確かめている
+            - 未定
+          - - 図の上の文字を直接クリックして直すか
+            - データの表で直す。SVG の文字には印がない
+            - 未定
+          - - 書かれていない欄 (チェックリストの detail など) を項目から足すか
+            - 今はソースで足す
+            - 未定
+          - - 項目の真偽の欄に出す名前
+            - required と accent だけ訳がある。ほかはキーの名前のまま
+            - 未定

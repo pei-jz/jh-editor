@@ -1,6 +1,6 @@
 /* @theme default
  * @label 標準
- * @description 白地に青のすっきりしたデザイン。迷ったらこれ。どんな発表にも合う
+ * @description 白い紙に青。迷ったらこれ。どんな資料にも合う
  * @tags 汎用, すっきり, 明るい
  */
 
@@ -17,18 +17,21 @@
 
 :root {
   /* 色 */
-  --bg: #ffffff;
-  --fg: #1a1f2b;
-  --muted: #6b7280;
-  --surface: #f4f6fa;
-  --surface-2: #e9edf5;
-  --border: #d9dee8;
-  --accent: #2563eb;
-  --accent-2: #0ea5a4;
-  --accent-3: #f59e0b;
-  --danger: #dc2626;
-  --success: #16a34a;
-  --accent-soft: rgba(37, 99, 235, .10);
+  --page: #f1f3f6;       /* 台: 文書の目次と、本文の紙の外側 */
+  --page-fg: #1e2530;
+  --page-muted: #5e6878;
+  --bg: #ffffff;         /* 紙: 本文 */
+  --fg: #1e2530;
+  --muted: #5e6878;
+  --surface: #f4f5f8;
+  --surface-2: #e8ebf0;
+  --border: #d9dde4;
+  --accent: #1d5fb8;
+  --accent-2: #0a8c7c;
+  --accent-3: #c27c0e;
+  --danger: #c9382c;
+  --success: #2b8a4b;
+  --accent-soft: rgba(29, 95, 184, .08);
   --on-accent: #ffffff;
   --emph-bg: rgba(250, 204, 21, .32);
 

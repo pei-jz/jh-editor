@@ -1,9 +1,9 @@
 /*!
  * 立体の図 (catalog.json の runtimes.iso)。平行投影を自分で計算し、ふつうの SVG で描く
  *   JhIso.scene  共通の描画: 床・箱・円柱・線を奥から順に描く。ドラッグと矢印キーで回る。文字はどの向きでも傾けない
- *   JhIso.layers 層をつらぬく流れ (layers の view: 3d・stack3d)
- *   JhIso.map    配置の立体図 (system-map の view: 3d。操作は sysmap.js が持ち、ここは描くだけ)
- *   JhIso.screen 画面の重なり (screen-layers)
+ *   JhIso.layers 層をつらぬく流れ (layers の view: 3d)
+ *   JhIso.map    配置の立体図 (diagram の view: 3d。並べ方と操作は diagram-flow.js が持ち、ここは描くだけ)
+ *   JhIso.screen 画面の重なり (layers の view: screen)
  * 色はテーマ変数だけを使う。JS がないとき・狭い画面・直しているときは、中の平らな一覧 (.iso-flat) を見せる
  */
 (function () {
@@ -26,7 +26,7 @@
   function textWidth(str, fs) { var w = 0; for (var i = 0; i < str.length; i++) w += str.charCodeAt(i) > 255 ? fs : fs * 0.58; return w; }
   function rect(x, y, w, d) { return [[x, y], [x + w, y], [x + w, y + d], [x, y + d]]; }
   function circle(x, y, r) { var o = []; for (var i = 0; i < 24; i++) { var t = i / 12 * Math.PI; o.push([x + Math.cos(t) * r, y + Math.sin(t) * r]); } return o; }
-  // 文字を打っている間だけ操作を止める (sysmap.js と同じ)
+  // 文字を打っている間だけ操作を止める
   function editing() { return !!document.querySelector('[data-jh-editing], [data-jh-host-editing]'); }
   function onSlide(el) { return !!el.closest('section.slide'); }
   function readData(el) {
@@ -107,26 +107,28 @@
     }
 
     // 大きさは、ボタンで選べる向きのどれでも収まるように 1 回だけ決める (回すたびに伸び縮みしないように)
-    var left = 36, scale = 1, H = 300;
+    var left = 36, full = 1, H = 300;
     (function fit() {
-      var wide = 0, tall = 0, sides = 0;
+      var wide = 0, tall = 0, sides = 0, first = 0;
       [{}].concat((def.views || []).map(function (v) { return v[1]; })).forEach(function (v) {
         var s = {};
         [st, def.fit || {}, v].forEach(function (o) { for (var key in o) s[key] = o[key]; });
         var items = def.build(s).items, e = extent(camera(s), items);
         items.forEach(function (o) { if (o.side && o.label) sides = Math.max(sides, textWidth(o.label, 15 * F)); });
+        first = first || e[3] - e[2];
         wide = Math.max(wide, e[1] - e[0]); tall = Math.max(tall, e[3] - e[2]);
       });
       if (sides) left = Math.min(W * 0.32, sides + 44);
-      scale = Math.min(56, (W - left - 36) / wide, (big ? 390 : 500) / tall);
-      H = Math.max(220, Math.round(tall * scale + pad * 2));
+      full = Math.min(56, (W - left - 36) / wide, (big ? 390 : 500) / first);
+      // 高さははじめの向きに合わせる。真上から見るなど、それより高くなる向きでは、描くときに縮める
+      H = Math.max(220, Math.round(Math.min(tall, first * 1.2) * full + pad * 2));
       svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
     })();
 
     function mix(a, pct, b) { return 'color-mix(in srgb, ' + a + ' ' + Math.round(pct) + '%, ' + b + ')'; }
 
     function draw() {
-      var cam = camera(st), made = def.build(st), e = extent(cam, made.items);
+      var cam = camera(st), made = def.build(st), e = extent(cam, made.items), scale = Math.min(full, (H - pad * 2) / Math.max(1e-6, e[3] - e[2]));
       var ox = left + (W - left - 36) / 2 - (e[0] + e[1]) / 2 * scale, oy = H / 2 - (e[2] + e[3]) / 2 * scale;
       function P(x, y, z) { var r = cam.at(x, y, z); return [ox + r[0] * scale, oy + r[1] * scale]; }
       function pts(a) { return a.map(function (q) { return f1(q[0]) + ',' + f1(q[1]); }).join(' '); }
@@ -319,14 +321,13 @@
       var pts = [[hi.x, y, from], [hi.x, y, mid], [lo.x, y, mid], [lo.x, y, to]];
       return { pts: down ? pts : pts.reverse(), at: [(hi.x + lo.x) / 2, y, mid] };
     }
-    var start = { yaw: data.rotate != null ? data.rotate : big ? -20 : -28, pitch: big ? 20 : 24 };
-    var byStep = host.getAttribute('data-explode') === 'step' && !!host.closest('section.slide') && !IS_PRINT, shut = 0.5;
-    var view = scene(host, {
-      name: '層の立体図', yaw: start.yaw, pitch: start.pitch, maxPitch: 50, state: { gap: byStep ? shut : gap, flow: 0 }, fit: { gap: gap },
+    var start = { yaw: big ? -20 : -28, pitch: big ? 20 : 24 };
+    scene(host, {
+      name: '層の立体図', yaw: start.yaw, pitch: start.pitch, maxPitch: 50, state: { gap: gap, flow: 0 }, fit: { gap: gap },
       views: [['斜め', start], ['正面', FRONT_VIEW]],
       controls: function (v) {
         if (flows.length) v.choice(flows.map(function (f, i) { return [f.label, function () { picked = null; v.state.flow = i; v.draw(); }, function () { return picked == null && v.state.flow === i; }]; }));
-        if (!byStep) v.slider('間隔', Math.min(0.7, gap), gap * 1.25, 'gap');
+        v.slider('間隔', Math.min(0.7, gap), gap * 1.25, 'gap');
       },
       click: function (id) { picked = id == null || picked === Number(id) ? null : Number(id); },
       build: function (st) {
@@ -352,7 +353,7 @@
     });
     /** 下に出す説明: 押した層の補足、なければ流れの道筋 */
     function words(flow) {
-      if (picked == null) return flow ? flow.path.join(' → ') + (flow.note ? '。' + flow.note : '') : '';
+      if (picked == null) return flow ? flow.path.join(' → ') + (flow.text ? '。' + flow.text : '') : '';
       var box = h('span'), d = details[picked];
       h('b', null, box, rows[picked].label);
       if (d && d.textContent.trim()) {
@@ -361,19 +362,13 @@
       }
       return box;
     }
-    if (byStep) {
-      // → キーで層を広げる。目印はエンジンが 1 つの段として数える
-      var mark = h('span', 'step iso-step', host);
-      mark.setAttribute('aria-hidden', 'true');
-      new MutationObserver(function () { view.go({ gap: mark.classList.contains('visible') ? gap : shut }); }).observe(mark, { attributes: true, attributeFilter: ['class'] });
-    }
   }
 
   // ---- 配置の立体図 ----------------------------------------------------------------
   var CX = 4.2, RY = 3.5; // 格子の 1 列・1 行の長さ
   var KIND = {
-    component: { c: '--accent', h: 1 }, external: { c: '--accent-2', h: 0.85 }, dev: { c: '--accent-3', h: 0.85, dash: true }, store: { c: '--success', h: 0.75, round: 0.95 },
-    actor: { c: '--muted', h: 0.3, round: 0.95 }, screen: { c: '--accent', h: 0.18 }, start: { c: '--fg', h: 0.1, round: 0.3 },
+    box: { c: '--accent', h: 1 }, ext: { c: '--accent-2', h: 0.85 }, dev: { c: '--accent-3', h: 0.85, dash: true }, db: { c: '--success', h: 0.75, round: 0.95 }, queue: { c: '--success', h: 0.45 },
+    user: { c: '--muted', h: 0.3, round: 0.95 }, screen: { c: '--accent', h: 0.18 }, start: { c: '--fg', h: 0.1, round: 0.3 }, end: { c: '--fg', h: 0.1, round: 0.3 },
   };
 
   /** 床の上の線の道筋: 直角に曲がる候補から、箱を踏まず、ほかの線と重ならないものを選ぶ */
@@ -439,45 +434,46 @@
     return [(p[best][0] + p[best - 1][0]) / 2, (p[best][1] + p[best - 1][1]) / 2, 0.03];
   }
 
-  /** m: { nodes, edges, groups } (sysmap.js が作る。印は el.classList で受け取る)、focused() = 強調中か、pick(箱か null) */
+  /** m: { nodes, edges, groups } (diagram-flow.js が作る。印は g.classList で受け取る)、focused() = 強調中か、pick(箱か null) */
   function map(host, m) {
     m.nodes.forEach(function (n) {
-      var kind = KIND[n.type] || KIND.component, r = kind.round;
+      var kind = KIND[n.kind] || KIND.box, r = kind.round;
       n.iso = { x: n.raw.at[0] * CX, y: n.raw.at[1] * RY, kind: kind, hw: r || Math.max(1, Math.min(1.75, textWidth(n.raw.label, 14) / 84 + 0.2)), hd: r || 0.78 };
       if (n.raw.main && !r) { n.iso.hw = Math.max(1.2, n.iso.hw); n.iso.hd = 1; }
     });
     floorRoutes(m.nodes, m.edges);
     var floors = m.groups.map(function (g) {
-      var b = boundsOf([].concat.apply([], m.nodes.filter(function (n) { return n.raw.group === g.raw.id; }).map(function (n) { var i = n.iso; return [[i.x - i.hw, i.y - i.hd], [i.x + i.hw, i.y + i.hd]]; })), 0, 0);
-      return { raw: g.raw, x: b[0] - 0.6, y: b[2] - 0.55, w: b[1] - b[0] + 1.2, d: b[3] - b[2] + 1.45 };
+      var b = boundsOf([].concat.apply([], m.nodes.filter(function (n) { return n.raw.group === g.id; }).map(function (n) { var i = n.iso; return [[i.x - i.hw, i.y - i.hd], [i.x + i.hw, i.y + i.hd]]; })), 0, 0);
+      return { label: g.label, outside: g.outside, x: b[0] - 0.6, y: b[2] - 0.55, w: b[1] - b[0] + 1.2, d: b[3] - b[2] + 1.45 };
     });
     var few = m.edges.length <= 8; // 線が多い図では、名前は選んだ線にだけ出す
-    function has(o, c) { return o.el.classList.contains(c); }
+    function has(o, c) { return o.g.classList.contains(c); }
     var slanted = { yaw: -30, pitch: 36 };
     return scene(host, {
       name: '配置の立体図', say: false, yaw: slanted.yaw, pitch: slanted.pitch, views: [['斜め', slanted], ['上から', TOP_VIEW]],
       click: function (id) { m.pick(id == null ? null : m.nodes.filter(function (n) { return n.id === id; })[0] || null); },
       build: function () {
-        var focused = m.focused(), items = [], notes = [];
+        var focused = m.focused(), items = [], notes = [], nums = [];
         floors.forEach(function (f) {
-          items.push({ poly: rect(f.x, f.y, f.w, f.d), z0: -0.15, z1: 0, c: f.raw.type === 'dev' ? '--accent-3' : f.raw.type === 'outside' ? '--accent-2' : '--muted', dim: true, face: 'var(--surface)' });
-          items.push({ poly: rect(f.x + f.w / 2 - 0.01, f.y + f.d - 0.42, 0.02, 0.02), z0: 0, z1: 0, label: f.raw.label, small: true });
+          items.push({ poly: rect(f.x, f.y, f.w, f.d), z0: -0.15, z1: 0, c: f.outside ? '--accent-2' : '--muted', dim: true, face: 'var(--surface)' });
+          items.push({ poly: rect(f.x + f.w / 2 - 0.01, f.y + f.d - 0.42, 0.02, 0.02), z0: 0, z1: 0, label: f.label, small: true });
         });
         m.nodes.forEach(function (n) {
-          var i = n.iso, off = focused && !has(n, 'is-related') && !has(n, 'is-active');
+          var i = n.iso, off = focused && !has(n, 'is-focus');
           items.push({
             id: n.id, poly: i.kind.round ? circle(i.x, i.y, i.kind.round) : rect(i.x - i.hw, i.y - i.hd, i.hw * 2, i.hd * 2), z0: 0, z1: n.raw.main ? 1.8 : i.kind.h,
-            c: i.kind.c, dash: i.kind.dash, strong: !off && (!!n.raw.main || has(n, 'is-active') || has(n, 'is-selected')), dim: off, label: n.raw.label,
+            c: i.kind.c, dash: i.kind.dash, strong: !off && !!n.raw.main, dim: off, label: n.raw.label,
           });
         });
         var links = m.edges.map(function (e) {
-          var on = has(e, 'is-related') || has(e, 'is-active'), p = e.route, off = focused && !on, heads = [arrowHead(p[p.length - 2], p[p.length - 1])];
-          if (e.raw.both) heads.push(arrowHead(p[1], p[0]));
+          var on = has(e, 'is-focus'), p = e.route, off = focused && !on, heads = [arrowHead(p[p.length - 2], p[p.length - 1])];
+          if (e.e.both) heads.push(arrowHead(p[1], p[0]));
           heads.forEach(function (t) { items.push({ poly: t, z0: 0.03, z1: 0.03, strong: on, dim: off, face: on ? 'var(--accent)' : off ? null : 'var(--muted)' }); });
-          if (e.raw.label && (on || few && !focused)) notes.push({ at: middle(p), text: e.raw.label });
-          return { pts: p.map(function (q) { return [q[0], q[1], 0.03]; }), on: on, dim: off, dash: e.raw.style === 'dashed', arrow: true };
+          if (e.e.label && !e.nos.length && (on || few && !focused)) notes.push({ at: middle(p), text: e.e.label });
+          if (e.nos.length && (on || !focused)) nums.push({ at: middle(p), n: e.nos.join('・') });
+          return { pts: p.map(function (q) { return [q[0], q[1], 0.03]; }), on: on, dim: off, dash: e.e.style === 'dashed', arrow: true };
         });
-        return { items: items, links: links, notes: notes };
+        return { items: items, links: links, notes: notes, nums: nums };
       },
     });
   }
@@ -511,7 +507,7 @@
               image: src || null, marks: src ? null : wire(b[0], b[1], b[2], b[3]), label: st.pitch > 80 ? '' : (i + 1) + ' ' + l.label, side: true,
             };
           }),
-          say: picked != null ? list[picked].label + (list[picked].note ? ': ' + list[picked].note : '') : '奥から ' + list.map(function (l) { return l.label; }).join(' → '),
+          say: picked != null ? list[picked].label + (list[picked].text ? ': ' + list[picked].text : '') : '奥から ' + list.map(function (l) { return l.label; }).join(' → '),
         };
       },
     });

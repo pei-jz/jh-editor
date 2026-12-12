@@ -1,8 +1,8 @@
 - id: sample-er
   part: er-diagram
-  data:
-    tables:
-      - { name: users, columns: [id PK bigint, name varchar] }
-      - { name: orders, columns: [id PK bigint, user_id FK bigint] }
-    relations:
-      - { from: orders.user_id, to: users.id, card: "N:1" }
+  caption: 注文は利用者にひも付く
+  tables:
+    - { name: users, label: 利用者, columns: [id bigint PK, name varchar] }
+    - { name: orders, label: 注文, columns: [id bigint PK, user_id bigint FK, total int], text: 1 回の購入で 1 行 }
+  relations:
+    - { from: orders.user_id, to: users.id, card: "N:1" }

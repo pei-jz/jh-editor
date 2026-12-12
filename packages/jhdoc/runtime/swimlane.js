@@ -1,47 +1,26 @@
 /*!
- * 業務フロー (.swimlane) の描画 (依存なし)
+ * 業務の流れ (.swimlane) の描画。図の共通の道具 (figure-kit.js) を使う
  *   <div class="swimlane"><script type="application/json">{ lanes, nodes, edges, steps, direction }</script></div>
  *
- * - レーン (担当者) を帯にし、ノードを流れの順に左から自動で並べる (direction: TB でレーンを縦にする)
+ * - 担当 (レーン) を帯にし、箱を流れの順に左から自動で並べる (direction: TB でレーンを縦にする)
  * - kind: task (既定) / decision (ひし形) / start / end / doc (帳票) / wait (待ち)。レーンの kind: system は色を変える
- * - steps: steps[0] が最初の表示。スライドでは → キー、文書では「前へ」「次へ」で進む。focus 以外を薄くする
- * - detail のあるノードはクリックで詳細を出す (文字として出す。HTML は通さない)
- * - 印刷では全体を薄くせずに出す
+ * - steps の説明は図の下に番号順に並ぶ。押すと、そこだけが目立つ。スライドでは → キーで進む
+ * - text のある箱は、押すと説明が出る
  */
 (function () {
   'use strict';
 
-  var NS = 'http://www.w3.org/2000/svg';
-  var Deck = window.Deck;
-  var IS_PRINT = !!(Deck && Deck.mode === 'print');
+  var kit = window.JhFigures.kit, s = kit.s, h = kit.h, textWidth = kit.textWidth;
   var uidSeq = 0;
 
   // 大きさ (SVG の座標。表示は viewBox で縮む)
-  var LANE_LABEL = 150;   // LR: 左のレーン名の幅 / TB: 上のレーン名の高さ (の 1/3 程度を使う)
-  var LANE = 130;         // レーンの太さ
-  var STEP = 200;         // 流れの方向の 1 段の長さ
-  var PAD = 28;
-  var FS = 22;
-  var SIZES = { task: [160, 66], doc: [160, 70], wait: [150, 60], decision: [150, 90], start: [40, 40], end: [40, 40] };
+  var LANE_LABEL = 104;   // LR: 左のレーン名の幅
+  var LANE = 84;          // レーンの太さ
+  var STEP = 148;         // 流れの方向の 1 段の長さ
+  var PAD = 10;
+  var FS = 14;            // ほかの図 (diagram-flow.js) と同じ
+  var SIZES = { task: [118, 46], doc: [118, 50], wait: [118, 44], decision: [124, 64], start: [24, 24], end: [24, 24] };
 
-  function s(tag, attrs, parent) {
-    var e = document.createElementNS(NS, tag);
-    if (attrs) Object.keys(attrs).forEach(function (k) { if (attrs[k] != null) e.setAttribute(k, attrs[k]); });
-    if (parent) parent.appendChild(e);
-    return e;
-  }
-  function h(tag, cls, parent, text) {
-    var e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (text != null) e.textContent = text;
-    if (parent) parent.appendChild(e);
-    return e;
-  }
-  function textWidth(str, fs) {
-    var w = 0;
-    for (var i = 0; i < str.length; i++) w += str.charCodeAt(i) > 255 ? fs : fs * 0.58;
-    return w;
-  }
   /** 幅に収まるように行を分ける (空白で分けられなければ文字で分ける) */
   function wrap(str, maxW, fs) {
     var lines = [], cur = '';
@@ -65,7 +44,7 @@
   }
 
   // ------------------------------------------------------------------
-  // 配置: 流れの順 (戻りの矢印を除いた最長の経路) で段を決め、同じレーン・同じ段のノードは後ろへずらす
+  // 配置: 流れの順 (戻りの線を除いた最長の経路) で段を決め、同じレーン・同じ段の箱は後ろへずらす
   // ------------------------------------------------------------------
   function layout(d) {
     var laneIndex = {};
@@ -76,14 +55,14 @@
       var o = {
         id: String(n.id), lane: laneIndex[n.lane] != null ? laneIndex[n.lane] : 0, kind: kind, order: i,
         label: n.label != null ? String(n.label) : (kind === 'start' || kind === 'end' ? '' : String(n.id)),
-        detail: n.detail || '', rank: 0, w: SIZES[kind][0], h: SIZES[kind][1],
+        text: n.text || '', rank: 0, w: SIZES[kind][0], h: SIZES[kind][1],
       };
       byId[o.id] = o;
       return o;
     });
     var edges = (d.edges || []).filter(function (e) { return byId[e.from] && byId[e.to] && e.from !== e.to; })
       .map(function (e, i) { return { from: String(e.from), to: String(e.to), label: e.label || '', idx: i, back: false }; });
-    // 戻りの矢印 (循環) を深さ優先でたどって見つける
+    // 戻りの線 (循環) を深さ優先でたどって見つける
     var out = {}, indeg = {}, mark = {};
     edges.forEach(function (e) { (out[e.from] = out[e.from] || []).push(e); indeg[e.to] = (indeg[e.to] || 0) + 1; });
     function dfs(id) {
@@ -119,19 +98,15 @@
   // ------------------------------------------------------------------
   // 描画
   // ------------------------------------------------------------------
-  function render(container) {
-    var script = container.querySelector(':scope > script[type="application/json"]');
-    var d;
-    try { d = JSON.parse(script ? script.textContent : 'null'); } catch (e) { d = null; }
-    if (!d || !Array.isArray(d.lanes) || !Array.isArray(d.nodes)) { h('div', 'sl-error', container, '業務フローのデータを読めません'); return; }
+  function render(container, d) {
     var uid = 'sl' + (++uidSeq);
     var LR = d.direction !== 'TB';
-    container.classList.add('sl', LR ? 'is-lr' : 'is-tb');
+    container.classList.add('dg', 'is-flowlist', 'sl', LR ? 'is-lr' : 'is-tb');
     var L = layout(d);
     var maxRank = L.nodes.reduce(function (m, n) { return Math.max(m, n.rank); }, 0);
-    var head = LR ? LANE_LABEL : 64;                 // レーン名の場所
-    var laneSize = LR ? LANE : 250;                  // TB ではレーンを太くする (ノードの幅が入るように)
-    var step = LR ? STEP : 150;
+    var head = LR ? LANE_LABEL : 40;                 // レーン名の場所
+    var laneSize = LR ? LANE : 170;                  // TB ではレーンを太くする (箱の幅が入るように)
+    var step = LR ? STEP : 84;
     var mainLen = head + PAD * 2 + (maxRank + 1) * step;
     var crossLen = d.lanes.length * laneSize;
     var W = LR ? mainLen : crossLen, H = LR ? crossLen : mainLen;
@@ -141,11 +116,13 @@
     function crossOf(n) { return n.lane * laneSize + laneSize / 2; }
     function mainSize(n) { return LR ? n.w : n.h; }
 
-    var svg = s('svg', { class: 'sl-svg', viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'xMidYMid meet', role: 'img', 'aria-label': d.title || '業務フロー' });
+    var fig = container.closest('figure'), cap = fig && fig.querySelector('figcaption');
+    var svg = s('svg', { class: 'dg-svg sl-svg', viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'xMidYMid meet', role: 'img', 'aria-label': cap ? cap.textContent : '業務の流れ' });
+    if (!container.closest('.slide')) svg.style.width = Math.ceil(W) + 'px';
     container.insertBefore(svg, container.firstChild);
     var defs = s('defs', null, svg);
-    var mk = s('marker', { id: uid + '-arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 8, markerHeight: 8, orient: 'auto-start-reverse' }, defs);
-    s('path', { d: 'M0,0 L10,5 L0,10 z', class: 'sl-arrow' }, mk);
+    var mk = s('marker', { id: uid + '-arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, markerUnits: 'userSpaceOnUse', orient: 'auto' }, defs);
+    s('path', { d: 'M0 0.600L10 5L0 9.400z', class: 'dg-arrow-n' }, mk);
 
     // レーン
     var gl = s('g', { class: 'sl-lanes' }, svg);
@@ -157,18 +134,18 @@
       var lo = P(0, i * laneSize);
       s('rect', { x: lo[0], y: lo[1], width: LR ? head : laneSize, height: LR ? laneSize : head, class: 'sl-lane-head' }, g);
       var c = P(head / 2, i * laneSize + laneSize / 2);
-      multiline(g, c[0], c[1], wrap(l.label != null ? l.label : l.id, (LR ? head : laneSize) - 20, FS - 3), FS - 3, 'sl-lane-label');
+      multiline(g, c[0], c[1], wrap(l.label != null ? l.label : l.id, (LR ? head : laneSize) - 14, 13), 13, 'sl-lane-label');
     });
 
     var ge = s('g', { class: 'sl-edges' }, svg);
     var gn = s('g', { class: 'sl-nodes' }, svg);
     var nodeEls = {}, edgeEls = [], labels = [];
 
-    // ノード
+    // 箱
     L.nodes.forEach(function (n) {
       var c = P(mainOf(n), crossOf(n));
       n.x = c[0]; n.y = c[1];
-      var g = s('g', { class: 'sl-node is-' + n.kind + (n.detail ? ' has-detail' : ''), 'data-id': n.id, tabindex: n.detail ? '0' : null }, gn);
+      var g = s('g', { class: 'sl-node is-' + n.kind + (n.text ? ' has-detail' : ''), 'data-id': n.id, tabindex: '0', role: 'button' }, gn);
       var x = n.x - n.w / 2, y = n.y - n.h / 2;
       if (n.kind === 'decision') {
         s('polygon', { points: [n.x, y, n.x + n.w / 2, n.y, n.x, y + n.h, x, n.y].join(' '), class: 'sl-shape' }, g);
@@ -176,26 +153,26 @@
         s('circle', { cx: n.x, cy: n.y, r: n.w / 2, class: 'sl-shape' }, g);
       } else if (n.kind === 'end') {
         s('circle', { cx: n.x, cy: n.y, r: n.w / 2, class: 'sl-shape' }, g);
-        s('circle', { cx: n.x, cy: n.y, r: n.w / 2 - 8, class: 'sl-shape-inner' }, g);
+        s('circle', { cx: n.x, cy: n.y, r: n.w / 2 - 5, class: 'sl-shape-inner' }, g);
       } else if (n.kind === 'doc') {
-        var wv = 10;
+        var wv = 7;
         s('path', { d: 'M' + x + ' ' + y + ' H' + (x + n.w) + ' V' + (y + n.h - wv) + ' Q' + (x + n.w * 0.75) + ' ' + (y + n.h - wv * 2.4) + ' ' + (x + n.w / 2) + ' ' + (y + n.h - wv) + ' T' + x + ' ' + (y + n.h - wv) + ' Z', class: 'sl-shape' }, g);
       } else {
-        s('rect', { x: x, y: y, width: n.w, height: n.h, rx: n.kind === 'wait' ? n.h / 2 : 10, class: 'sl-shape' }, g);
+        s('rect', { x: x, y: y, width: n.w, height: n.h, rx: n.kind === 'wait' ? n.h / 2 : 8, class: 'sl-shape' }, g);
       }
       if (n.label) {
         if (n.kind === 'start' || n.kind === 'end') {
-          multiline(g, n.x, n.y + n.h / 2 + 18, [n.label], FS - 4, 'sl-node-label is-outside');
+          multiline(g, n.x, n.y + n.h / 2 + 11, [n.label], 12, 'sl-node-label is-outside');
         } else {
-          var fs = n.kind === 'decision' ? FS - 2 : FS;
-          multiline(g, n.x, n.kind === 'doc' ? n.y - 4 : n.y, wrap(n.label, n.w - (n.kind === 'decision' ? 50 : 22), fs), fs, 'sl-node-label');
+          var fs = n.kind === 'decision' ? 13 : FS;
+          multiline(g, n.x, n.kind === 'doc' ? n.y - 4 : n.y, wrap(n.label, n.w - (n.kind === 'decision' ? 34 : 14), fs), fs, 'sl-node-label');
         }
       }
-      if (n.detail) s('circle', { cx: x + n.w - 10, cy: y + 10, r: 6, class: 'sl-detail-mark' }, g);
+      if (n.text) s('circle', { cx: x + n.w - 8, cy: y + 8, r: 3, class: 'dg-detail-mark' }, g);
       nodeEls[n.id] = g;
     });
 
-    // 矢印: 流れの方向へ進む矢印は段の間で折れ、戻りの矢印は上側のレーンの縁を回る
+    // 線: 流れの方向へ進む線は段の間で折れ、戻りの線は上側のレーンの縁を回る
     L.edges.forEach(function (e) {
       var a = L.byId[e.from], b = L.byId[e.to];
       var am = mainOf(a), ac = crossOf(a), bm = mainOf(b), bc = crossOf(b);
@@ -210,12 +187,12 @@
         }
       } else {
         var upper = Math.min(a.lane, b.lane);
-        var edge = upper * laneSize + 14;
+        var edge = upper * laneSize + 9;
         var sa = (LR ? a.h : a.w) / 2, sb = (LR ? b.h : b.w) / 2;
         var aEdge = a.lane === upper ? ac - sa : ac - sa;
         var bEdge = bc - sb;
         pts = [[am, aEdge], [am, edge], [bm, edge], [bm, bEdge]];
-        // 戻りの矢印のラベルは線の下 (レーンの内側) に置く。上に置くと図の上端で切れる
+        // 戻りの線のラベルは線の下 (レーンの内側) に置く。上に置くと図の上端で切れる
         labelAt = [(am + bm) / 2, edge, 'below'];
       }
       var xy = pts.map(function (p) { return P(p[0], p[1]); });
@@ -224,8 +201,8 @@
       if (e.label) {
         var lp = P(labelAt[0], labelAt[1]);
         var t = s('text', { class: 'sl-edge-label', x: lp[0], y: lp[1] }, g);
-        if (labelAt[2] === 'above') { t.setAttribute('y', LR ? lp[1] - 10 : lp[1]); if (!LR) { t.setAttribute('x', lp[0] + 10); t.setAttribute('text-anchor', 'start'); } }
-        else if (labelAt[2] === 'below') { t.setAttribute('y', LR ? lp[1] + 22 : lp[1]); if (!LR) { t.setAttribute('x', lp[0] - 10); t.setAttribute('text-anchor', 'end'); } }
+        if (labelAt[2] === 'above') { t.setAttribute('y', LR ? lp[1] - 7 : lp[1]); if (!LR) { t.setAttribute('x', lp[0] + 10); t.setAttribute('text-anchor', 'start'); } }
+        else if (labelAt[2] === 'below') { t.setAttribute('y', LR ? lp[1] + 14 : lp[1]); if (!LR) { t.setAttribute('x', lp[0] - 10); t.setAttribute('text-anchor', 'end'); } }
         else { t.setAttribute(LR ? 'x' : 'y', (LR ? lp[0] : lp[1]) + (LR ? 8 : -8)); if (LR) t.setAttribute('text-anchor', 'start'); }
         t.textContent = e.label;
         labels.push(t);
@@ -241,69 +218,54 @@
       } catch (err) { /* 表示されていない (display: none) ときは測れない */ }
     });
 
-    // 詳細パネル
-    var panel = h('div', 'sl-panel', container);
-    panel.hidden = true;
-    var pTitle = h('div', 'sl-panel-title', panel);
-    var pBody = h('div', 'sl-panel-body', panel);
-    var pClose = h('button', 'sl-panel-close', panel, '×');
-    pClose.type = 'button';
-    pClose.setAttribute('aria-label', '閉じる');
-    function closePanel() { panel.hidden = true; container.classList.remove('has-selection'); Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.remove('is-selected'); }); }
-    function openPanel(n) {
-      closePanel();
-      pTitle.textContent = n.label || n.id;
-      pBody.textContent = n.detail;
-      panel.hidden = false;
-      nodeEls[n.id].classList.add('is-selected');
-    }
-    pClose.addEventListener('click', closePanel);
-    L.nodes.forEach(function (n) {
-      if (!n.detail) return;
-      nodeEls[n.id].addEventListener('click', function (ev) { ev.stopPropagation(); if (nodeEls[n.id].classList.contains('is-selected')) closePanel(); else openPanel(n); });
-      nodeEls[n.id].addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openPanel(n); } });
+    // 説明と、目立たせる所
+    var steps = (d.steps || []).map(function (st, i) {
+      var t = kit.targets(st.on);
+      return { text: st.text, field: 'steps.' + i + '.text', ids: t.nodes.concat([].concat.apply([], t.edges)), edges: t.edges };
     });
-    svg.addEventListener('click', closePanel);
-    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !panel.hidden) closePanel(); });
-
-    // ステップ
-    var steps = Array.isArray(d.steps) ? d.steps : [];
-    var note = steps.length ? h('div', 'sl-note', container) : null;
-    var noteText = note ? h('span', 'sl-note-text', note) : null;
-    function apply(i) {
-      var st = steps[Math.max(0, Math.min(steps.length - 1, i))] || {};
-      var focus = !IS_PRINT && Array.isArray(st.focus) && st.focus.length ? st.focus : null;
-      Object.keys(nodeEls).forEach(function (id) { nodeEls[id].classList.toggle('is-dim', !!focus && focus.indexOf(id) < 0); });
-      edgeEls.forEach(function (e) { e.el.classList.toggle('is-dim', !!focus && !(focus.indexOf(e.from) >= 0 && focus.indexOf(e.to) >= 0)); });
-      if (noteText) noteText.textContent = st.note || '';
-      if (counter) counter.textContent = (i + 1) + ' / ' + steps.length;
+    var chosen = null;
+    var notes = steps.length ? kit.Notes(container, steps, function (i) { show(chosen === steps[i] ? null : steps[i]); }) : null;
+    var panel = kit.Panel(container, function () { show(null); });
+    /** what: 説明か、箱。なければ null */
+    function show(what) {
+      chosen = what;
+      panel.hide();
+      var node = what && what.kind ? what : null, ids = node ? [node.id] : what ? what.ids : [];
+      function lit(e) {
+        if (node) return e.from === node.id || e.to === node.id;
+        return !!what && (what.edges.length ? what.edges.some(function (q) { return q[0] === e.from && q[1] === e.to; }) : ids.indexOf(e.from) >= 0 && ids.indexOf(e.to) >= 0);
+      }
+      edgeEls.forEach(function (e) {
+        var on = lit(e);
+        e.el.classList.toggle('is-dim', !!what && !on);
+        if (node && on) ids = ids.concat([e.from, e.to]);
+      });
+      Object.keys(nodeEls).forEach(function (id) {
+        nodeEls[id].classList.toggle('is-dim', !!what && ids.indexOf(id) < 0);
+        nodeEls[id].classList.toggle('is-selected', !!node && id === node.id);
+      });
+      if (notes) notes.mark(steps.indexOf(what));
+      if (node && node.text) panel.show(node.label || node.id, node.text);
     }
-    var counter = null;
-    var slide = container.closest('section.slide');
-    if (steps.length > 1 && slide && Deck) {
-      // スライド: エンジンのステップと連動する (目印の .step をエンジンが数える)
-      var markers = [];
-      for (var k = 1; k < steps.length; k++) markers.push(h('i', 'step dg-step', container));
-      var now = function () { return markers.filter(function (m) { return m.classList.contains('visible'); }).length; };
-      slide.addEventListener('deck:step', function () { apply(now()); });
-      apply(0);
-    } else if (steps.length > 1 && !IS_PRINT) {
-      // 文書: 「前へ」「次へ」で進む
-      var cur = 0;
-      var nav = h('span', 'sl-steps', note);
-      var prev = h('button', 'sl-step-btn', nav, '前へ');
-      counter = h('span', 'sl-step-count', nav);
-      var next = h('button', 'sl-step-btn', nav, '次へ');
-      prev.type = next.type = 'button';
-      prev.addEventListener('click', function () { cur = Math.max(0, cur - 1); apply(cur); });
-      next.addEventListener('click', function () { cur = Math.min(steps.length - 1, cur + 1); apply(cur); });
-      apply(0);
-    } else {
-      apply(0);
+    function pick(ev) {
+      if (kit.editing()) return;
+      var g = ev.target.closest('.sl-node'), n = g && L.byId[g.getAttribute('data-id')];
+      if (!n && chosen == null) return;
+      ev.stopPropagation();
+      show(n && chosen !== n ? n : null);
     }
+    svg.addEventListener('click', pick);
+    svg.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(ev); } });
+    kit.instances.push({ container: container, reset: function () { if (chosen == null) return false; show(null); return true; } });
+    if (container.closest('.slide') && steps.length > 1 && !kit.isPrint) {
+      var now = kit.addStepMarkers(container, steps.length - 1);
+      kit.onSlideState(container, function () { show(steps[now()]); }, function () { show(null); });
+      show(steps[0]);
+    }
+    if (window.JhZoom) window.JhZoom(svg, container, { grow: true });
   }
 
   document.querySelectorAll('.swimlane').forEach(function (el) {
-    try { render(el); if (window.JhZoom) window.JhZoom(el.querySelector('.sl-svg'), el, { grow: true }); } catch (e) { console.error('[swimlane] 描画できません', e); }
+    try { var data = kit.readData(el); if (data) render(el, data); } catch (e) { console.error('[swimlane] 描画できません', e); h('div', 'dg-error', el, '図を描画できません: ' + e.message); }
   });
 })();

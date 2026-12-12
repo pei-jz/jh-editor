@@ -14,11 +14,11 @@ const STYLE_ID = 'jhdoc-part-picker-styles';
 
 /** 部品の分類 (並べる順)。ここにない部品は「その他」、自作部品 (x-) は「自作部品」 */
 const CATEGORIES = [
-    ['text', ['keypoints', 'text', 'heading', 'list', 'callout', 'quote', 'code', 'command']],
+    ['text', ['keypoints', 'text', 'list', 'callout', 'code']],
     ['layout', ['columns', 'group', 'tabs', 'more', 'card', 'compare']],
-    ['numbers', ['stat', 'stats', 'table', 'deflist', 'glossary', 'chart']],
-    ['figures', ['system-map', 'layers', 'screen-layers', 'flow', 'timeline', 'diagram', 'er-diagram', 'seq-diagram', 'swimlane', 'terminal']],
-    ['work', ['procedure', 'vars', 'checklist', 'image']],
+    ['numbers', ['stats', 'table', 'glossary', 'chart']],
+    ['figures', ['diagram', 'flow', 'timeline', 'swimlane', 'seq-diagram', 'er-diagram', 'layers', 'image']],
+    ['work', ['procedure', 'checklist', 'vars']],
     ['frame', ['section', 'toc', 'revision-history', 'slide', 'placeholder']],
     ['free', ['markdown', 'html']],
 ];

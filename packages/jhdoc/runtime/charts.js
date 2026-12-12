@@ -2,11 +2,13 @@
  * グラフ (.chart) の描画。diagrams.js が window.JhFigures.chart(container, data, kit) を呼ぶ
  *   - 棒は細く、目盛りと線は薄く。値は数が少ないときだけ直接書き、あとはマウスを乗せると出る
  *   - 文書では 1 単位 = 1px で描き、高さは種類と項目の数で決める。スライドでは領域いっぱいに、SLIDE_K 倍の大きさで描く
- *   - 色はテーマの色 (accent・accent-2・accent-3 …) を系列の順に使う。文字は本文の色で、色だけに頼らない (凡例・名前を添える)
+ *   - 目立たせる項目か系列 (highlight) があれば、そこだけに主な色を付け、残りは灰色にする。文字も、目立たせる所だけを濃くする
+ *   - なければ、系列が 1 つなら 1 色、2 つ以上ならテーマの色 (accent・accent-2・accent-3 …) を順に使う。色だけに頼らない (凡例・名前を添える)
  */
 (function () {
   'use strict';
   var COLORS = ['var(--accent)', 'var(--accent-2)', 'var(--accent-3)', 'color-mix(in srgb, var(--accent) 45%, var(--accent-2))', 'color-mix(in srgb, var(--danger) 75%, var(--accent))', 'var(--muted)'];
+  var REST = ['color-mix(in srgb, var(--muted) 42%, var(--bg))', 'color-mix(in srgb, var(--muted) 28%, var(--bg))', 'color-mix(in srgb, var(--muted) 58%, var(--bg))']; // 目立たせない所
   var SLIDE_K = 2.1; // スライド (1920 幅) での拡大率
   var DAY = 864e5;
 
@@ -34,14 +36,19 @@
   function draw(container, data, kit) {
     var s = kit.s, h = kit.h, fmt = kit.fmt, tw = kit.textWidth;
     var type = data.type || 'bar';
-    if (type === 'bar' && data.stacked) type = 'stacked';
     var labels = data.labels || [], unit = data.unit || '';
     var multi = (data.series || []).length > 1;
     var series = (data.series || []).map(function (se, i) {
-      return { name: se.name || (multi ? '系列 ' + (i + 1) : ''), data: se.data || [], x: se.x || [], c: COLORS[i % COLORS.length], i: i };
+      return { name: se.label || (multi ? '系列 ' + (i + 1) : ''), data: se.values || [], x: se.x || [], c: COLORS[i % COLORS.length], i: i };
     });
-    var tasks = data.tasks || [];
-    var slide = !!container.closest('.slide');
+    var tasks = (data.tasks || []).map(function (t) { return { name: t.label, start: t.start, end: t.end, group: t.group }; });
+    // 目立たせる名前。系列の名前なら系列ごと、項目の名前なら項目ごとに色を決める
+    var hot = data.highlight || [], hotSeries = series.some(function (se) { return hot.indexOf(se.name) >= 0; }), hotItem = labels.concat(tasks.map(function (t) { return t.name; })).some(function (l) { return hot.indexOf(l) >= 0; });
+    if (hotSeries) series.filter(function (se) { return hot.indexOf(se.name) < 0; }).forEach(function (se, i) { se.c = REST[i % REST.length]; se.quiet = true; });
+    /** 項目 j の色: 目立たせる項目があるとき、ほかの項目は灰色 */
+    function tint(c, name) { return !hotItem ? c : hot.indexOf(name) >= 0 ? (multi ? c : COLORS[0]) : multi ? 'color-mix(in srgb, ' + c + ' 28%, ' + REST[0] + ')' : REST[0]; }
+    function quiet(name) { return hotItem && hot.indexOf(name) < 0; }
+    var slide = !!container.closest('.slide'), fig = container.closest('figure'), cap = fig && fig.querySelector('figcaption');
     var full = !slide && container.closest('.jh-fig:fullscreen, .jh-fig.is-full'); // 文書の「全画面」: 画面いっぱいに大きく描く
     var k = slide ? SLIDE_K : full ? Math.max(1, container.offsetWidth / 820) : 1;
     container.classList.add('dg', 'is-chart', 'chart-' + type);
@@ -50,13 +57,13 @@
     // ---- 大きさ: 1 行に 1 項目の形は項目の数で高さが決まる ----------------------------
     var rowH = { hbar: multi ? 12 + series.length * 16 : 34, share: 38, bullet: 40, dumbbell: 40, gantt: 30, funnel: 36, heatmap: 28 }[type];
     var count = type === 'gantt' ? tasks.length : type === 'heatmap' ? series.length : labels.length;
-    var H = rowH ? count * rowH + 34 : type === 'pie' || type === 'donut' ? Math.max(190, labels.length * 26 + 16) : type === 'radar' ? 270 : 220;
+    var H = rowH ? count * rowH + 34 : type === 'donut' ? Math.max(190, labels.length * 26 + 16) : type === 'radar' ? 270 : 220;
     if (slide || full) H = Math.max(H, (container.offsetHeight || 900) / k - 34);
 
     // ---- 単位と凡例 -------------------------------------------------------------
     Array.prototype.forEach.call(container.querySelectorAll(':scope > .chart-head, :scope > .dg-svg, :scope > .chart-tip'), function (e) { e.remove(); });
     var head = h('div', 'chart-head', null);
-    if (unit && ['pie', 'donut', 'treemap', 'funnel', 'share', 'gantt'].indexOf(type) < 0) h('span', 'chart-unit', head).textContent = '単位: ' + unit;
+    if (unit && ['donut', 'treemap', 'funnel', 'share', 'gantt'].indexOf(type) < 0) h('span', 'chart-unit', head).textContent = '単位: ' + unit;
     var groups = tasks.map(function (t) { return t.group || ''; }).filter(function (g, i, a) { return g && a.indexOf(g) === i; });
     var pair = type === 'bullet' || type === 'dumbbell'; // 2 つの系列が 1 組の印になる形は、切り替えられない凡例にする
     var keys = groups.length ? groups.map(function (g, i) { return { name: g, c: COLORS[i % COLORS.length] }; }) : multi && type !== 'heatmap' ? series : [];
@@ -70,7 +77,7 @@
     });
     if (head.childNodes.length) container.insertBefore(head, container.firstChild);
 
-    var svg = s('svg', { class: 'dg-svg', viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'xMidYMid meet', role: 'img', 'aria-label': data.title || 'グラフ' }, null);
+    var svg = s('svg', { class: 'dg-svg', viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'xMidYMid meet', role: 'img', 'aria-label': cap ? cap.textContent : 'グラフ' }, null);
     container.insertBefore(svg, head.parentNode ? head.nextSibling : container.firstChild);
     if (!slide && !full) svg.style.aspectRatio = W + ' / ' + H;
     var tip = h('div', 'chart-tip', container);
@@ -93,8 +100,13 @@
       e.addEventListener('mouseleave', function () { tip.hidden = true; });
       return e;
     }
-    function group(i, c) { var g = s('g', { class: 'chart-series', 'data-s': i }, svg); g.style.setProperty('--c', c); return g; }
-    function part(g, j, order) { var e = s('g', { class: 'chart-part', 'data-p': j }, g); e.style.setProperty('--i', order == null ? j : order); return e; }
+    function group(i, c) { var g = s('g', { class: 'chart-series' + (series[i] && series[i].quiet ? ' is-quiet' : ''), 'data-s': i }, svg); g.style.setProperty('--c', c); return g; }
+    function part(g, j, order) {
+      var name = type === 'gantt' ? tasks[j].name : labels[j], e = s('g', { class: 'chart-part' + (quiet(name) ? ' is-quiet' : ''), 'data-p': j }, g);
+      e.style.setProperty('--i', order == null ? j : order);
+      if (hotItem && type !== 'heatmap' && type !== 'scatter') e.style.setProperty('--c', tint(g.style.getPropertyValue('--c'), name));
+      return e;
+    }
     function inside(x, y, t, cls, g) { var e = text(x, y, t, 'chart-in ' + (cls || ''), g); e.style.fill = inkOn(g.querySelector('.chart-cell, .chart-bar')); return e; }
     function val(v) { return fmt(v) + (unit && !/^[%％]$/.test(unit) ? ' ' : '') + unit; }
     /** 縦の棒。データの端だけを丸め、基準線の側は四角のまま (y0: 基準線、y1: データの端) */
@@ -122,17 +134,18 @@
       var sums = labels.map(function (_, j) { return series.reduce(function (a, se) { return a + (se.data[j] || 0); }, 0); });
       if (type === 'stacked') hi = max(sums.concat([0]));
       else if (type === 'waterfall') series[0].data.forEach(function (v, j) {
+        if (v == null) v = series[0].data[j] = Math.round(run * 1e6) / 1e6; // 合計は、前の増減から計算する
         var a = isTotal(j) ? 0 : run, b = isTotal(j) ? v : run + v;
         bars.push([a, b]); run = b; hi = Math.max(hi, a, b); lo = Math.min(lo, a, b);
       });
-      else series.forEach(function (se) { hi = max(se.data.concat([hi])); lo = min(se.data.concat([lo])); });
+      else series.forEach(function (se) { hi = max(se.data.filter(function (v) { return v != null; }).concat([hi])); lo = min(se.data.concat([lo])); });
       var step = niceStep((data.max || hi) - lo, 4);
       var top = data.max || Math.ceil(hi / step) * step || step, bottom = Math.floor(lo / step) * step;
       var ticks = ticksOf(bottom, top, step);
       var x0 = max(ticks.map(function (v) { return tw(fmt(v), 12); })) + 12, y0 = 22, pw = W - x0 - 4, ph = H - y0 - 26;
       var Y = function (v) { return y0 + ph - (v - bottom) / (top - bottom) * ph; };
       ticks.forEach(function (v) { line(x0, Y(v), x0 + pw, Y(v), v === 0 ? 'chart-grid is-base' : 'chart-grid'); text(x0 - 8, Y(v) + 4, fmt(v), 'chart-tick is-y'); });
-      var lined = type === 'line' || type === 'area';
+      var lined = type === 'line';
       var band = pw / Math.max(1, lined ? labels.length - 0.4 : labels.length);
       var X = function (j) { return x0 + band * (j + (lined ? 0.3 : 0.5)); };
       var every = Math.max(1, Math.ceil(max(labels.map(function (l) { return Math.min(tw(l, 12) + 6, 110); }).concat([1])) / band));
@@ -143,11 +156,12 @@
         // 端の値は、ほかの線の端と離れているときだけ書く (近いと重なるので、マウスを乗せて読む)
         var ends = series.map(function (se) { return Y(se.data[se.data.length - 1] || 0); });
         series.forEach(function (se, si) {
-          var g = group(se.i, se.c), p = se.data.map(function (v, j) { return [X(j), Y(v)]; });
-          if (type === 'area' && p.length) s('path', { class: 'chart-fill', d: pathOf(p) + 'L' + p[p.length - 1][0] + ' ' + Y(0) + 'L' + p[0][0] + ' ' + Y(0) + 'Z' }, g);
-          s('path', { class: 'chart-line', d: pathOf(p), pathLength: 1 }, g);
+          var g = group(se.i, se.c), p = se.data.map(function (v, j) { return v == null ? null : [X(j), Y(v)]; }), runs = [[]];
+          p.forEach(function (q) { if (q) runs[runs.length - 1].push(q); else if (runs[runs.length - 1].length) runs.push([]); }); // 値の抜けた所で線を切る
+          runs.forEach(function (r) { if (r.length > 1) s('path', { class: 'chart-line', d: pathOf(r), pathLength: 1 }, g); });
           var alone = ends.every(function (y, o) { return o === si || Math.abs(y - ends[si]) > 16; });
           p.forEach(function (q, j) {
+            if (!q) return;
             var e = part(g, j), last = j === p.length - 1;
             if (last || p.length <= 14) s('circle', { class: 'chart-dot', cx: q[0], cy: q[1], r: last ? 4.5 : 3 }, e);
             mark('circle', { class: 'chart-hit', cx: q[0], cy: q[1], r: 12 }, e, (se.name ? se.name + '  ' : '') + labels[j] + '  ' + val(se.data[j]));
@@ -158,7 +172,7 @@
       }
       if (type === 'waterfall') {
         bars.forEach(function (st, j) {
-          var sum = isTotal(j), up = st[1] >= st[0], e = part(group(0, sum ? COLORS[0] : up ? COLORS[1] : COLORS[2]), j);
+          var sum = isTotal(j), up = st[1] >= st[0], e = part(group(0, sum ? 'color-mix(in srgb, var(--muted) 62%, var(--bg))' : up ? COLORS[0] : 'var(--danger)'), j);
           var w = Math.min(34, band * 0.6), x = X(j) - w / 2, a = Y(st[0]), b = Y(st[1]), v = series[0].data[j], sign = !sum && up ? '+' : '';
           mark('rect', { class: 'chart-bar', x: x, y: Math.min(a, b), width: w, height: Math.max(1, Math.abs(a - b)), rx: 2 }, e, labels[j] + '  ' + sign + val(v));
           if (j < bars.length - 1) line(x + w, b, X(j + 1) - w / 2, b, 'chart-link', e);
@@ -331,21 +345,22 @@
       });
     }
 
-    function pie() {
+    function donut() {
       var d = series[0] ? series[0].data : [], sum = d.reduce(function (a, v) { return a + (v || 0); }, 0) || 1;
-      var R = Math.min(H / 2 - 8, W * 0.24, 150), r0 = type === 'donut' ? R * 0.62 : 0, lw = max(labels.map(function (l) { return tw(l, 13); })) + 80;
+      var R = Math.min(H / 2 - 8, W * 0.24, 150), r0 = R * 0.62, lw = max(labels.map(function (l) { return tw(l, 13); })) + 80;
       var cx = Math.max(R + 4, (W - lw - R * 2 - 36) / 2 + R), cy = H / 2, lx = cx + R + 36, rh = Math.min(28, (H - 8) / Math.max(1, labels.length)), a0 = -Math.PI / 2;
       var P = function (r, a) { return (cx + r * Math.cos(a)) + ' ' + (cy + r * Math.sin(a)); };
       d.forEach(function (v, j) {
         var a1 = a0 + Math.PI * 2 * (v || 0) / sum - (v >= sum ? 1e-4 : 0), big = a1 - a0 > Math.PI ? 1 : 0, pct = Math.round(v / sum * 1000) / 10 + '%';
         var g = part(group(0, COLORS[j % COLORS.length]), j), y = cy + (j - (d.length - 1) / 2) * rh;
-        mark('path', { class: 'chart-bar chart-slice', d: 'M' + P(R, a0) + 'A' + R + ' ' + R + ' 0 ' + big + ' 1 ' + P(R, a1) + (r0 ? 'L' + P(r0, a1) + 'A' + r0 + ' ' + r0 + ' 0 ' + big + ' 0 ' + P(r0, a0) : 'L' + cx + ' ' + cy) + 'Z' }, g, labels[j] + '  ' + val(v) + '  (' + pct + ')');
+        mark('path', { class: 'chart-bar chart-slice', d: 'M' + P(R, a0) + 'A' + R + ' ' + R + ' 0 ' + big + ' 1 ' + P(R, a1) + 'L' + P(r0, a1) + 'A' + r0 + ' ' + r0 + ' 0 ' + big + ' 0 ' + P(r0, a0) + 'Z' }, g, labels[j] + '  ' + val(v) + '  (' + pct + ')');
         s('rect', { class: 'chart-bar', x: lx, y: y - 5, width: 10, height: 10, rx: 2 }, g);
         text(lx + 18, y + 4.5, labels[j], 'chart-name is-h', g);
         text(lx + lw, y + 4.5, pct, 'chart-value is-y', g);
         a0 = a1;
       });
-      if (r0) { text(cx, cy + 4, fmt(sum), 'chart-big'); text(cx, cy + 22, unit ? '合計 (' + unit + ')' : '合計', 'chart-tick is-x'); }
+      text(cx, cy + 4, fmt(sum), 'chart-big');
+      text(cx, cy + 22, unit ? '合計 (' + unit + ')' : '合計', 'chart-tick is-x');
     }
 
     function radar() {
@@ -399,7 +414,7 @@
       }
     }
 
-    var forms = { hbar: horizontal, share: horizontal, bullet: horizontal, dumbbell: horizontal, funnel: horizontal, scatter: scatter, heatmap: heatmap, gantt: gantt, pie: pie, donut: pie, radar: radar, treemap: treemap };
+    var forms = { hbar: horizontal, share: horizontal, bullet: horizontal, dumbbell: horizontal, funnel: horizontal, scatter: scatter, heatmap: heatmap, gantt: gantt, donut: donut, radar: radar, treemap: treemap };
     (forms[type] || vertical)();
 
     head.addEventListener('click', function (ev) {
@@ -415,7 +430,7 @@
   (window.JhFigures = window.JhFigures || {}).chart = function (container, data, kit) {
     var out = draw(container, data, kit), apply = null;
     // ステップ: series = 系列を 1 つずつ、points = 項目を 1 つずつ
-    var mode = data.steps;
+    var mode = data.reveal;
     if (mode === 'series' || mode === 'points') {
       var stepNow = kit.addStepMarkers(container, Math.max(0, (mode === 'series' ? out.series : out.points) - 1));
       apply = function () {

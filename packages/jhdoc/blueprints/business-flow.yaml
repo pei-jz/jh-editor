@@ -2,13 +2,11 @@
 id: business-flow
 label: 業務フロー
 type: document
-style:
-  heading: bar
 use: 業務の流れを、担当者と仕組みの受け渡しが分かるように示す
 rules:
-  - 流れは swimlane で示す。1 つの図のノードは 20 個程度まで。多ければ場面ごとに分ける
-  - 登場する人と仕組みを先に deflist で定義し、図のレーンの名前と揃える
-  - 分かれ道 (decision) には、それぞれの矢印に条件のラベルを付ける
+  - 流れは swimlane で示す。1 つの図の箱は 20 個程度まで。多ければ場面ごとに分ける
+  - 登場する人と仕組みを先に 2 列の table で定義し、図のレーンの名前と揃える
+  - 分かれ道 (decision) には、それぞれの線に条件のラベルを付ける
   - 例外の流れは本流と混ぜず、「例外」の章にまとめる
 body:
   - id: toc
@@ -29,7 +27,7 @@ body:
     children:
       - id: actors-body
         part: placeholder
-        intent: 担当者・部署・システムと、その役割 (deflist)
+        intent: 担当者・部署・システムと、その役割 (2 列の table)
   - id: overall
     part: section
     title: 全体の流れ

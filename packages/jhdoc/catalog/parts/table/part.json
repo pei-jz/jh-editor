@@ -80,15 +80,14 @@
       }
     },
     "required": [
-      "columns",
       "rows"
     ],
     "additionalProperties": false
   },
   "guide": {
-    "use": "比較表・一覧。accentRows (1 から数える行番号) で強調する行を示す。filter: true で、読む人が文字を入れて行を絞り込める (エラーの対処表など行が多い表)",
-    "avoid": "2 列だけのキーと値 (list か card)。図で示せる関係",
-    "limits": "6 行・5 列程度まで"
+    "use": "表。一覧・比べ・設定値・前提条件など、行と列で引くもの。2 列の表は左の列を見出しにして描く (設定値・用語と値。見出しが要らなければ columns を省く)。勧める行は accentRows (1 から数える行番号) で示す。状態は [済み]{.ok} [対応中]{.doing} [注意]{.warn} [未達]{.ng} [未着手]{.todo} と書くと印が付く。filter: true で、読む人が行を絞り込める",
+    "avoid": "図で示せる関係。用語の説明 (glossary)",
+    "limits": "比べる表は 6 行・5 列まで。引くための一覧は filter を付ける"
   },
   "runtime": [
     "interact"

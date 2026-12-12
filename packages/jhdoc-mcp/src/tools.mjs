@@ -28,7 +28,7 @@ import {
   loadCatalog, parseSource, LoadError, validate, render, ValidationError, selectableThemes, loadPrevious,
   listBlueprints, findBlueprint, docFromBlueprint, diffDocs, diffSummary, checkCustomTheme, loadCustomTheme,
   withCustomParts, defaultableKeys, checkPartDefaults, checkCustomPart,
-  DOC_NAME, skim, MAX_POINTS, sourceFromHtml, applyEditsToDoc, replaceSourceInHtml, engineModeOf, writeEngineFiles,
+  DOC_NAME, skim, tidyBlock, MAX_POINTS, sourceFromHtml, applyEditsToDoc, replaceSourceInHtml, engineModeOf, writeEngineFiles,
 } from '../../jhdoc/src/index.js';
 import { patchSource, PatchError } from '../../jhdoc/src/patch.js';
 import { walkBlocks } from '../../jhdoc/src/walk.js';
@@ -110,6 +110,20 @@ function makeEnv(rootDir, extraDirs = []) {
     },
   };
   return env;
+}
+
+/** 同じフォルダの資料で一番多いテーマ (同じ数なら名前の順)。資料どうしの見た目をそろえるため。なければ default */
+function commonTheme(dir) {
+  const count = new Map();
+  let names = [];
+  try { names = fs.readdirSync(dir).filter((n) => DOC_RE.test(n)).slice(0, 60); } catch { /* まだないフォルダ */ }
+  for (const n of names) {
+    try {
+      const base = parseSource(fs.readFileSync(path.join(dir, n), 'utf8'), { format: /\.json$/i.test(n) ? 'json' : 'yaml' })?.theme?.base;
+      if (typeof base === 'string') count.set(base, (count.get(base) || 0) + 1);
+    } catch { /* 読めない資料は数えない */ }
+  }
+  return [...count].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] || 'default';
 }
 
 /**
@@ -220,6 +234,7 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
             slides: 'スライド。body の最上位は slide だけ。slide の children に部品を置く。step: n で → キーの n 回目に出す',
             document: '縦に読む文書。body に section (章) を置き、中に部品を書く。toc / revision-history は章の前に置く。step は無視される',
           },
+          // テーマはユーザーが指定したときだけ選ぶ (省くと、同じフォルダの資料とそろう)
           themes: { builtin: selectableThemes(), custom: customThemeIds(env) },
           styleOptions: STYLE_VALUES,
           blueprints: bps.map((b) => ({ id: b.id, label: b.label, type: b.type, use: b.use })),
@@ -283,23 +298,26 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
         goal: z.string().optional().describe('読んだ人に、何を分かって・決めて・してほしいか (例: 今週の公開を承認する)'),
         points: z.array(z.string().min(1)).max(MAX_POINTS).optional().describe('必須。読み手に残したいことを、大事な順に 1〜3 個。1 つ 50 文字までの言い切る文 (例: 「保存の失敗は 3 件とも同じ原因」。「保存の失敗について」は不可)。文書の一番上に出る。4 つ以上あるなら、どれが一番困るかで選ぶ'),
         subtitle: z.string().optional(),
-        theme: z.string().optional().describe('テーマ (同梱: default (標準) / jh-light (ライト) / jh-dark (ダーク) / jh-paper (白黒) / jh-old-paper (古紙) / jh-washi (和紙) / jh-kakejiku (掛け軸) / corporate / pop、または themes/ の自作テーマ)'),
+        theme: z.string().optional().describe('ユーザーが指定したときだけ書く。省くと、同じフォルダの資料で一番多いテーマにそろえる (同梱: default (標準) / dark (ダーク) / paper (白黒) / washi (和紙) / old-paper (古紙) / kakejiku (掛け軸) / corporate / pop、または themes/ の自作テーマ)'),
         docNo: z.string().optional().describe('document の文書番号'),
         author: z.string().optional(),
+        owner: z.string().optional().describe('この件の担当 (題の下に出る)'),
+        due: z.string().optional().describe('期限 (題の下に出る。例: 4/30、今週中)'),
         overwrite: z.boolean().optional().describe('既にあるファイルを上書きする (既定 false)'),
       },
-      async handler({ file, blueprint, type, title, subtitle, theme, docNo, author, overwrite, reader, goal, points }, env) {
+      async handler({ file, blueprint, type, title, subtitle, theme, docNo, author, owner, due, overwrite, reader, goal, points }, env) {
         if (!points?.length) throw new ToolError('points (読み手に残したいことを大事な順に 1〜3 個) を決めてから作ってください。全部が大事なままでは、何も伝わりません', { how: EMPHASIS.steps.slice(0, 2) });
         const abs = env.resolve(file, { doc: true });
         if (fs.existsSync(abs) && !overwrite) throw new ToolError(`既にあります: ${env.rel(abs)} (上書きするなら overwrite: true)`);
+        theme = theme || commonTheme(path.dirname(abs));
         let doc;
         if (blueprint) {
           const bp = findBlueprint(blueprint, { dirs: env.blueprintDirs });
           if (!bp) throw new ToolError(`ひな形がありません: ${blueprint} (list_blueprints で一覧を見る)`);
-          doc = docFromBlueprint(bp, { title, subtitle, docNo, author, theme, date: today() });
+          doc = docFromBlueprint(bp, { title, subtitle, docNo, author, owner, due, theme, date: today() });
         } else {
           if (!type) throw new ToolError('blueprint か type を書いてください');
-          const meta = { title, ...(subtitle ? { subtitle } : {}), ...(docNo ? { docNo } : {}), ...(author ? { author } : {}), lang: 'ja', status: 'draft' };
+          const meta = { title, ...(subtitle ? { subtitle } : {}), ...(docNo ? { docNo } : {}), ...(author ? { author } : {}), ...(owner ? { owner } : {}), ...(due ? { due } : {}), lang: 'ja', status: 'draft' };
           doc = { jhdoc: 1, type, catalog: 1, meta, theme: { base: theme || 'default' } };
           doc.body = type === 'slides'
             ? [
@@ -384,6 +402,18 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
         if (/\.json$/i.test(abs)) throw new ToolError('patch_doc は .jhdoc (と JH Doc の .html) だけを書き換えられます');
         const catalog = await loadCatalog();
         const src = withEdits(read, catalog, abs);
+        // 名前の言い換え (desc → text など) や data の包みは、書き込む前に決まった形に直す
+        const tidied = [];
+        ops = ops.map((o) => {
+          const parts = withCustomParts(catalog, env.partDirs).catalog;
+          if (o.block && typeof o.block === 'object') { const t = tidyBlock(o.block, parts); tidied.push(...t.fixed); return { ...o, block: t.block }; }
+          if (o.op !== 'set' || !o.value || typeof o.value !== 'object' || !/^[a-zA-Z]+$/.test(o.field || '')) return o;
+          let part = null;
+          walkBlocks(before, parts, (b) => { if (b.id === o.id) part = b.part; });
+          const t = tidyBlock({ id: o.id, part, [o.field]: o.value }, parts);
+          tidied.push(...t.fixed);
+          return o.field in t.block ? { ...o, value: t.block[o.field] } : o;
+        });
         let r;
         try { r = patchSource(src, ops, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs, partDirs: env.partDirs, today: today() }); } catch (e) {
           if (e instanceof PatchError) throw new ToolError(e.message, { ...(e.index != null ? { op: e.index } : {}), errors: brief(e.errors) });
@@ -395,6 +425,7 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
           file: env.rel(abs),
           written: !dry_run,
           changes: diffSummary(d, r.doc, catalog),
+          ...(tidied.length ? { tidied, tidiedNote: '決まった名前に直して書き込みました。次からは直した名前で書いてください' } : {}),
           ...(ops.some((o) => o.op === 'bump') ? { version: r.doc.meta.version, revision: r.doc.meta.revisions?.[0] } : {}),
           ...(r.reformatted.length ? { reformatted: r.reformatted, note: 'これらの操作は原文の差し替えができず、書式を整え直した' } : {}),
           warnings: brief(r.warnings),
@@ -539,7 +570,7 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
       inputSchema: {
         id: z.string().describe('テーマの id (英小文字・数字・-)'),
         label: z.string().optional().describe('テーマの名前 (例: ACME 社内標準)'),
-        base: z.string().describe('土台にする同梱テーマ (default (標準) / jh-light (ライト) / jh-dark (ダーク) / jh-paper (白黒) / jh-old-paper (古紙) / jh-washi (和紙) / jh-kakejiku (掛け軸) / corporate / pop)'),
+        base: z.string().describe('土台にする同梱テーマ (default (標準) / dark (ダーク) / paper (白黒) / washi (和紙) / old-paper (古紙) / kakejiku (掛け軸) / corporate / pop)'),
         style: z.record(z.string(), z.string()).optional().describe('スタイルの選択肢 (heading / card / table / density / radius / cover / numbering / width)'),
         tokens: z.record(z.string(), z.string()).optional().describe('トークン (accent / accent-2 / bg / fg / font-heading など)'),
         parts: z.record(z.string(), z.record(z.string(), z.union([z.string(), z.boolean()]))).optional()

@@ -22,17 +22,19 @@
         "type": "string",
         "x-jh-edit": "inline"
       },
+      "view": {
+        "type": "string",
+        "enum": [
+          "side",
+          "slider"
+        ]
+      },
       "reveal": {
         "type": "string",
         "enum": [
           "step",
           "none"
         ]
-      },
-      "position": {
-        "type": "number",
-        "minimum": 0,
-        "maximum": 100
       }
     },
     "required": [
@@ -42,8 +44,8 @@
     "additionalProperties": false
   },
   "guide": {
-    "use": "改善前・改善後を重ねて、境界をドラッグして比べる。before / after に子ブロックを書く",
-    "avoid": "並べて読ませたい比較 (columns + card)",
-    "limits": "2 つの中身はできるだけ同じ大きさにする"
+    "use": "変える前と後。before / after に子ブロックを書く (画面・図・表・コードなど)。文書では左右に並べる。画像どうしとスライドでは重ねて、境界を動かして比べる (view: side / slider で決められる)",
+    "avoid": "案の比べ (table)。数値の前後 (chart の dumbbell)",
+    "limits": "2 つの中身はできるだけ同じ大きさ・同じ形にする"
   }
 }

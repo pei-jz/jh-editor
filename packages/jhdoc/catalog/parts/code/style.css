@@ -1,45 +1,33 @@
-/* jh-presentation の components.css から移した部分 */
-/* ---------------------------------------------------------------------
- * コード — <pre class="code"><code class="hl" data-lang="js"> (components.js がハイライト)
- * ------------------------------------------------------------------- */
-.code {
-  margin: 0;
-  padding: 36px 44px;
-  border-radius: var(--radius);
-  font-family: var(--font-mono);
-  font-size: 30px;
-  line-height: 1.6;
-  color: var(--code-fg);
-  background: var(--code-bg);
-  overflow: hidden;
-  white-space: pre;
-  tab-size: 2;
-  font-variant-ligatures: none;
-}
+/* code 部品の見た目: 上の細い帯に題・シェルの名前・コピー、下に中身。色はテーマ変数だけを使う */
+.jh-copy-box:has(> .code) { border-radius: min(var(--radius), 10px); overflow: hidden; color: var(--code-fg); background: var(--code-bg); }
+.code-head { display: flex; align-items: center; gap: 1em; padding: .3em .5em .3em 1.1em; font-size: 24px; color: var(--code-muted); background: color-mix(in srgb, var(--code-fg) 7%, var(--code-bg)); }
+.code-title { font-family: var(--font-mono); color: var(--code-fg); }
+.code-head .jh-copy { margin-left: auto; align-self: center; color: var(--code-fg); opacity: .8; }
+.code-head .jh-copy:hover { opacity: 1; background: color-mix(in srgb, var(--code-fg) 14%, transparent); }
+.code-head .jh-copy.is-done { color: var(--tok-s); }
+.code { margin: 0; padding: 32px 40px; font-family: var(--font-mono); font-size: 30px; line-height: 1.6; color: var(--code-fg); background: none; overflow: hidden; white-space: pre; tab-size: 2; font-variant-ligatures: none; }
 .code.is-sm { font-size: 24px; }
 .code .line { display: block; padding: 0 12px; margin: 0 -12px; border-radius: 4px; }
 .code .line.step.emph { opacity: 1; }
-.code .line.step.emph.current { background: color-mix(in srgb, var(--code-fg) 12%, transparent); box-shadow: inset 6px 0 0 var(--accent-3); }
-.code .line.marked { background: color-mix(in srgb, var(--code-fg) 10%, transparent); }
+.code .line.step.emph.current { background: color-mix(in srgb, var(--code-fg) 14%, transparent); }
+.code .line.marked { background: color-mix(in srgb, var(--code-fg) 14%, transparent); }
+/* 変更: 足した行と消した行。記号も残すので、色だけに頼らない */
+.code .line:is(.is-add, .is-del) { border-radius: 0; }
+.code .line.is-add { background: color-mix(in srgb, var(--success) 38%, transparent); }
+.code .line.is-del { background: color-mix(in srgb, var(--danger) 38%, transparent); }
+.code .line > .diff-sign { display: inline-block; width: 1.4em; user-select: none; color: var(--code-muted); }
+.code .line.is-add > .diff-sign { color: var(--tok-s); }
+.code .line.is-del > .diff-sign { color: var(--tok-n); }
 .code.numbered { counter-reset: ln; }
-.code.numbered .line::before {
-  counter-increment: ln;
-  content: counter(ln);
-  display: inline-block;
-  width: 2em;
-  margin-right: 1em;
-  text-align: right;
-  color: var(--code-muted);
-}
-.code-title {
-  display: inline-block;
-  margin-bottom: 12px;
-  font-family: var(--font-mono);
-  font-size: 26px;
-  color: var(--muted);
-}
+.code.numbered .line::before { counter-increment: ln; content: counter(ln); display: inline-block; width: 2em; margin-right: 1em; text-align: right; color: var(--code-muted); }
+.code .jh-var { color: inherit; background: color-mix(in srgb, var(--tok-f) 34%, transparent); box-shadow: inset 0 -1px 0 var(--tok-f); }
 .tok-k { color: var(--tok-k); }
 .tok-s { color: var(--tok-s); }
 .tok-n { color: var(--tok-n); }
 .tok-c { color: var(--tok-c); font-style: italic; }
 .tok-f { color: var(--tok-f); }
+/* 実行すると出る結果 */
+.code-out { margin-top: .5em; padding-left: 1.1em; font-size: 26px; }
+.code-out-label { font-size: .88em; font-weight: 700; color: var(--muted); }
+.jh-doc .code-head { font-size: .8em; }
+.jh-doc .code-out { font-size: .9em; }

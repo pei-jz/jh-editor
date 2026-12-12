@@ -4,7 +4,7 @@
   items:
     - id: sample-proc-1
       title: 版の番号を上げる
-      body: 3 つのファイルの版を揃える
+      text: 3 つのファイルの版を揃える
       check: 同じ番号になっている
     - id: sample-proc-2
       title: gh にログインしているか確かめる

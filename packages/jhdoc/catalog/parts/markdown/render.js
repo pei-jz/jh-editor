@@ -1,5 +1,5 @@
-// markdown 部品 (自由なブロック): 決まった部品で書けない内容を Markdown で書く。
-// HTML は ctx.el / ctx.inline などでだけ作る (文字列はすべてエスケープされる)。生の HTML は文字のまま出る。
+// markdown 部品: データ → HTML。同じ入力からは必ず同じ文字列を返す (時刻・乱数を使わない)
+// HTML は ctx.el / ctx.text / ctx.inline などでだけ作る (文字列はすべてエスケープされる)
 // 同じ入力からは必ず同じ文字列を返す (時刻・乱数を使わない)。
 //
 // 読む書き方 (ブロック): 見出し (#)・段落・箇条書き (- * + / 1.)・入れ子・チェック ([ ] [x])・引用 (>)・
@@ -158,7 +158,7 @@ function renderTree(nodes, ctx) {
 }
 
 export default function render(b, ctx) {
-  const lines = String(b.md || '').replace(/\r\n?/g, '\n').split('\n');
+  const lines = String(b.text || '').replace(/\r\n?/g, '\n').split('\n');
   return ctx.el('div', { root: true, class: 'jh-md' },
-    ctx.el('div', { class: 'md-body', field: 'md', 'data-jh-multi': '', 'data-jh-free': '' }, renderTree(parseBlocks(lines), ctx)));
+    ctx.el('div', { class: 'md-body', field: 'text', 'data-jh-multi': '', 'data-jh-free': '' }, renderTree(parseBlocks(lines), ctx)));
 }

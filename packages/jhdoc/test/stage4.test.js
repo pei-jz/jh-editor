@@ -41,11 +41,11 @@ describe('ひな形 (仕様 15 章)', () => {
     }
   });
 
-  it('ひな形の題・既定のスタイル・初版の改訂履歴が文書に入る', () => {
-    const d = docFromBlueprint(findBlueprint('design-doc'), { title: '基本設計', docNo: 'D-1', date: '2026-12-05' });
+  it('ひな形の題・担当・初版の改訂履歴が文書に入る。見た目は決めず、テーマに任せる', () => {
+    const d = docFromBlueprint(findBlueprint('design-doc'), { title: '基本設計', docNo: 'D-1', owner: '設計課', date: '2026-12-05' });
     expect(d.type).toBe('document');
-    expect(d.theme.style).toEqual({ heading: 'numbered-box' });
-    expect(d.meta).toMatchObject({ title: '基本設計', docNo: 'D-1', status: 'draft', version: '0.1' });
+    expect(d.theme).toEqual({ base: 'default' });
+    expect(d.meta).toMatchObject({ title: '基本設計', docNo: 'D-1', owner: '設計課', status: 'draft', version: '0.1' });
     expect(d.meta.revisions[0]).toMatchObject({ version: '0.1', date: '2026-12-05' });
     const slides = docFromBlueprint(findBlueprint('proposal'), { title: '導入の提案' });
     expect(slides.body[0]).toMatchObject({ layout: 'title', title: '導入の提案' });

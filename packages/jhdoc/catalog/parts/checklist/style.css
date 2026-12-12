@@ -1,6 +1,6 @@
 /* checklist 部品の見た目。色はテーマ変数だけを使う */
-.jh-check-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5em; }
-.jh-check-item { padding: .55em .8em; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); break-inside: avoid; }
+.jh-check-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.jh-check-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 1.2em; padding: .5em .1em; border-bottom: 1px solid var(--border); break-inside: avoid; }
 .jh-check-label { display: flex; align-items: flex-start; gap: .7em; cursor: default; }
 .is-interactive .jh-check-label { cursor: pointer; }
 .jh-check-input { position: absolute; opacity: 0; width: 1px; height: 1px; }
@@ -9,8 +9,10 @@
 .jh-check-input:checked + .jh-check-box::after { content: ""; position: absolute; left: .32em; top: .08em; width: .3em; height: .6em; border: solid var(--on-accent); border-width: 0 .14em .14em 0; transform: rotate(45deg); }
 .jh-check-input:focus-visible + .jh-check-box { outline: 3px solid var(--accent); outline-offset: 2px; }
 .jh-check-input:checked ~ .jh-check-text { color: var(--muted); }
-.jh-check-req { margin-left: .6em; font-size: .7em; }
-.jh-check-detail { margin: .3em 0 0 1.85em; font-size: .9em; color: var(--muted); }
+.jh-check-req { margin-left: .7em; font-size: .8em; font-weight: 700; color: color-mix(in srgb, var(--danger) 80%, var(--fg)); }
+.jh-check-who { display: flex; align-items: baseline; gap: 1em; font-size: .9em; color: var(--muted); }
+.jh-check-due { min-width: 4em; text-align: right; font-variant-numeric: tabular-nums; }
+.jh-check-detail { grid-column: 1 / -1; margin: .1em 0 0 1.85em; font-size: .9em; color: var(--muted); }
 .jh-check-actions { display: flex; align-items: center; gap: 1em; margin-top: .8em; }
 .jh-check-copy { font: inherit; font-size: .9em; padding: .35em 1em; border: 1px solid var(--accent); border-radius: var(--radius); color: var(--accent); background: var(--bg); cursor: pointer; }
 .jh-check-status { font-size: .85em; color: var(--muted); }

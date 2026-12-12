@@ -51,9 +51,8 @@ body:
     children:
       - id: arch-diagram
         part: diagram
-        data:
-          nodes: [{ id: a, label: A }, { id: b, label: B }]
-          edges: [{ from: a, to: b }]
+        nodes: [{ id: a, label: A }, { id: b, label: B }]
+        edges: [{ from: a, to: b }]
 `;
     expect(html(parseSource(src))).toBe(html(parseSource(src)));
   });
@@ -87,7 +86,7 @@ describe('読み込み (YAML)', () => {
 
 describe('検証の誤り', () => {
   it('正しい文書は誤りなし', () => {
-    expect(errorsOf(deck([{ id: 'c', part: 'card', title: 'x', body: 'y' }]))).toEqual([]);
+    expect(errorsOf(deck([{ id: 'c', part: 'card', title: 'x', text: 'y' }]))).toEqual([]);
   });
 
   it('カタログにない部品', () => {
@@ -136,7 +135,7 @@ describe('検証の誤り', () => {
   it('caption の付いた図への番号の参照は通り、「図 n」に置き換わる', () => {
     const doc = deck([
       { id: 'ref', part: 'text', text: '[](#fig) を見る' },
-      { id: 'fig', part: 'diagram', caption: '構成', data: { nodes: [{ id: 'a' }] } },
+      { id: 'fig', part: 'diagram', caption: '構成', nodes: [{ id: 'a' }] },
     ]);
     expect(errorsOf(doc)).toEqual([]);
     expect(html(doc)).toContain('<a href="#fig" class="jh-ref">図 1</a>');
@@ -178,11 +177,11 @@ describe('エスケープ (データの HTML は HTML にならない)', () => {
   it('どの部品に書いても、<script> と on* 属性は文字のまま出る', () => {
     const doc = deck([
       { id: 't', part: 'text', text: evil },
-      { id: 'c', part: 'card', title: 'a<b>', body: evil },
+      { id: 'c', part: 'card', title: 'a<b>', text: evil },
       { id: 'tb', part: 'table', columns: [evil], rows: [[evil]] },
       { id: 'l', part: 'list', items: [evil, { text: evil, items: [evil] }] },
       { id: 'cd', part: 'code', code: `</code></pre>${evil}` },
-      { id: 'tl', part: 'timeline', items: [{ when: evil, what: evil, desc: evil }] },
+      { id: 'tl', part: 'timeline', items: [{ when: evil, label: evil, text: evil }] },
     ]);
     doc.body[0].notes = evil;
     doc.meta.title = evil;
@@ -198,14 +197,13 @@ describe('エスケープ (データの HTML は HTML にならない)', () => {
   });
 
   it('図の部品の JSON から </script> で抜け出せず、元のデータに戻せる', () => {
-    const data = { nodes: [{ id: 'a', label: '</script><script>alert(1)</script>', detail: '<b>太字にならない</b>\n2 行目' }] };
-    const out = html(deck([{ id: 'd', part: 'diagram', data }]));
+    const data = { nodes: [{ id: 'a', label: '</script><script>alert(1)</script>', text: '<b>太字にならない</b>\n2 行目' }] };
+    const out = html(deck([{ id: 'd', part: 'diagram', ...data }]));
     const d = new JSDOM(out).window.document;
     const script = d.querySelector('.diagram > script[type="application/json"]');
     const parsed = JSON.parse(script.textContent);
     expect(parsed.nodes[0].label).toBe(data.nodes[0].label);
-    // detail は diagrams.js が HTML として入れるので、エスケープ済みの文字にしてから渡す
-    expect(parsed.nodes[0].detail).toBe('&lt;b&gt;太字にならない&lt;/b&gt;<br>2 行目');
+    expect(parsed.nodes[0].text).toBe(data.nodes[0].text); // 図の実行部品は、いつも文字として入れる
     expect(d.querySelectorAll('script').length).toBe(5);
   });
 
@@ -226,7 +224,7 @@ describe('エスケープ (データの HTML は HTML にならない)', () => {
   });
 
   it('field を付けた要素に data-jh-id / data-jh-field が付く', () => {
-    const out = html(deck([{ id: 'c', part: 'card', title: 'T', body: 'B' }]));
+    const out = html(deck([{ id: 'c', part: 'card', title: 'T', text: 'B' }]));
     expect(out).toContain('<h3 data-jh-id="c" data-jh-field="title">T</h3>');
     expect(out).toMatch(/<div data-jh-id="c" data-jh-part="card" class="card">/);
   });
@@ -266,14 +264,18 @@ describe('出力の中身', () => {
   it('使った部品の CSS と、図を使ったときだけ図の実行部品を入れる', () => {
     const plain = html(deck([{ id: 't', part: 'text', text: 'x' }]));
     expect(plain).not.toContain('/* part: card */');
-    expect(plain).not.toContain('renderDiagram');
-    const withFig = html(deck([{ id: 'c', part: 'card' }, { id: 'd', part: 'chart', data: { labels: ['a'], series: [{ data: [1] }] } }]));
+    expect(plain).not.toContain('JhFigures');
+    const withFig = html(deck([{ id: 'c', part: 'card' }, { id: 'd', part: 'chart', labels: ['a'], series: [{ values: [1] }] }]));
     expect(withFig).toContain('/* part: card */');
-    expect(withFig).toContain('renderDiagram');
+    expect(withFig).toContain('JhFigures');
   });
 
-  it('stats は stat の見た目を借りる (part.json の uses)', () => {
-    expect(html(deck([{ id: 's', part: 'stats', items: [{ value: 1200 }] }]))).toContain('/* part: stat */');
+  it('ほかの部品の見た目を借りる (part.json の uses)。立体の図の仕組みは、使うブロックがあるときだけ入れる', () => {
+    const rev = { ...doc([{ id: 'r', part: 'revision-history' }]), meta: { title: 't', version: '1.0', revisions: [{ version: '1.0', date: '2026-01-01', summary: 'x' }] } };
+    expect(html(rev)).toContain('/* part: table */');
+    const layers = { id: 'l', part: 'layers', layers: [{ label: 'a' }, { label: 'b' }] };
+    expect(html(deck([layers]))).not.toContain('JhIso = {');
+    expect(html(deck([{ ...layers, view: '3d' }]))).toContain('JhIso = {');
   });
 
   it('ステップは .step と data-step、発表者ノートは aside.notes になる', () => {
@@ -300,12 +302,24 @@ describe('出力の中身', () => {
 });
 
 describe('部品カタログの規則', () => {
-  it('仕様 5.1〜5.4 と 5.6 の部品がそろっている', () => {
+  it('役割の重なる部品を持たない (なくした部品は、代わりの書き方を知らせる)', () => {
     expect([...catalog.parts.keys()].sort()).toEqual([
-      'callout', 'card', 'chart', 'checklist', 'code', 'columns', 'command', 'compare', 'deflist', 'diagram', 'er-diagram', 'flow', 'glossary',
-      'group', 'heading', 'html', 'image', 'keypoints', 'layers', 'list', 'markdown', 'more', 'placeholder', 'procedure', 'quote', 'revision-history', 'screen-layers', 'section', 'seq-diagram',
-      'slide', 'stack3d', 'stat', 'stats', 'swimlane', 'system-map', 'table', 'tabs', 'terminal', 'text', 'timeline', 'toc', 'vars',
+      'callout', 'card', 'chart', 'checklist', 'code', 'columns', 'compare', 'diagram', 'er-diagram', 'flow', 'glossary', 'group', 'html', 'image', 'keypoints', 'layers', 'list',
+      'markdown', 'more', 'placeholder', 'procedure', 'revision-history', 'section', 'seq-diagram', 'slide', 'stats', 'swimlane', 'table', 'tabs', 'text', 'timeline', 'toc', 'vars',
     ]);
+    expect(errorsOf(deck([{ id: 'x', part: 'deflist', items: [] }]))[0].message).toContain('代わりに 2 列の table');
+    expect(errorsOf(deck([{ id: 'x', part: 'system-map' }]))[0].message).toContain('diagram');
+  });
+
+  it('説明は text、並べる項目の名前は label、題は title にそろえる', () => {
+    const names = (schema, root, out = new Set(), depth = 0) => {
+      const s = schema?.$ref ? root.$defs[schema.$ref.split('/').pop()] : schema;
+      if (!s || depth > 8) return out;
+      for (const [k, v] of Object.entries(s.properties || {})) { out.add(k); names(v, root, out, depth + 1); }
+      for (const x of [s.items, ...(s.anyOf || [])]) if (x) names(x, root, out, depth + 1);
+      return out;
+    };
+    for (const part of catalog.parts.values()) for (const k of ['desc', 'detail', 'body', 'md', 'term', 'what', 'help', 'data', 'shell']) expect([...names(part.schema, part.schema)], part.name).not.toContain(k);
   });
 
   it('どの部品も additionalProperties: false と、guide の use / avoid を持つ', () => {

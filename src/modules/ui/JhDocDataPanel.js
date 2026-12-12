@@ -1,5 +1,5 @@
 /**
- * JhDocDataPanel.js — 図・グラフのブロックの data を、表の形で直す画面 (JH Doc 表示の下の枠)。
+ * JhDocDataPanel.js — 図・グラフのブロックのデータを、表の形で直す画面 (JH Doc 表示の下の枠)。
  *
  * 形は utils/JhDocData.js が部品の schema から作る。ここは入力の枠を並べ、
  * 変えた値を patch の set にして onOps に渡すだけ (書き込みと描き直しは JhDocView)。
@@ -18,11 +18,11 @@ let listSeq = 0;
 export function renderDataPanel(body, { block, def, onOps, all = false, onToggleAll = null }) {
     const active = document.activeElement;
     const focusPath = active && body.contains(active) ? active.getAttribute('data-path') : null;
-    const full = dataModel(def, block.data);
+    const full = dataModel(def, block);
     if (!full) { body.replaceChildren(); return false; }
     const model = visibleModel(full, all);
     const id = block.id;
-    const data = block.data || {};
+    const data = block;
 
     const input = (col, value, path, onCommit, list) => {
         let el;
@@ -70,7 +70,7 @@ export function renderDataPanel(body, { block, def, onOps, all = false, onToggle
     };
 
     const parts = [];
-    // data の直下の値 (向き・グラフの種類・単位など)
+    // ブロックに直接書く値 (向き・グラフの種類・単位など)
     if (model.scalars.length) {
         const sec = document.createElement('div');
         sec.className = 'jhdoc-data-scalars';
@@ -79,7 +79,7 @@ export function renderDataPanel(body, { block, def, onOps, all = false, onToggle
             l.className = 'jhdoc-data-scalar';
             const name = document.createElement('span');
             name.textContent = col.key;
-            l.append(name, input({ ...col, required: false }, col.value, `data.${col.key}`, (text) => onOps([cellOp(id, null, null, col, text)])));
+            l.append(name, input({ ...col, required: false }, col.value, col.key, (text) => onOps([cellOp(id, null, null, col, text)])));
             sec.append(l);
         }
         parts.push(sec);
@@ -106,7 +106,7 @@ export function renderDataPanel(body, { block, def, onOps, all = false, onToggle
             for (const c of list.columns) {
                 const td = document.createElement('td');
                 const v = list.strings ? row : row && row[c.key];
-                const el = input(c, v, list.strings ? `data.${list.key}.${i}` : `data.${list.key}.${i}.${c.key}`,
+                const el = input(c, v, list.strings ? `${list.key}.${i}` : `${list.key}.${i}.${c.key}`,
                     (text) => onOps([cellOp(id, list, i, c, text)]), list);
                 td.append(el);
                 if (el._jhList) td.append(el._jhList);

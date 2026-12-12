@@ -7,7 +7,7 @@
   "schema": {
     "type": "object",
     "properties": {
-      "md": {
+      "text": {
         "type": "string",
         "x-jh-edit": "block",
         "x-jh-format": "markdown",
@@ -15,7 +15,7 @@
       }
     },
     "required": [
-      "md"
+      "text"
     ],
     "additionalProperties": false
   },

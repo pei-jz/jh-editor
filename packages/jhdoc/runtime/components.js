@@ -53,8 +53,8 @@
   function tokenize(text, lang) {
     var parts = [];
     if (lang.block) parts.push('(\\/\\*[\\s\\S]*?\\*\\/)');
-    else parts.push('(?!)');
-    parts.push(lang.line ? '(' + reEsc(lang.line) + '.*)' : '(?!)');
+    else parts.push('((?!))'); // 番号がずれないよう、使わない種類も組にしておく
+    parts.push(lang.line ? '(' + reEsc(lang.line) + '.*)' : '((?!))');
     parts.push('("(?:\\\\.|[^"\\\\\\n])*"|\'(?:\\\\.|[^\'\\\\\\n])*\'|`(?:\\\\.|[^`\\\\])*`)');
     parts.push('(\\b\\d+(?:\\.\\d+)*\\b)'); // 0.1.2 のような版番号も 1 つの数にする
     parts.push('([A-Za-z_$][\\w$]*)');
@@ -110,7 +110,12 @@
   var codeSeq = 0;
   function highlight(code) {
     var lang = LANGS[(code.getAttribute('data-lang') || '').toLowerCase()] || { kw: '' };
-    var text = dedent(code.textContent);
+    var text = dedent(code.textContent), signs = null;
+    if (code.hasAttribute('data-diff')) { // 変更: 行の頭の + - は外して色分けし、描くときに戻す
+      var rows = text.split('\n'), spaced = rows.every(function (l) { return !l || /^[+\- ]/.test(l); }); // 変わらない行の頭に空白を置く書き方も読む
+      signs = rows.map(function (l) { return /^[+-]/.test(l) ? l[0] : ''; });
+      text = rows.map(function (l, i) { return signs[i] || spaced ? l.slice(1) : l; }).join('\n');
+    }
     var lines = toLines(tokenize(text, lang));
     var id = 'code' + (++codeSeq);
     var stepOf = {}; // 行番号 → ステップラベル
@@ -130,7 +135,10 @@
 
     code.innerHTML = lines.map(function (html, i) {
       var n = i + 1, cls = 'line';
-      var attr = '';
+      var attr = '', sign = signs && signs[i];
+      if (sign === '+') cls += ' is-add';
+      if (sign === '-') cls += ' is-del';
+      if (signs) html = '<span class="diff-sign">' + (sign || ' ') + '</span>' + html;
       if (stepOf[n]) { cls += ' step emph'; attr = ' data-step="' + stepOf[n] + '"'; }
       if (marked[n]) cls += ' marked';
       return '<span class="' + cls + '"' + attr + '>' + (html || ' ') + '</span>';

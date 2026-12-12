@@ -257,7 +257,7 @@ export function render(docIn, catalog, { baseDir, brand = null, source = true, s
     }
     const oldStyle = resolveStyle(compare, custom);
     const oldNums = computeNumbers(compare, catalog, { numbering: oldStyle.numbering });
-    state.oldState = { doc: compare, catalog, style: oldStyle, numbers: oldNums.map, sections: oldNums.sections, usedParts: state.usedParts };
+    state.oldState = { doc: compare, runtimes: state.runtimes, catalog, style: oldStyle, numbers: oldNums.map, sections: oldNums.sections, usedParts: state.usedParts };
   };
   if (compare) diff = diffDocs(compare, docIn, catalog);
   // ブラウザで描くときも、使う部品 (CSS と実行部品) を決めるためにここで一度描く
@@ -265,13 +265,13 @@ export function render(docIn, catalog, { baseDir, brand = null, source = true, s
 
   // 使った部品の CSS と、共有の実行部品 (catalog.json の runtimes)。並びはカタログの順で一定にする
   const partCss = [];
-  const runtimes = new Set();
-  // part.json の uses: 見た目を借りる部品 (stats は stat の CSS を使う)
+  const runtimes = new Set(state.runtimes);
+  // part.json の uses: 見た目を借りる部品 (revision-history は table の CSS を使う)
   for (const name of [...state.usedParts]) for (const dep of catalog.parts.get(name).uses || []) state.usedParts.add(dep);
   for (const [name, part] of catalog.parts) {
     if (!shared && !state.usedParts.has(name)) continue; // shared は全部の部品を入れる (どの文書からも同じファイルを使う)
     if (part.css) partCss.push(minify ? readPkg('catalog', 'parts', name, 'style.css') : `/* part: ${name} */\n${part.css}`);
-    for (const r of part.runtime || []) runtimes.add(r);
+    if (shared) for (const r of part.runtime || []) runtimes.add(r.name || r);
   }
   const runtimeCss = [], runtimeJs = [];
   for (const [name, rt] of Object.entries(catalog.runtimes)) {

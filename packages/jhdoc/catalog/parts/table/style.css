@@ -8,3 +8,7 @@
 .table tr.is-accent td { background: var(--accent-soft); }
 .table .text-center { text-align: center; }
 .table .text-right { text-align: right; }
+/* 2 列の表: 左の列を見出しにする */
+.table.is-pair tbody th { width: 28%; min-width: 7em; font-size: 1em; color: var(--fg); vertical-align: top; }
+/* 数の列は桁をそろえる */
+.table td { font-variant-numeric: tabular-nums; }

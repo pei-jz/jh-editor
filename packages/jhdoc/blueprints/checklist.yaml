@@ -3,7 +3,6 @@ id: checklist
 label: チェックリスト
 type: document
 style:
-  card: outline
   density: compact
 use: 作業の前後に確かめる項目を、まとまりごとに漏れなく並べる
 rules:

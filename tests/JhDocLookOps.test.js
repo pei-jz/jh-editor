@@ -57,13 +57,11 @@ describe('changing the look of a document', () => {
 });
 
 describe('the themes offered in the look panel', () => {
-    it('leaves out the overlapping ones, which documents can still use', async () => {
+    it('lists every built-in theme, the standard one first', async () => {
         const { selectable, builtin } = await themeChoices(null);
-        expect(selectable).toEqual(['default', 'jh-light', 'jh-dark', 'jh-paper', 'jh-old-paper', 'jh-washi', 'jh-kakejiku', 'corporate', 'pop']);
-        for (const id of ['dark', 'mono']) {
-            expect(builtin).toContain(id);
-            const r = await buildDoc(DOC.replace('base: corporate', `base: ${id}`), null);
-            expect(r.errors).toEqual([]);
-        }
+        expect(selectable).toEqual(['default', 'dark', 'paper', 'washi', 'old-paper', 'kakejiku', 'corporate', 'pop']);
+        expect([...builtin].sort()).toEqual([...selectable].sort());
+        const r = await buildDoc(DOC.replace('base: corporate', 'base: kakejiku'), null);
+        expect(r.errors).toEqual([]);
     }, 30000);
 });

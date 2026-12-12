@@ -1,7 +1,9 @@
 - id: sample-seq
   part: seq-diagram
-  data:
-    participants: [ブラウザ, API]
-    messages:
-      - { from: ブラウザ, to: API, label: ログイン }
-      - { from: API, to: ブラウザ, label: 結果, type: return }
+  caption: ログインのやり取り
+  participants: [ブラウザ, API, DB]
+  messages:
+    - { from: ブラウザ, to: API, label: ログイン, text: メールとパスワードを送る }
+    - { from: API, to: DB, label: 利用者を探す }
+    - { from: DB, to: API, label: 利用者, type: return }
+    - { from: API, to: ブラウザ, label: トークン, type: return, text: 1 時間で切れる }

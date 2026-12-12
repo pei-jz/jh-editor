@@ -38,7 +38,7 @@
   },
   "guide": {
     "use": "短い文・一言のメッセージ。size: huge で大きな一言",
-    "avoid": "箇条書き (list)・注意書き (callout)・長い段落",
+    "avoid": "箇条書き (list)・注意書き (callout)・長い段落 (markdown)",
     "limits": "2〜3 行まで"
   }
 }

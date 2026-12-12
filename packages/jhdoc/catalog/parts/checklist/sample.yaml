@@ -2,5 +2,5 @@
   part: checklist
   interactive: true
   items:
-    - { id: sample-check-1, text: 版の番号が一致している, required: true }
-    - { id: sample-check-2, text: リリースノートを書いた, detail: scratch/release/ に置く }
+    - { id: sample-check-1, label: 版の番号が一致している, required: true, owner: 開発, due: 4/3 }
+    - { id: sample-check-2, label: リリースノートを書いた, text: 変えたことと、使う人がすることを書く, owner: 企画, due: 4/5 }

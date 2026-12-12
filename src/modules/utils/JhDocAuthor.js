@@ -70,7 +70,7 @@ export function copyPrompt({ kind, blueprint = null, request, reader = '', mater
 /** 部品の一覧を、使いどころと見本で渡す (見本があれば、書き方の細かい決まりを全部書かずに済む) */
 function partsGuide(catalog, files, type) {
     const forbid = new Set((catalog.types[type] && catalog.types[type].forbid) || []);
-    return [...catalog.parts.values()].filter((p) => !p.custom && !forbid.has(p.name) && !['placeholder', 'stack3d', 'html', 'image'].includes(p.name)).map((p) => {
+    return [...catalog.parts.values()].filter((p) => !p.custom && !forbid.has(p.name) && !['placeholder', 'html', 'image'].includes(p.name)).map((p) => {
         const g = p.guide || {};
         const sample = (files[`catalog/parts/${p.name}/sample.yaml`] || '').trim();
         return [`## ${p.name}`, `使う: ${g.use || ''}`, g.avoid ? `避ける: ${g.avoid}` : '', g.limits ? `量: ${g.limits}` : '', g.keys ? `キー: ${g.keys}` : '',
@@ -86,8 +86,8 @@ export async function authorPrompt({ kind, blueprint = null, request, reader = '
     const { EMPHASIS, GUIDE_RULES } = engine;
     const choices = blueprint ? [blueprint] : blueprintsOf(kind, blueprints);
     const shape = slides
-        ? 'jhdoc: 1\ntype: slides\ncatalog: 1\nmeta:\n  title: 題\n  lang: ja\n  status: draft\n  focus:\n    reader: 読む人\n    goal: 読んだ人にしてほしいこと\n    points:\n      - { text: 要点を言い切る文, at: 根拠のスライドか図の id }\ntheme: { base: jh-light }\nbody:\n  - { id: cover, part: slide, layout: title, title: 題 }\n  - id: points\n    part: slide\n    title: 要点\n    children:\n      - { id: keypoints, part: keypoints }\n  - id: s-1\n    part: slide\n    title: 言いたいことを言い切る題\n    children: []'
-        : 'jhdoc: 1\ntype: document\ncatalog: 1\nmeta:\n  title: 題\n  lang: ja\n  status: draft\n  focus:\n    reader: 読む人\n    goal: 読んだ人にしてほしいこと\n    points:\n      - { text: 要点を言い切る文, at: 根拠の章か図の id }\ntheme: { base: jh-light }\nbody:\n  - { id: keypoints, part: keypoints }\n  - id: s-1\n    part: section\n    title: 章の題\n    lead: その章の結論を 1 文で\n    children: []';
+        ? 'jhdoc: 1\ntype: slides\ncatalog: 1\nmeta:\n  title: 題\n  lang: ja\n  status: draft\n  focus:\n    reader: 読む人\n    goal: 読んだ人にしてほしいこと\n    points:\n      - { text: 要点を言い切る文, at: 根拠のスライドか図の id }\ntheme: { base: default }\nbody:\n  - { id: cover, part: slide, layout: title, title: 題 }\n  - id: points\n    part: slide\n    title: 要点\n    children:\n      - { id: keypoints, part: keypoints }\n  - id: s-1\n    part: slide\n    title: 言いたいことを言い切る題\n    children: []'
+        : 'jhdoc: 1\ntype: document\ncatalog: 1\nmeta:\n  title: 題\n  lang: ja\n  status: draft\n  focus:\n    reader: 読む人\n    goal: 読んだ人にしてほしいこと\n    points:\n      - { text: 要点を言い切る文, at: 根拠の章か図の id }\ntheme: { base: default }\nbody:\n  - { id: keypoints, part: keypoints }\n  - id: s-1\n    part: section\n    title: 章の題\n    lead: その章の結論を 1 文で\n    children: []';
     return [
         `JH Doc の${slides ? 'スライド' : '文書'}を 1 つ書いてください。JH Doc は、決まった部品を YAML のデータで並べる資料の形式です。HTML や CSS は書けません。`,
         brief({ request, reader }),
@@ -117,15 +117,17 @@ export function docFromReply(reply) {
  * @returns {Promise<{ text: string, errors: object[], warnings: object[] }>} errors が残っていても、書けた所までは返す
  */
 export async function writeWithAi(o, ask, onStep = () => {}) {
+    const { engine, catalog } = await loadEngine();
     const first = await authorPrompt(o);
     let prompt = first, best = null;
     for (let tries = 1; tries <= MAX_TRIES; tries++) {
         onStep({ tries, errors: best ? best.errors.length : 0 });
-        const text = docFromReply(await ask(prompt));
+        let text = docFromReply(await ask(prompt));
         if (!text) {
             prompt = `${first}\n\n# やり直し\n前の返事は文書の形になっていませんでした。jhdoc: 1 で始まる YAML を、1 つの \`\`\`yaml の囲みで返してください。`;
             continue;
         }
+        text = engine.tidySource(text, catalog).text; // 似た名前 (desc など) は、書き直しを頼まずにここで直す
         const r = await buildDoc(text, o.path || null);
         if (!best || r.errors.length <= best.errors.length) best = { text, errors: r.errors, warnings: r.warnings };
         if (!r.errors.length) break;

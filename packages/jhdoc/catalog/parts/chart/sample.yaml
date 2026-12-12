@@ -1,7 +1,8 @@
 - id: sample-chart
   part: chart
-  data:
-    type: bar
-    labels: [4月, 5月, 6月]
-    series: [{ name: 件数, data: [42, 40, 38] }]
-    unit: 件
+  caption: 6 月の問い合わせは 4 月の半分まで減った
+  type: bar
+  labels: [4 月, 5 月, 6 月]
+  series: [{ label: 件数, values: [42, 33, 21] }]
+  unit: 件
+  highlight: [6 月]

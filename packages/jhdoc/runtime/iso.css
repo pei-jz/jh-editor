@@ -38,7 +38,6 @@
 .iso-ctl input { width: 7.5em; accent-color: var(--accent); }
 .iso-say { padding: 0 .95em .8em; font-size: .92em; }
 .iso-say:empty { display: none; }
-.iso-step { display: none; }
 
 .iso-details { margin: 0; padding: .7em 1em .7em 1.2em; list-style: none; }
 .iso-details span { margin-left: .8em; color: var(--muted); }
@@ -66,15 +65,16 @@
 /* 流れのボタンは図の上に 1 列で、説明は図の高さを削らないよう右下に重ねる */
 .slide .iso { position: relative; background: none; }
 .slide .iso > .iso-ctl { order: -1; padding: 0; border: 0; font-size: 22px; }
-.slide .smap-stage > .iso-ctl { position: absolute; left: 0; bottom: 0; z-index: 2; padding: 0; font-size: 22px; }
+.slide .fl-solid > .iso-ctl { position: absolute; left: 0; bottom: 0; z-index: 2; padding: 0; font-size: 22px; }
 .slide .iso-ctl label { display: none; }
 .slide .iso-choice { background: var(--bg); }
 .deck-print-mode .slide .iso > :is(.iso-flows, .iso-details, .iso-list) { display: none !important; } /* 1 枚の高さに収める */
 .slide .iso-say { position: absolute; right: 0; bottom: 0; max-width: 34%; padding: 0; font-size: 26px; text-align: right; }
 .slide .iso-svg { height: 100%; }
-.slide .smap-stage > .iso-stage { display: flex; }
-.slide .system-map[data-view="3d"] .smap-stage { border: 0; }
-.slide .system-map[data-view="3d"] .smap-stage > .iso-ctl { border: 0; }
+.slide .fl-solid { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.slide .fl-solid > .iso-stage { flex: 1; min-height: 0; display: flex; }
+/* 箱と線の図の立体 (diagram-flow.js): 平らな図と同じく、枠は付けない */
+.fl-solid > .iso-ctl { padding: .2em 0 0; }
 @media print {
   .iso-ctl { display: none !important; }
   .iso { break-inside: avoid; }

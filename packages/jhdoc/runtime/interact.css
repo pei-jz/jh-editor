@@ -1,8 +1,7 @@
 /* 読む人が操作する部品の共有の見た目 (catalog.json の runtimes.interact)
  * 文書 (本文の大きさ) を基準にし、スライドでは em で大きくなる */
 
-/* ---- コマンド (command 部品・procedure の run) ---------------------------------- */
-.jh-cmd { display: grid; gap: .3em; }
+/* ---- 手順の中のコマンド (procedure の run) ---------------------------------- */
 .jh-cmd-box { display: flex; align-items: center; gap: .4em; padding: .15em .25em .15em .7em; border-radius: 6px; background: var(--surface); }
 .jh-cmd-box > .jh-cmd-title { flex: none; max-width: 12em; padding-right: .7em; border-right: 1px solid var(--border); }
 .jh-cmd-title { color: var(--muted); font-size: .88em; }

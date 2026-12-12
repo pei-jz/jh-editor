@@ -1,23 +1,22 @@
 - id: sample-swimlane
   part: swimlane
-  caption: 注文の流れ
-  data:
-    lanes:
-      - { id: customer, label: 顧客 }
-      - { id: sales, label: 営業 }
-      - { id: system, label: 受注システム, kind: system }
-    nodes:
-      - { id: start, lane: customer, kind: start }
-      - { id: order, lane: customer, label: 注文する }
-      - { id: check, lane: sales, label: 在庫を確認, kind: decision, detail: 在庫は毎朝更新される }
-      - { id: register, lane: system, label: 受注を登録 }
-      - { id: end, lane: system, kind: end }
-    edges:
-      - { from: start, to: order }
-      - { from: order, to: check }
-      - { from: check, to: register, label: あり }
-      - { from: check, to: order, label: なし }
-      - { from: register, to: end }
-    steps:
-      - { note: 全体 }
-      - { focus: [check], note: 在庫がなければ顧客に戻す }
+  caption: 在庫がなければ顧客に戻る
+  lanes:
+    - { id: customer, label: 顧客 }
+    - { id: sales, label: 営業 }
+    - { id: system, label: 受注システム, kind: system }
+  nodes:
+    - { id: start, lane: customer, kind: start }
+    - { id: order, lane: customer, label: 注文する }
+    - { id: check, lane: sales, label: 在庫を確認, kind: decision, text: 在庫は毎朝更新される }
+    - { id: register, lane: system, label: 受注を登録 }
+    - { id: end, lane: system, kind: end }
+  edges:
+    - { from: start, to: order }
+    - { from: order, to: check }
+    - { from: check, to: register, label: あり }
+    - { from: check, to: order, label: なし }
+    - { from: register, to: end }
+  steps:
+    - { on: [order, check], text: 営業が注文の在庫を確かめる }
+    - { on: [check, register], text: 在庫があれば、そのまま登録する }

@@ -5,9 +5,6 @@
   "variants": [],
   "caption": null,
   "numberItems": "手順",
-  "uses": [
-    "callout"
-  ],
   "schema": {
     "type": "object",
     "properties": {
@@ -25,13 +22,12 @@
       "interactive": {
         "type": "boolean"
       },
-      "shell": {
+      "lang": {
         "type": "string",
         "enum": [
           "powershell",
           "cmd",
           "bash",
-          "sh",
           "text"
         ]
       }
@@ -55,7 +51,7 @@
             "minLength": 1,
             "x-jh-format": "inline-markup"
           },
-          "body": {
+          "text": {
             "type": "string",
             "x-jh-edit": "inline",
             "x-jh-format": "inline-markup"
@@ -66,11 +62,6 @@
             "x-jh-asset": true
           },
           "caution": {
-            "type": "string",
-            "x-jh-edit": "inline",
-            "x-jh-format": "inline-markup"
-          },
-          "check": {
             "type": "string",
             "x-jh-edit": "inline",
             "x-jh-format": "inline-markup"
@@ -87,6 +78,11 @@
             "x-jh-edit": "block"
           },
           "expectNote": {
+            "type": "string",
+            "x-jh-edit": "inline",
+            "x-jh-format": "inline-markup"
+          },
+          "check": {
             "type": "string",
             "x-jh-edit": "inline",
             "x-jh-format": "inline-markup"
@@ -112,17 +108,16 @@
             "minLength": 1,
             "x-jh-edit": "block"
           },
-          "shell": {
+          "lang": {
             "type": "string",
             "enum": [
               "powershell",
               "cmd",
               "bash",
-              "sh",
               "text"
             ]
           },
-          "label": {
+          "title": {
             "type": "string",
             "x-jh-edit": "inline"
           }
@@ -137,7 +132,8 @@
   "guide": {
     "use": "番号付きの手順。1 つの手順に 1 つの操作。run でコピーできるコマンド、expect で実行予測結果 (4 行までは 1 行の形、長ければ折りたたむ)、caution で注意、check で確認ポイント、items で下位の手順 (1-1, 1-2)。interactive: true で、読む人が左の丸で完了を付けられ、完了した手順は 1 行に畳まれる",
     "avoid": "1 つの手順に操作を 2 つ以上書くこと。順番のない項目 (list)。手順と手順の間に code を挟むこと (run と expect を使う)",
-    "limits": "本文は 120 文字程度まで。下位の手順は 1 段まで。run は 1 手順に 3 つまで"
+    "limits": "本文は 120 文字程度まで。下位の手順は 1 段まで。run は 1 手順に 3 つまで",
+    "keys": "items[]: id, title (する事を 1 つ), text (補足), caution (注意), run [{ code, lang, title }], expect (出るはずの結果), expectNote, check (確かめること), image, items (下位の手順)。lang は全部の run の既定のシェル"
   },
   "runtime": [
     "interact"

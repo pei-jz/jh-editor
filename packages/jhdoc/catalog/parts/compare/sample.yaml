@@ -1,9 +1,8 @@
 - id: sample-compare
   part: compare
-  beforeLabel: 改善前
-  afterLabel: 改善後
-  reveal: step
+  beforeLabel: 今
+  afterLabel: 変えた後
   before:
-    - { id: sample-compare-a, part: card, title: 前, body: 手作業 }
+    - { id: sample-compare-a, part: list, items: [申請書を印刷する, 判子をもらいに回る, 経理に持って行く] }
   after:
-    - { id: sample-compare-b, part: card, variant: accent, title: 後, body: 自動 }
+    - { id: sample-compare-b, part: list, items: [画面で申請する, 上長が画面で承認する] }

@@ -40,27 +40,27 @@ function plain(v) {
 function listNames() {
     return {
         rows: t('Row'), columns: t('Column'), items: t('Item'), nodes: t('Box'), edges: t('Arrow'), steps: t('Step'), layers: t('Layer'),
-        series: t('Series'), flows: t('Flow'), scenarios: t('Flow'), messages: t('Message'), groups: t('Frame'), points: t('Key point'),
+        series: t('Series'), flows: t('Flow'), messages: t('Message'), groups: t('Frame'), points: t('Key point'),
     };
 }
 function keyNames() {
     return {
-        title: t('Title'), text: t('Text'), caption: t('Caption'), lead: t('Lead line'), label: t('Name'), sub: t('Small label'), note: t('Note'), detail: t('Detail'),
-        desc: t('Description'), term: t('Term'), body: t('Text'), md: t('Text'), theme: t('Theme'), base: t('Theme'), version: t('Version'), date: t('Date'), status: t('Status'), subtitle: t('Subtitle'),
+        title: t('Title'), text: t('Text'), caption: t('Caption'), lead: t('Lead line'), label: t('Name'), sub: t('Small label'), note: t('Note'),
+        owner: t('Owner'), due: t('Due'), theme: t('Theme'), base: t('Theme'), version: t('Version'), date: t('Date'), status: t('Status'), subtitle: t('Subtitle'),
     };
 }
 
-/** 欄の場所を人の言葉にする: rows.1.0 → 行 2・列 1、data.nodes.2.label → 箱「利用者」・名前 (block があれば名前で呼ぶ) */
+/** 欄の場所を人の言葉にする: rows.1.0 → 行 2・列 1、nodes.2.label → 箱「利用者」・名前 (block があれば名前で呼ぶ) */
 export function fieldWords(path, block = null) {
     const lists = listNames(), keys = keyNames(), out = [];
     const segs = String(path || '').split('.');
     for (let i = 0; i < segs.length; i++) {
         const s = segs[i], next = segs[i + 1];
-        if (s === 'data' || s === 'children' || s === 'meta') continue;
+        if (s === 'children' || s === 'meta') continue;
         if (/^\d+$/.test(s)) { if (segs[i - 2] === 'rows') out.push(`${lists.columns} ${Number(s) + 1}`); continue; }
         if (next != null && /^\d+$/.test(next)) {
             const at = segs.slice(0, i + 2).reduce((v, k) => (v == null ? v : v[k]), block);
-            const name = at && typeof at === 'object' && !Array.isArray(at) && (at.label || at.name || at.term || at.title);
+            const name = at && typeof at === 'object' && !Array.isArray(at) && (at.label || at.name || at.title);
             out.push(typeof name === 'string' && name.length <= 24 ? `${lists[s] || s}「${name.replace(/\s+/g, ' ')}」` : `${lists[s] || s} ${Number(next) + 1}`);
         }
         else out.push(keys[s] || s);
@@ -68,7 +68,7 @@ export function fieldWords(path, block = null) {
     return out.join('・');
 }
 
-/** 並びの要素の呼び名 (data.edges.3 → 線) */
+/** 並びの要素の呼び名 (edges.3 → 線) */
 function itemName(path) {
     const segs = String(path || '').split('.');
     for (let i = segs.length - 1; i > 0; i--) if (/^\d+$/.test(segs[i]) && !/^\d+$/.test(segs[i - 1])) return listNames()[segs[i - 1]] || segs[i - 1];
@@ -94,7 +94,7 @@ function itemWords(v, block) {
         if (Array.isArray(x)) x.forEach(walk);
         else if (x && typeof x === 'object') { if (typeof x.id === 'string' && typeof x.label === 'string') names[x.id] = x.label; Object.values(x).forEach(walk); }
     };
-    walk(block && block.data);
+    walk(block);
     return `${names[v.from] || v.from} → ${names[v.to] || v.to}${v.label ? `: ${v.label}` : ''}`;
 }
 

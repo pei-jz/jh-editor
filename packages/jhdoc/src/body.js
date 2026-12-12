@@ -18,21 +18,9 @@ export function formatNumber(v) {
   return p.join('.');
 }
 
-/** 図の部品のデータの中で、実行部品 (diagrams.js) が HTML として扱うキー。文字として見えるようエスケープしておく */
-function escapeHtmlKeys(value, keys) {
-  if (Array.isArray(value)) return value.map((v) => escapeHtmlKeys(v, keys));
-  if (value && typeof value === 'object') {
-    const out = {};
-    for (const [k, v] of Object.entries(value)) {
-      out[k] = keys.includes(k) && typeof v === 'string' ? escapeHtml(v).replace(/\r?\n/g, '<br>') : escapeHtmlKeys(v, keys);
-    }
-    return out;
-  }
-  return value;
-}
-
 // 図の中の文字を、検索・読み上げで見つかる見えない一覧にする (仕様 17 章)。図は JS で描くので、そのままでは見つからない
-const FIGURE_TEXT_KEYS = ['title', 'label', 'sub', 'name', 'note', 'cmd', 'out'];
+const FIGURE_TEXT_KEYS = ['label', 'sub', 'name', 'text'];
+const NOT_DATA = ['id', 'part', 'variant', 'step', 'hidden', 'note', 'caption'];
 const FIGURE_TEXT_LISTS = ['labels', 'participants'];
 export function figureText(data) {
   const out = [];
@@ -106,6 +94,8 @@ function makeContext(state, block) {
         return `<span class="jh-var" data-var="${escapeHtml(name)}">${escapeHtml(state.vars.get(name))}</span>`;
       }).join(''));
     },
+    /** 文の中に、読む人が値を入れる変数 ({{name}}) があるか */
+    usesVars(s) { return [...String(s ?? '').matchAll(/\{\{([a-z][a-z0-9_-]{0,39})\}\}/g)].some((m) => !!state.vars?.has(m[1])); },
     /** 文書の変数の既定値 (vars 部品) */
     vars(name) { return state.vars?.get(name) ?? null; },
     /**
@@ -129,9 +119,13 @@ function makeContext(state, block) {
       const slot = Object.keys(block).find((k) => block[k] === list) || 'children';
       return renderBlocks(state, list, block, slot);
     },
-    /** 図の部品のデータ: <script type="application/json">。htmlKeys のキーは実行部品が HTML として扱うのでエスケープする */
-    data(value, { htmlKeys = ['detail'] } = {}) {
-      return trusted(`<script type="application/json">${scriptJson(escapeHtmlKeys(value, htmlKeys))}</script>`);
+    /** この部品のデータだけ (共通のキーと caption を除いたもの)。図の部品が実行部品に渡す */
+    fields() {
+      return Object.fromEntries(Object.entries(block).filter(([k]) => !NOT_DATA.includes(k)));
+    },
+    /** 図の部品のデータ: <script type="application/json">。実行部品は、中の文字をいつも文字として扱う (HTML にしない) */
+    data(value) {
+      return trusted(`<script type="application/json">${scriptJson(value)}</script>`);
     },
     /**
      * 図・表の入れ物。caption があれば「図 1 …」の題を付ける (仕様 5.7)。ブロックの印は入れ物に付く。
@@ -188,10 +182,19 @@ function collectPoints(doc) {
   return map;
 }
 
+/**
+ * 部品が使う実行部品 (part.json の runtime) のうち、このブロックで要るものか。
+ * { name, when: { view: '3d' } } と書いたものは、値が合うブロックがあるときだけ入れる (使わない図の仕組みを HTML に入れない)
+ */
+function needsRuntime(r, block) {
+  return !r.when || Object.entries(r.when).every(([k, v]) => [].concat(v).includes(block[k]));
+}
+
 export function renderBlock(state, block) {
   if (!block || block.hidden) return '';
   const part = state.catalog.parts.get(block.part);
   state.usedParts.add(block.part);
+  if (state.runtimes) for (const r of part.runtime || []) if (needsRuntime(r, block)) state.runtimes.add(r.name || r);
   const data = {};
   for (const [k, v] of Object.entries(block)) if (!['part', 'hidden', 'note'].includes(k)) data[k] = v;
   const out = part.render(data, makeContext(state, block));
@@ -233,17 +236,20 @@ export function documentHead(doc, style, logo = '') {
     status,
   ]);
   // 版は改訂履歴と揃えるので、ここでは直させない (bump で上げる)
+  // 題のすぐ下の 1 行: 今どうなっているか・誰が持っているか・いつまでか (読む人が最初に知りたいこと)
+  const now = [['担当', m.owner, 'meta.owner'], ['期限', m.due, 'meta.due']].filter(([, v]) => v);
   const facts = [
     ['文書番号', m.docNo, 'meta.docNo'], ['版', m.version, null], ['日付', m.date, 'meta.date'], ['作成者', m.author, 'meta.author'],
   ].filter(([, v]) => v);
+  const list = (cls, items) => element('dl', { class: cls }, items.map(([k, v, path]) => element('div', {}, [element('dt', {}, k), element('dd', { docField: path }, v)])));
   const approvals = (m.approvals || []).filter((a) => a.version === m.version);
   const cover = element('header', { class: 'jh-cover', 'data-asset': style.cover === 'image' && style.coverImage ? style.coverImage : null }, [
     element('div', { class: 'jh-cover-inner' }, [
       logo ? element('img', { class: 'jh-cover-logo', src: logo, alt: '' }) : null,
-      status,
       element('h1', { class: 'jh-cover-title', docField: 'meta.title' }, m.title),
       m.subtitle ? element('p', { class: 'jh-cover-subtitle', docField: 'meta.subtitle' }, m.subtitle) : null,
-      facts.length ? element('dl', { class: 'jh-cover-facts' }, facts.map(([k, v, path]) => element('div', {}, [element('dt', {}, k), element('dd', { docField: path }, v)]))) : null,
+      status || now.length ? element('div', { class: 'jh-cover-now' }, [status, now.length ? list('jh-cover-facts', now) : null]) : null,
+      facts.length ? list(['jh-cover-facts', 'is-quiet'], facts) : null,
       approvals.length ? element('dl', { class: ['jh-cover-facts', 'jh-cover-approvals'] }, approvals.map((a) => element('div', {}, [element('dt', {}, a.role), element('dd', {}, `${a.name} (${a.date})`)]))) : null,
     ]),
   ]);
@@ -273,7 +279,7 @@ export function documentNav(sections, marks = new Map()) {
  */
 export function renderBodyMarkup(doc, catalog, { style, logo = '', navMarks, extendState } = {}) {
   const nums = computeNumbers(doc, catalog, { numbering: style.numbering });
-  const state = { doc, catalog, style, numbers: nums.map, sections: nums.sections, usedParts: new Set(), vars: collectVars(doc, catalog), points: collectPoints(doc) };
+  const state = { doc, catalog, style, numbers: nums.map, sections: nums.sections, usedParts: new Set(), runtimes: new Set(), vars: collectVars(doc, catalog), points: collectPoints(doc) };
   if (extendState) extendState(state);
   const bodyHtml = renderBlocks(state, doc.body).html;
   if (doc.type !== 'document') {

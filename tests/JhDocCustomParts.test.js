@@ -13,7 +13,7 @@ params:
   what: { label: 決めたこと, required: true }
   why: { label: 理由 }
 template:
-  - { id: box, part: card, variant: accent, title: "{{what}}", body: "{{why}}" }
+  - { id: box, part: card, variant: accent, title: "{{what}}", text: "{{why}}" }
 `,
 };
 vi.mock('@tauri-apps/api/core', () => ({

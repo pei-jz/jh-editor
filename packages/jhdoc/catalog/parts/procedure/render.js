@@ -3,18 +3,18 @@
 //   枠を使わず細い線で区切り、1 画面に多くの手順が入るようにする
 //   run: コピーできるコマンド。{{name}} は vars 部品の変数。expect: 実行予測結果 (短ければ 1 行、長ければ折りたたむ)
 //   interactive: 左の丸が「完了」。完了した手順は 1 行に畳まれる (状態は読む人のブラウザにだけ残る)
-const SHELLS = { powershell: 'PowerShell', cmd: 'コマンドプロンプト', bash: 'bash', sh: 'sh', text: '' };
+const SHELLS = { powershell: 'PowerShell', cmd: 'コマンドプロンプト', bash: 'bash', text: '' };
 const LONG_EXPECT = 4; // この行数を超える実行予測結果は折りたたむ
 
 export default function render(b, ctx) {
   const on = !!b.interactive;
   let total = 0;
   const command = (r, f) => {
-    const shell = r.shell || b.shell || 'powershell';
+    const shell = r.lang || b.lang || 'powershell';
     // シェルの名前は、いつもの PowerShell と違うときだけ出す
-    const name = shell === 'powershell' && !b.shell && !r.shell ? '' : SHELLS[shell];
+    const name = shell === 'powershell' && !b.lang && !r.lang ? '' : SHELLS[shell];
     return ctx.el('div', { class: ['jh-cmd-box', 'jh-copy-box'] }, [
-      r.label ? ctx.el('span', { class: 'jh-cmd-title', field: f + '.label' }, ctx.text(r.label)) : null,
+      r.title ? ctx.el('span', { class: 'jh-cmd-title', field: f + '.title' }, ctx.text(r.title)) : null,
       ctx.el('pre', { class: 'jh-cmd-code' }, ctx.el('code', { class: 'jh-copy-src', field: f + '.code', 'data-jh-multi': '' }, ctx.plainWithVars(String(r.code).replace(/\n$/, '')))),
       name ? ctx.el('span', { class: 'jh-cmd-shell' }, name) : null,
       ctx.el('button', { type: 'button', class: 'jh-copy' }, 'コピー'),
@@ -36,7 +36,7 @@ export default function render(b, ctx) {
     const leaf = on && !it.items; // 下位の手順がある手順は、下位が全部終わったら完了になる (自分では数えない)
     if (leaf) total++;
     const rest = [
-      it.body && ctx.el('div', { class: 'jh-proc-body', field: f + '.body' }, ctx.inline(it.body)),
+      it.text && ctx.el('div', { class: 'jh-proc-body', field: f + '.text' }, ctx.inline(it.text)),
       it.caution && note('warn', '注意', f + '.caution', it.caution),
       it.image && ctx.el('img', { class: ['jh-proc-image', 'frame'], 'data-asset': it.image, alt: it.title }),
       it.run ? it.run.map((r, k) => command(r, f + '.run.' + k)) : null,

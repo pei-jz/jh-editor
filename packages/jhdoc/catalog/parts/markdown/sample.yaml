@@ -1,6 +1,6 @@
 - id: sample-markdown
   part: markdown
-  md: |
+  text: |
     ### 決めたこと
     このブロックは **Markdown** で自由に書ける。`code` や [リンク](https://example.com) も使える。
 

@@ -2,9 +2,6 @@
 id: proposal
 label: 提案
 type: slides
-style:
-  heading: band
-  card: shadow
 use: 課題と提案を示し、比較・費用と効果・進め方で判断してもらう
 rules:
   - 課題は聞き手の言葉で書き、提案はその課題への答えとして書く
