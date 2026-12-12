@@ -25,7 +25,7 @@ import path from 'node:path';
 import { stringify } from 'yaml';
 import { z } from 'zod';
 import {
-  loadCatalog, parseSource, LoadError, validate, render, ValidationError, builtinThemes, loadPrevious,
+  loadCatalog, parseSource, LoadError, validate, render, ValidationError, selectableThemes, loadPrevious,
   listBlueprints, findBlueprint, docFromBlueprint, diffDocs, diffSummary, checkCustomTheme, loadCustomTheme,
   withCustomParts, defaultableKeys, checkPartDefaults, checkCustomPart,
   DOC_NAME, skim, MAX_POINTS, sourceFromHtml, applyEditsToDoc, replaceSourceInHtml, engineModeOf, writeEngineFiles,
@@ -33,6 +33,7 @@ import {
 import { patchSource, PatchError } from '../../jhdoc/src/patch.js';
 import { walkBlocks } from '../../jhdoc/src/walk.js';
 import { partDataSchema, CATALOG_DIR } from '../../jhdoc/src/catalog.js';
+import { EMPHASIS, GUIDE_RULES } from '../../jhdoc/src/guide.js';
 import { blockLabel } from '../../jhdoc/src/diff.js';
 
 const DOC_RE = DOC_NAME; // .jhdoc (正)。前の名前 .jhdoc.yaml / .yml / .json も読み書きできる
@@ -219,7 +220,7 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
             slides: 'スライド。body の最上位は slide だけ。slide の children に部品を置く。step: n で → キーの n 回目に出す',
             document: '縦に読む文書。body に section (章) を置き、中に部品を書く。toc / revision-history は章の前に置く。step は無視される',
           },
-          themes: { builtin: builtinThemes(), custom: customThemeIds(env) },
+          themes: { builtin: selectableThemes(), custom: customThemeIds(env) },
           styleOptions: STYLE_VALUES,
           blueprints: bps.map((b) => ({ id: b.id, label: b.label, type: b.type, use: b.use })),
           parts: Object.fromEntries(list.map((p) => [p.name, {
@@ -282,7 +283,7 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
         goal: z.string().optional().describe('読んだ人に、何を分かって・決めて・してほしいか (例: 今週の公開を承認する)'),
         points: z.array(z.string().min(1)).max(MAX_POINTS).optional().describe('必須。読み手に残したいことを、大事な順に 1〜3 個。1 つ 50 文字までの言い切る文 (例: 「保存の失敗は 3 件とも同じ原因」。「保存の失敗について」は不可)。文書の一番上に出る。4 つ以上あるなら、どれが一番困るかで選ぶ'),
         subtitle: z.string().optional(),
-        theme: z.string().optional().describe('テーマ (同梱: default / corporate / dark / mono / pop、J.H のアプリと同じ色の jh-light / jh-dark / jh-paper (白黒) / jh-old-paper / jh-washi / jh-kakejiku、または themes/ の自作テーマ)'),
+        theme: z.string().optional().describe('テーマ (同梱: default (標準) / jh-light (ライト) / jh-dark (ダーク) / jh-paper (白黒) / jh-old-paper (古紙) / jh-washi (和紙) / jh-kakejiku (掛け軸) / corporate / pop、または themes/ の自作テーマ)'),
         docNo: z.string().optional().describe('document の文書番号'),
         author: z.string().optional(),
         overwrite: z.boolean().optional().describe('既にあるファイルを上書きする (既定 false)'),
@@ -538,7 +539,7 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
       inputSchema: {
         id: z.string().describe('テーマの id (英小文字・数字・-)'),
         label: z.string().optional().describe('テーマの名前 (例: ACME 社内標準)'),
-        base: z.string().describe('土台にする同梱テーマ (default / corporate / dark / mono / pop / jh-light / jh-dark / jh-paper / jh-old-paper / jh-washi / jh-kakejiku)'),
+        base: z.string().describe('土台にする同梱テーマ (default (標準) / jh-light (ライト) / jh-dark (ダーク) / jh-paper (白黒) / jh-old-paper (古紙) / jh-washi (和紙) / jh-kakejiku (掛け軸) / corporate / pop)'),
         style: z.record(z.string(), z.string()).optional().describe('スタイルの選択肢 (heading / card / table / density / radius / cover / numbering / width)'),
         tokens: z.record(z.string(), z.string()).optional().describe('トークン (accent / accent-2 / bg / fg / font-heading など)'),
         parts: z.record(z.string(), z.record(z.string(), z.union([z.string(), z.boolean()]))).optional()
@@ -592,7 +593,7 @@ ${stringify(def, STRINGIFY)}`);
         const abs = env.resolve(file, { doc: true });
         const { doc } = env.read(abs);
         const catalog = await loadCatalog();
-        const list = themes?.length ? themes : [...builtinThemes(), ...customThemeIds(env)];
+        const list = themes?.length ? themes : [...selectableThemes(), ...customThemeIds(env)];
         const browser = await import('../../jhdoc/src/browser.js');
         const tiles = [];
         const failed = [];
@@ -647,65 +648,3 @@ function customThemeIds(env) {
   }
   return out;
 }
-
-/** 重点の決め方。get_guide の一番最初に返す */
-export const EMPHASIS = {
-  why: '正しいことを全部、同じ重さで並べた文書は、読み手が大事な所を探すことになる。書く量ではなく、重さの差を付ける。図にするのも、要点を速く伝えるため',
-  steps: [
-    '読み手と goal を決める: 誰が、読んだあと何をするか。goal に要らないことは書かない',
-    '要点を 1〜3 個選ぶ: 「1 つしか覚えてもらえないなら何か」を 1 番にする。言い切る文にする (「性能について」→「検索は 500ms を超えると使われない」)。create_doc の points に渡す',
-    '章ごとに lead を書く: その章の結論を 1 文で。題と lead だけをつないで読んで、話が通るようにする',
-    '伝えたいことに合う形を選ぶ (forms)。形にできるものを文で説明しない。図を置いたら、同じことを文でくり返さない',
-    '言い切っても、事実を強めない: 元の資料にない「必ず」「だけ」「すべて」を足さない。確かめていないことは「未確認」のまま短くする',
-    '細かい話を more に畳む: 経緯・例外・全部の一覧・計算の内訳。全員に要る注意は畳まない',
-    'skim_doc で、拾い読みだけで goal に届くかを確かめる。足りなければ本文を増やさず、要点・lead・図を直す',
-  ],
-  levels: {
-    '1 要点': 'keypoints (meta.focus.points)。3 つまで。文書の一番上',
-    '2 拾い読み': '章の題と lead・図の caption・callout。callout は読み飛ばすと困るものだけ (章の数まで)',
-    '3 本文': '根拠。太字は 1 段落に 1 か所まで',
-    '4 細かい話': 'more に畳む',
-  },
-  forms: {
-    '全体のつながり': 'system-map / diagram',
-    '順番・やり取り': 'diagram (steps の note)・seq-diagram。担当が分かれるなら swimlane',
-    '上下の構成': 'layers',
-    '1 つの操作がどの層を通るか': 'layers の view: 3d (flows)',
-    'どこで動き、どの線が外へ出るか': 'system-map の view: 3d',
-    '画面の重なりの順': 'screen-layers',
-    '数の増え方': 'chart の line・area',
-    '大きさの比べ・順位': 'chart の hbar・bar',
-    '増減の理由': 'chart の waterfall',
-    '内訳': 'chart の stacked・share',
-    '目標に届いたか': 'chart の bullet',
-    '良くなった度合い': 'chart の dumbbell。画面なら compare',
-    '1〜4 個の数字': 'stats',
-    '選ぶための比べ': 'table (勧める行を accentRows)',
-    '実行すること': 'procedure',
-    '決めたことと理由': 'card か table を 1 件 1 行',
-    '条件や値を引く': 'deflist・table (filter)',
-  },
-  limits: '文だけを 400 文字より長く続けない。要点の根拠でない章を、全体の 3 割より大きくしない',
-};
-
-export const GUIDE_RULES = [
-  'データ (YAML) だけを書く。HTML・CSS・JS は書けない (文字に書いた <b> などは文字のまま出る)',
-  '決まった部品で書けない内容だけ、自由なブロックを使う。まとまった文章は markdown (テーマに合う)、それでも表せない見た目だけ html (HTML と CSS。スクリプトは動かず、外へ通信しない)。自由なブロックは細かく直す・比べる・検証することができないので、決まった部品で書けるならそちらを使う',
-  '資料の種類に合うひな形があれば、create_doc の blueprint で作り、ひな形の規則 (rules) に従って placeholder を埋める',
-  'すべてのブロックに id (英小文字・数字・-、1〜40 文字、文書全体で一意) を付ける。一度付けた id は変えない',
-  'ブロックは { id, part, ...部品のデータ }。共通のキーは variant / step / hidden / note / children',
-  '部品のデータは部品のスキーマに合わせる (知らないキーは誤りになる)。迷ったら get_guide の parts で見本を見る',
-  '文字の装飾はインライン記法だけ: **太字** *斜体* `code` [文字](https://...) [文字](#id) [](#id) (番号に置き換わる) [文字](02-other.html) (同じフォルダの別の資料) [文字]{.accent} [Ctrl]{.kbd} [NEW]{.badge} {{name}} (vars の変数)',
-  '読む人が貼り付けるコマンドは command (手順の中なら procedure の run) に書き、結果は expect に書く。code はコードを説明するときだけ。手順書の procedure は interactive: true にすると、読む人が手順ごとに「完了」を付けられる。手順の間に code を挟まない',
-  '版番号・環境名など読む人が決める値は vars で宣言し、本文・command・expect では {{name}} と書く (読む人が入れた値に置き換わる)',
-  '読む人が選ぶ分かれ道 (公開の方法・OS など) は tabs にする。並べて両方を読ませない。同じ選択の tabs には同じ group を付ける',
-  'システム関連図と画面遷移図は system-map。箱を at: [列, 行] に置き (自動配置はしない)、代表的な流れを scenarios に書く。図の文字が重なったら bend / labelAt で直し、screenshot_doc で確かめる',
-  '画像は assets に名前で登録し、部品からは名前で参照する (URL を直接書かない)',
-  '見た目は theme (base・style・tokens) だけで変える。tokens は色・フォント・長さだけ。組織の見た目は create_theme で自作テーマにする',
-  '数値・実行結果は与えられた事実だけを書く。作らない',
-  '直すときは patch_doc で id を指定する (文書全体を書き直さない)。書いたら validate_doc → render_doc → audit_doc で確かめる',
-  '正式な文書の版を上げるときは patch_doc の bump を使う (改訂履歴の summary は差分から下書きされるので、人に確かめてもらう)',
-  '組織の決まった形 (決定事項・リスクなど) は、ワークスペースの parts/ に自作部品 (x-名前) があればそれを使う。get_guide の customParts を見る',
-  '部品の見た目の既定 (いつも accent のカードなど) は theme.parts か自作テーマの parts で決める。ブロックごとに同じ variant を書き並べない',
-  '文書の requests は人が残した頼み。read_doc で読み、target のブロックを直したら resolve-request で済みにし、reply に何をしたかを書く。field と quote があれば、そのブロックの欄の中のその文言についての頼み。頼みを消すのは人に任せる',
-];

@@ -685,7 +685,7 @@ export async function newBlockFor(name, doc, full = null) {
 
 /**
  * 選べるテーマ: 同梱のものと、文書から上へたどった themes/ の自作テーマ
- * @returns {Promise<{ builtin: string[], custom: Array<{ id: string, dir: string, file: string }>, styleValues: object, styleDefaults: object }>}
+ * @returns {Promise<{ builtin: string[], selectable: string[], custom: Array<{ id: string, dir: string, file: string }>, styleValues: object, styleDefaults: object }>}
  */
 export async function themeChoices(filePath) {
     const { engine } = await loadEngine();
@@ -699,7 +699,7 @@ export async function themeChoices(filePath) {
             }
         }
     }
-    return { builtin: engine.builtinThemes(), custom, styleValues: engine.STYLE_VALUES, styleDefaults: engine.THEME_STYLE_DEFAULTS };
+    return { builtin: engine.builtinThemes(), selectable: engine.selectableThemes(), custom, styleValues: engine.STYLE_VALUES, styleDefaults: engine.THEME_STYLE_DEFAULTS };
 }
 
 /** 部品ごとの既定にできるキー ({ 部品: { キー: 値の一覧 | 'boolean' } })。既定にできるキーのない部品は除く */

@@ -35,7 +35,7 @@ export const CATEGORIES = ['File', 'Edit', 'Search', 'Go', 'View', 'Compare', 'G
 const COMMANDS = [
     // ── File ─────────────────────────────────────────────────────────
     { id: 'app:new-file', label: 'New File', category: 'File', icon: 'file', keywords: 'create blank' },
-    { id: 'app:new-jhdoc', label: 'New JH Doc from Blueprint…', category: 'File', icon: 'file-plus', keywords: 'jhdoc blueprint template document slides design procedure proposal yaml' },
+    { id: 'app:new-jhdoc', label: 'New JH Doc…', category: 'File', icon: 'file-plus', keywords: 'jhdoc ai blueprint template document slides design procedure proposal yaml' },
     { id: 'app:jhdoc-from-html', label: 'Edit This HTML as JH Doc (YAML)', category: 'File', icon: 'file-code', keywords: 'jhdoc html export yaml source restore back' },
     { id: 'app:save', label: 'Save', category: 'File', icon: 'check', keywords: 'write disk' },
     { id: 'app:save-as', label: 'Save As…', category: 'File', icon: 'export', keywords: 'write copy rename' },

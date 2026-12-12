@@ -3,9 +3,9 @@
 // confirms, the number keys / the type's letter jump straight to it, Esc
 // cancels. For Markdown files a template list is shown as well (↑/↓ or Tab
 // walk it, Enter confirms the highlighted template), and new templates can
-// be registered straight from the modal. A JH Doc starts from one of the
-// blueprints (the eight built-in ones plus the workspace's blueprints/),
-// listed the same way, with an optional title.
+// be registered straight from the modal. A JH Doc starts from a request to
+// the AI: one of three kinds, what it should say, who reads it (JhDocAuthor.js
+// picks the blueprint). Starting from an empty document stays possible.
 
 import { MarkdownTemplates } from '../utils/MarkdownTemplates.js';
 import { t } from '../utils/I18n.js';
@@ -15,7 +15,7 @@ const TYPES = [
     {
         ext: 'txt',
         label: t('Text'),
-        hint: 'Plain text',
+        hint: t('Plain text'),
         key: '1',
         // Simple lined-document glyph.
         icon: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg>',
@@ -23,7 +23,7 @@ const TYPES = [
     {
         ext: 'md',
         label: t('Markdown'),
-        hint: 'Headings, tables, live preview',
+        hint: t('Headings, tables, live preview'),
         key: '2',
         // The Markdown "M▾" mark.
         icon: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M6 15.5v-7l3 3.5 3-3.5v7"/><path d="M16.5 8.5v5"/><path d="M14.5 11.5l2 2 2-2"/></svg>',
@@ -31,7 +31,7 @@ const TYPES = [
     {
         ext: 'jhdoc',
         label: 'JH Doc',
-        hint: 'Design docs, procedures, slides — from a blueprint',
+        hint: t('Documents, procedures, slides — written by AI'),
         key: '3',
         // A page with a cover band and two blocks.
         icon: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2.5" width="16" height="19" rx="2"/><path d="M4 8h16"/><rect x="7" y="11" width="10" height="3" rx="0.5"/><line x1="7" y1="17.5" x2="14" y2="17.5"/></svg>',
@@ -121,34 +121,37 @@ function _injectStyles() {
     }
     #new-file-overlay .nf-tpl-preview:empty { display: none; }
 
-    /* JH Doc blueprint picker */
-    #new-file-overlay .nf-jh { display: none; flex-direction: column; gap: 6px; }
+    /* JH Doc: the request to the AI */
+    #new-file-overlay .nf-jh { display: none; flex-direction: column; gap: 10px; }
     #new-file-overlay .nf-jh.visible { display: flex; }
-    #new-file-overlay .nf-jh-title {
-        width: 100%; padding: 6px 8px; font-size: 12px; box-sizing: border-box;
-        background: var(--bg-color); color: var(--text-color);
-        border: 1px solid var(--border-color); border-radius: 4px;
+    #new-file-overlay .nf-jh-kinds { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--border-color); border-radius: 6px; overflow: hidden; }
+    #new-file-overlay .nf-jh-kind { padding: 8px 10px; text-align: left; cursor: pointer; background: none; color: var(--text-color); border: 0; border-radius: 0; font: inherit; }
+    #new-file-overlay .nf-jh-kind + .nf-jh-kind { border-left: 1px solid var(--border-color); }
+    #new-file-overlay .nf-jh-kind:hover { background: var(--hover-color); }
+    #new-file-overlay .nf-jh-kind.sel { background: color-mix(in srgb, var(--primary-color) 12%, transparent); box-shadow: inset 0 -2px 0 var(--primary-color); }
+    #new-file-overlay .nf-jh-kind-name { display: block; font-size: 12.5px; font-weight: 600; }
+    #new-file-overlay .nf-jh-kind-use { display: block; font-size: 11px; opacity: 0.7; }
+    #new-file-overlay .nf-jh textarea, #new-file-overlay .nf-jh input[type="text"], #new-file-overlay .nf-jh select {
+        width: 100%; padding: 8px 10px; font: inherit; font-size: 12.5px; line-height: 1.6; box-sizing: border-box;
+        background: var(--bg-color); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 4px;
     }
-    #new-file-overlay .nf-jh-list {
-        display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
-        max-height: 240px; overflow-y: auto; padding: 4px;
-        border: 1px solid var(--border-color); border-radius: 4px;
-        background: var(--bg-color-secondary, var(--bg-color));
-    }
-    #new-file-overlay .nf-jh-item {
-        display: flex; flex-direction: column; gap: 2px; text-align: left; min-width: 0;
-        padding: 6px 9px; cursor: pointer; border-radius: 4px;
-        background: none; color: var(--text-color); border: 1px solid transparent;
-    }
-    #new-file-overlay .nf-jh-item:hover { background: var(--hover-color); }
-    #new-file-overlay .nf-jh-item.sel {
-        border-color: var(--primary-color);
-        background: color-mix(in srgb, var(--primary-color) 14%, transparent);
-    }
-    #new-file-overlay .nf-jh-name { display: flex; gap: 6px; align-items: baseline; font-size: 12px; font-weight: 600; }
-    #new-file-overlay .nf-jh-kind { font-size: 10px; font-weight: normal; opacity: 0.6; }
-    #new-file-overlay .nf-jh-use { font-size: 11px; opacity: 0.7; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-    #new-file-overlay .nf-jh-msg { font-size: 11px; opacity: 0.7; }
+    #new-file-overlay .nf-jh :is(input, select) { height: 36px; padding-block: 0; }
+    #new-file-overlay .nf-jh textarea { min-height: 120px; resize: vertical; }
+    #new-file-overlay .nf-jh :is(textarea, input, select):focus-visible { outline: 2px solid var(--primary-color); outline-offset: -1px; }
+    #new-file-overlay .nf-jh-field { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; font-weight: 600; }
+    #new-file-overlay .nf-jh .nf-jh-field > :is(textarea, input, select, div) { font-weight: normal; }
+    #new-file-overlay .nf-jh-row { display: grid; grid-template-columns: 1fr 200px; gap: 10px; }
+    #new-file-overlay .nf-jh-files { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+    #new-file-overlay .nf-jh-file { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 4px 2px 8px; border: 1px solid var(--border-color); border-radius: 4px; font-size: 11.5px; }
+    #new-file-overlay .nf-jh-file button { padding: 0 4px; border: 0; background: none; color: inherit; cursor: pointer; }
+    #new-file-overlay .nf-jh-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    #new-file-overlay .nf-jh-btn { padding: 6px 14px; font: inherit; font-size: 12px; cursor: pointer; background: var(--bg-color); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 4px; }
+    #new-file-overlay .nf-jh-btn:hover:not(:disabled) { background: var(--hover-color); }
+    #new-file-overlay .nf-jh-btn:disabled { opacity: 0.5; cursor: default; }
+    #new-file-overlay .nf-jh-btn.primary { background: var(--primary-color); color: var(--text-on-primary, #fff); border-color: var(--primary-color); font-weight: 600; }
+    #new-file-overlay .nf-jh-btn.primary:hover:not(:disabled) { background: var(--primary-color); filter: brightness(1.1); }
+    #new-file-overlay .nf-jh-btn.plain { margin-left: auto; border-color: transparent; background: none; text-decoration: underline; text-underline-offset: 3px; }
+    #new-file-overlay .nf-jh-msg { font-size: 11.5px; opacity: 0.8; }
     #new-file-overlay .nf-jh-msg:empty { display: none; }
 
     /* Register-template inline form (rendered above the template list so a
@@ -176,13 +179,193 @@ function _injectStyles() {
     document.head.appendChild(style);
 }
 
+/**
+ * The JH Doc part of the modal: the kind, the request, who reads it, and what
+ * to base it on. What becomes of the request is utils/JhDocAuthor.js.
+ */
+function buildJhDocForm({ close, onPick }) {
+    const make = (tag, cls, text) => {
+        const e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text != null) e.textContent = text;
+        return e;
+    };
+    const button = (cls, text, fn) => { const b = make('button', cls, text); b.type = 'button'; b.onclick = fn; return b; };
+    const root = make('div', 'nf-jh');
+    const state = { kind: 'document', all: null, files: [], busy: false, ai: false };
+
+    const kinds = make('div', 'nf-jh-kinds');
+    kinds.setAttribute('role', 'radiogroup');
+    const kindBtns = [
+        ['document', t('Document'), t('Design, architecture, work flow, explanation')],
+        ['work', t('Procedure / checklist'), t('Used while doing the work, ticking off')],
+        ['slides', t('Slides'), t('Proposal, progress report')],
+    ].map(([id, name, use]) => {
+        const b = button('nf-jh-kind', null, () => setKind(id));
+        b.setAttribute('role', 'radio');
+        b.dataset.kind = id;
+        b.append(make('span', 'nf-jh-kind-name', name), make('span', 'nf-jh-kind-use', use));
+        kinds.append(b);
+        return b;
+    });
+
+    const field = (label, control) => { const l = make('label', 'nf-jh-field', label); l.append(control); return l; };
+    const request = make('textarea', 'nf-jh-request');
+    request.placeholder = t('e.g. The release procedure of jh-editor, from the build to checking the published page. Include how to go back when it fails.');
+    const reader = make('input', 'nf-jh-reader');
+    reader.type = 'text';
+    reader.placeholder = t('e.g. A member doing it for the first time, to finish without asking');
+    const shape = make('select', 'nf-jh-shape');
+
+    const files = make('div', 'nf-jh-files');
+    const renderFiles = () => {
+        files.replaceChildren(...state.files.map((path) => {
+            const chip = make('span', 'nf-jh-file', String(path).split(/[\\/]/).pop());
+            chip.title = path;
+            const x = button('', '×', () => { state.files = state.files.filter((f) => f !== path); renderFiles(); });
+            x.setAttribute('aria-label', t('Remove'));
+            chip.append(x);
+            return chip;
+        }), button('nf-jh-btn', t('Choose files…'), chooseFiles));
+    };
+    async function chooseFiles() {
+        try {
+            const { open } = await import('@tauri-apps/plugin-dialog');
+            const picked = await open({ multiple: true, directory: false });
+            for (const p of [].concat(picked || [])) if (!state.files.includes(p)) state.files.push(p);
+        } catch (err) { msg.textContent = String((err && err.message) || err); }
+        renderFiles();
+    }
+
+    const row = make('div', 'nf-jh-row');
+    row.append(field(t('Who reads it, and what for (optional)'), reader), field(t('Structure'), shape));
+    const filesField = make('div', 'nf-jh-field', t('Based on (optional)'));
+    filesField.append(files);
+    const acts = make('div', 'nf-jh-acts');
+    const msg = make('div', 'nf-jh-msg');
+    const askBtn = button('nf-jh-btn', t('Have AI write it'), () => ask());
+    const copyBtn = button('nf-jh-btn', t('Copy the request'), () => copy());
+    copyBtn.title = t('Paste it into Claude or another AI that has the jhdoc MCP');
+    const blankBtn = button('nf-jh-btn plain', t('Start from an empty document'), () => blank());
+    acts.append(askBtn, copyBtn, blankBtn);
+    root.append(kinds, field(t('What should it say?'), request), row, filesField, acts, msg);
+    renderFiles();
+
+    const sync = () => {
+        const ready = !!request.value.trim() && !state.busy;
+        // Without the AI turned on, copying is the way to ask.
+        const ai = state.ai;
+        askBtn.hidden = !ai;
+        askBtn.disabled = copyBtn.disabled = !ready;
+        askBtn.classList.toggle('primary', ai);
+        copyBtn.classList.toggle('primary', !ai);
+    };
+    request.addEventListener('input', sync);
+
+    const renderShapes = async () => {
+        const auto = make('option', null, t('Let the AI choose'));
+        auto.value = '';
+        if (!state.all) { shape.replaceChildren(auto); return; }
+        const { blueprintsOf } = await import('../utils/JhDocAuthor.js');
+        shape.replaceChildren(auto, ...blueprintsOf(state.kind, state.all).map((bp) => {
+            const o = make('option', null, bp.label + (bp.source === 'workspace' ? ` · ${t('workspace')}` : ''));
+            o.value = bp.id;
+            o.title = bp.use || '';
+            return o;
+        }));
+    };
+    const setKind = (id) => {
+        state.kind = id;
+        kindBtns.forEach((b) => { const on = b.dataset.kind === id; b.classList.toggle('sel', on); b.setAttribute('aria-checked', String(on)); });
+        renderShapes();
+    };
+
+    const load = async () => {
+        if (state.loading) return;
+        state.loading = true;
+        try {
+            const [{ listBlueprintsFor }, { State }, { aiEnabled }, { aiClientBundled }] = await Promise.all([import('../utils/JhDocHost.js'), import('../core/Store.js'), import('../utils/AiPrefs.js'), import('../ai/AgentConnection.js')]);
+            // A build without the agent's client cannot ask at all, whatever the setting says.
+            state.ai = aiEnabled() && aiClientBundled;
+            state.dir = State.currentDir || null;
+            sync();
+            state.all = await listBlueprintsFor(state.dir);
+            await renderShapes();
+        } catch (err) { msg.textContent = String((err && err.message) || err); }
+    };
+    const chosen = () => (state.all || []).find((b) => b.id === shape.value) || null;
+
+    const copy = async () => {
+        if (copyBtn.disabled) return;
+        const { copyPrompt } = await import('../utils/JhDocAuthor.js');
+        const text = copyPrompt({ kind: state.kind, blueprint: chosen(), request: request.value, reader: reader.value, materials: state.files.map((path) => ({ path })), folder: state.dir });
+        try {
+            await navigator.clipboard.writeText(text);
+            msg.textContent = t('Copied. Paste it into Claude or another AI that has the jhdoc MCP.');
+        } catch (_) { msg.textContent = t('Could not copy to the clipboard.'); }
+    };
+
+    const ask = async () => {
+        if (askBtn.disabled || askBtn.hidden) return;
+        state.busy = true;
+        sync();
+        const order = { kind: state.kind, blueprint: chosen(), blueprints: state.all || [], request: request.value, reader: reader.value };
+        const paths = state.files.slice();
+        // Minutes, not seconds: the work goes on in the activity panel and the
+        // document opens in a tab of its own, so nothing here has to wait.
+        close();
+        const [{ writeWithAi }, { default: AIAgent }, { activityPanel }, { readFileText }] = await Promise.all([
+            import('../utils/JhDocAuthor.js'), import('../ai/AIAgent.js'), import('../ai/JhAiActivityPanel.js'), import('../utils/FileSystem.js'),
+        ]);
+        const entry = activityPanel.addTask(t('Write a JH Doc'));
+        const stop = new AbortController();
+        entry.onAbort(() => stop.abort());
+        try {
+            entry.setStatus(t('Reading the files…'));
+            const materials = await Promise.all(paths.map(async (path) => ({ path, text: await readFileText(path) })));
+            const made = await writeWithAi({ ...order, materials }, (prompt) => AIAgent.runSingleShot({
+                prompt,
+                systemPrompt: 'You write JH Doc documents (YAML data made of catalog parts). Follow the rules in the request exactly and answer only with the document in one yaml code block.',
+                abortSignal: stop.signal,
+            }), ({ tries, errors }) => entry.setStatus(tries === 1 ? t('Writing…') : t('Fixing {n} error(s)…', { n: errors || 1 })));
+            if (typeof onPick === 'function') onPick('jhdoc', made.text);
+            entry.setResult({ summary: made.errors.length ? t('Opened with {n} error(s) left to fix', { n: made.errors.length }) : t('Opened in a new tab'), copyText: made.text });
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            entry.setError((err && err.message) || String(err));
+            if (window.showToast) window.showToast(t('The AI could not write it. "Copy the request" lets you ask another AI.'));
+        }
+    };
+
+    const blank = async () => {
+        try {
+            const [{ newDocText }, { blankBlueprint }] = await Promise.all([import('../utils/JhDocHost.js'), import('../utils/JhDocAuthor.js')]);
+            const bp = chosen() || blankBlueprint(state.kind, state.all || []);
+            if (!bp) return;
+            const text = await newDocText(bp, { title: (chosen() && bp.label) || t('Untitled') });
+            close();
+            if (typeof onPick === 'function') onPick('jhdoc', text);
+        } catch (err) { msg.textContent = String((err && err.message) || err); }
+    };
+
+    setKind('document');
+    sync();
+    return {
+        root, load,
+        focus: () => request.focus(),
+        hasInput: () => root.classList.contains('visible') && !!(request.value.trim() || reader.value.trim() || state.files.length),
+        submit: () => { if (!askBtn.hidden) ask(); else copy(); },
+    };
+}
+
 export const NewFileModal = {
     /**
      * @param {(ext: string, templateContent?: string) => void} onPick
      *   Called with the chosen extension; for Markdown the selected template's
      *   content is passed as the second argument ('' when blank/none).
+     * @param {{ initial?: string }} [opts] the extension to start on ('jhdoc')
      */
-    show(onPick) {
+    show(onPick, { initial = '' } = {}) {
         _injectStyles();
         const existing = document.getElementById('new-file-overlay');
         if (existing) existing.remove();
@@ -193,10 +376,10 @@ export const NewFileModal = {
 
         const box = document.createElement('div');
         box.className = 'tab-search-container';
-        box.style.cssText = 'width: 560px; max-width: 94vw; align-self: flex-start; height: auto; max-height: none; display: flex; flex-direction: column; gap: 12px; padding: 16px;';
+        box.style.cssText = 'width: 640px; max-width: 94vw; align-self: flex-start; height: auto; max-height: 92vh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 16px;';
 
         const head = document.createElement('div');
-        head.innerHTML = `<div class="nf-title">New File</div><div class="nf-sub">Choose a format</div>`;
+        head.innerHTML = `<div class="nf-title">${t('New File')}</div><div class="nf-sub">${t('Choose a format')}</div>`;
 
         const grid = document.createElement('div');
         grid.className = 'nf-grid';
@@ -320,88 +503,9 @@ export const NewFileModal = {
         regName.addEventListener('keydown', stopFormKey, true);
         regContent.addEventListener('keydown', stopFormKey, true);
 
-        // ── JH Doc blueprint picker ───────────────────────────────────────
-        const jhWrap = document.createElement('div');
-        jhWrap.className = 'nf-jh';
-        const jhLabel = document.createElement('div');
-        jhLabel.className = 'nf-tpl-label';
-        jhLabel.textContent = t('Blueprint');
-        const jhTitle = document.createElement('input');
-        jhTitle.type = 'text';
-        jhTitle.className = 'nf-jh-title';
-        jhTitle.maxLength = 120;
-        jhTitle.placeholder = t('Title (empty: the blueprint name)');
-        const jhList = document.createElement('div');
-        jhList.className = 'nf-jh-list';
-        jhList.setAttribute('role', 'listbox');
-        const jhMsg = document.createElement('div');
-        jhMsg.className = 'nf-jh-msg';
-        jhWrap.append(jhLabel, jhTitle, jhList, jhMsg);
-        let jhItems = [];
-        let jhIndex = 0;
-        let jhLoaded = false;
-        const setJhSel = (i) => {
-            if (!jhItems.length) return;
-            jhIndex = ((i % jhItems.length) + jhItems.length) % jhItems.length;
-            jhList.querySelectorAll('.nf-jh-item').forEach((el, n) => el.classList.toggle('sel', n === jhIndex));
-            const el = jhList.querySelectorAll('.nf-jh-item')[jhIndex];
-            if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' });
-        };
-        const loadBlueprints = async () => {
-            if (jhLoaded) return;
-            jhLoaded = true;
-            jhMsg.textContent = t('Loading…');
-            try {
-                const [{ listBlueprintsFor }, { State }] = await Promise.all([import('../utils/JhDocHost.js'), import('../core/Store.js')]);
-                jhItems = await listBlueprintsFor(State.currentDir || null);
-            } catch (err) {
-                jhMsg.textContent = String((err && err.message) || err);
-                return;
-            }
-            jhMsg.textContent = '';
-            jhList.replaceChildren(...jhItems.map((bp, n) => {
-                const item = document.createElement('button');
-                item.type = 'button';
-                item.className = 'nf-jh-item';
-                item.setAttribute('role', 'option');
-                const name = document.createElement('span');
-                name.className = 'nf-jh-name';
-                name.textContent = bp.label;
-                const kind = document.createElement('span');
-                kind.className = 'nf-jh-kind';
-                kind.textContent = `${bp.type === 'slides' ? t('Slides') : t('Document')}${bp.source === 'workspace' ? ' · ' + t('workspace') : ''}`;
-                name.append(kind);
-                const use = document.createElement('span');
-                use.className = 'nf-jh-use';
-                use.textContent = bp.use || '';
-                item.title = bp.use || bp.label;
-                item.append(name, use);
-                item.onmouseenter = () => setJhSel(n);
-                item.onclick = () => { setJhSel(n); createJh(); };
-                return item;
-            }));
-            setJhSel(0);
-        };
-        const createJh = async () => {
-            const bp = jhItems[jhIndex];
-            if (!bp) return;
-            try {
-                const { newDocText } = await import('../utils/JhDocHost.js');
-                const text = await newDocText(bp, { title: jhTitle.value.trim() || bp.label });
-                close();
-                if (typeof onPick === 'function') onPick('jhdoc', text);
-            } catch (err) {
-                jhMsg.textContent = String((err && err.message) || err);
-            }
-        };
-        // The title field keeps its own keys, except the ones that drive the picker.
-        jhTitle.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); createJh(); return; }
-            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
-            if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); setJhSel(jhIndex + 2); return; }
-            if (e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); setJhSel(jhIndex - 2); return; }
-            e.stopPropagation();
-        }, true);
+        // ── JH Doc: ask the AI to write it ────────────────────────────────
+        const jh = buildJhDocForm({ close: () => close(), onPick });
+        const jhWrap = jh.root;
 
         let selected = 0;
         const cards = TYPES.map((t, i) => {
@@ -413,16 +517,17 @@ export const NewFileModal = {
                 `<span class="nf-ico">${t.icon}</span>` +
                 `<span class="nf-name">${t.label} <span class="nf-ext">.${t.ext}</span></span>` +
                 `<span class="nf-hint">${t.hint}</span>`;
-            // The JH Doc card only opens its blueprint list; a blueprint (or Enter) creates.
-            card.onclick = () => (t.ext === 'jhdoc' ? (setSel(i), jhTitle.focus()) : pick(i));
-            card.onmouseenter = () => setSel(i);
+            // The JH Doc card only opens its form; the buttons there create.
+            card.onclick = () => (t.ext === 'jhdoc' ? (setSel(i), jh.focus()) : pick(i));
+            // Passing over another card must not take the form (and what is written in it) away.
+            card.onmouseenter = () => { if (!jh.hasInput()) setSel(i); };
             grid.appendChild(card);
             return card;
         });
 
         const foot = document.createElement('div');
         foot.className = 'nf-foot';
-        foot.textContent = '← → format · ↑ ↓ / Tab template · Enter confirm · Esc cancel';
+        foot.textContent = t('← → format · ↑ ↓ / Tab template · Enter confirm · Esc cancel');
 
         box.append(head, grid, tplWrap, jhWrap, foot);
         overlay.appendChild(box);
@@ -436,9 +541,10 @@ export const NewFileModal = {
             cards[selected].focus({ preventScroll: true });
             // The template picker only applies to Markdown, the blueprints to JH Doc.
             tplWrap.classList.toggle('visible', TYPES[selected].ext === 'md');
-            const jh = TYPES[selected].ext === 'jhdoc';
-            jhWrap.classList.toggle('visible', jh);
-            if (jh) loadBlueprints();
+            const isJh = TYPES[selected].ext === 'jhdoc';
+            jhWrap.classList.toggle('visible', isJh);
+            foot.textContent = isJh ? t('Ctrl+Enter send · Esc cancel') : t('← → format · ↑ ↓ / Tab template · Enter confirm · Esc cancel');
+            if (isJh) jh.load();
         };
 
         const close = () => {
@@ -449,9 +555,9 @@ export const NewFileModal = {
         const pick = (i) => {
             const type = TYPES[i];
             if (type && type.ext === 'jhdoc') {
-                // Picking the card first shows the blueprints; a second pick creates.
-                if (selected !== i || !jhItems.length) { setSel(i); return; }
-                createJh();
+                // The card only shows the form: there is nothing to create before it is filled in.
+                setSel(i);
+                jh.focus();
                 return;
             }
             close();
@@ -472,13 +578,16 @@ export const NewFileModal = {
             // editor behind the modal (e.g. CodeMirror's hidden textarea)
             // must still be swallowed below so it never reacts while the
             // modal is open.
-            const t = e.target;
-            if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')
-                && overlay.contains(t)) {
-                return;
+            const el = e.target;
+            if (el && overlay.contains(el)) {
+                // The JH Doc form: its buttons and fields keep their own keys.
+                if (jhWrap.contains(el)) {
+                    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); jh.submit(); } else e.stopPropagation();
+                    return;
+                }
+                if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return;
             }
             const tplVisible = tplWrap.classList.contains('visible');
-            const jhVisible = jhWrap.classList.contains('visible');
             if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
             if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); pick(selected); return; }
             // ← / → always switch between the format cards.
@@ -489,14 +598,13 @@ export const NewFileModal = {
             // moving between the format cards.
             if (e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)) {
                 e.preventDefault(); e.stopPropagation();
-                if (jhVisible) setJhSel(jhIndex + (e.key === 'Tab' ? 1 : 2));
+                if (jhWrap.classList.contains('visible')) jh.focus();
                 else if (tplVisible) setTplSel(tplIndex + 1); else setSel(selected + 1);
                 return;
             }
             if (e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey)) {
                 e.preventDefault(); e.stopPropagation();
-                if (jhVisible) setJhSel(jhIndex - (e.key === 'Tab' ? 1 : 2));
-                else if (tplVisible) setTplSel(tplIndex - 1); else setSel(selected - 1);
+                if (tplVisible) setTplSel(tplIndex - 1); else setSel(selected - 1);
                 return;
             }
             // Number / first-letter jump (1, 2 … or t / m).
@@ -510,6 +618,7 @@ export const NewFileModal = {
 
         document.addEventListener('keydown', onKey, true);
         overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
-        setSel(0);
+        setSel(Math.max(0, TYPES.findIndex((x) => x.ext === initial)));
+        if (initial === 'jhdoc') jh.focus();
     }
 };

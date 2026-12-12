@@ -1,7 +1,8 @@
 import { exists } from '../utils/FileSystem.js';
 import { t } from '../utils/I18n.js';
 import { showAlert } from './Dialog.js';
-import { RecentFiles } from '../utils/RecentFiles.js';
+import { RecentFiles, sameWorkspace } from '../utils/RecentFiles.js';
+import { createWorkspaceRow, workspaceGroups } from './WorkspaceMenu.js';
 
 const EL = {
     screen: document.getElementById('welcome-screen'),
@@ -15,7 +16,9 @@ const EL = {
  * Wire up the Welcome screen.
  *
  * @param {(path: string) => any} onWorkspaceSelect  a folder was chosen
- * @param {{ onOpenFile?: (path: string) => any, onNewFile?: () => any }} [handlers]
+ * @param {{ onOpenFile?: (path: string) => any, onNewFile?: () => any,
+ *           getOpenWorkspaces?: () => Promise<string[]>|string[],
+ *           onFocusWindow?: (path: string) => any }} [handlers]
  *
  * The extra handlers are optional so the workspace-only call still works, but
  * they matter: the screen used to offer nothing except "Open Folder", which
@@ -28,7 +31,11 @@ export function initWelcomeScreen(onWorkspaceSelect, handlers = {}) {
     if (!EL.screen) return; // Guard
 
     // Render Recents
-    renderRecents(onWorkspaceSelect);
+    refreshRecents = () => {
+        renderRecents(onWorkspaceSelect, handlers);
+    };
+    askOpenElsewhere = () => loadOpenElsewhere(handlers);
+    refreshRecents();
 
     // Bind Open Button
     EL.openBtn.onclick = async () => {
@@ -72,6 +79,9 @@ export function initWelcomeScreen(onWorkspaceSelect, handlers = {}) {
 }
 
 export function showWelcomeScreen() {
+    // Pins and history may have changed in the explorer's menu since.
+    refreshRecents();
+    askOpenElsewhere();
     if (EL.screen) EL.screen.style.display = 'flex';
 }
 
@@ -86,12 +96,12 @@ async function selectWorkspace(path, callback) {
     } else {
         showAlert('Path not found: ' + path, { title: 'Open Workspace', kind: 'error' });
         removeFromRecents(path);
-        renderRecents(callback);
+        refreshRecents();
     }
 }
 
-// The history lives in RecentFiles, shared with the explorer's workspace menu,
-// so both show the same list.
+// The history and the pins live in RecentFiles, and the rows come from
+// WorkspaceMenu, so this list and the explorer's menu (Ctrl+Alt+O) match.
 function removeFromRecents(path) {
     RecentFiles.forgetWorkspace(path);
 }
@@ -100,61 +110,93 @@ function addToRecents(path) {
     RecentFiles.recordWorkspace(path);
 }
 
-function getRecents() {
-    return RecentFiles.getWorkspaces();
+/** Folders open in other windows; filled in once the backend answers. */
+let openElsewhere = [];
+/** Draws the list again with the handlers initWelcomeScreen was given. */
+let refreshRecents = () => {};
+let askOpenElsewhere = () => {};
+
+/** Ask which folders other windows have open, then draw again if any are. */
+function loadOpenElsewhere(handlers) {
+    if (!handlers.getOpenWorkspaces) return;
+    Promise.resolve()
+        .then(() => handlers.getOpenWorkspaces())
+        .then((list) => {
+            const next = Array.isArray(list) ? list.filter((p) => typeof p === 'string' && p) : [];
+            if (!next.length && !openElsewhere.length) return;
+            openElsewhere = next;
+            renderKeepingFocus();
+        })
+        .catch(() => { /* the list still works without it */ });
 }
 
-function renderRecents(onWorkspaceSelect) {
+/** Draw again, keeping the focus on the same folder, or near where it was. */
+function renderKeepingFocus() {
     const list = EL.recentList;
     if (!list) return;
+    const rows = () => [...list.querySelectorAll('.ws-menu-item')];
+    const before = rows();
+    const at = before.findIndex((r) => r.contains(document.activeElement));
+    const path = at >= 0 ? before[at]._path : null;
+    refreshRecents();
+    if (at < 0) return;
+    const after = rows();
+    const same = after.find((r) => sameWorkspace(r._path, path));
+    const next = same || after[Math.min(at, after.length - 1)];
+    if (next) next.focus();
+}
 
-    const recents = getRecents();
+function renderRecents(onWorkspaceSelect, handlers) {
+    const list = EL.recentList;
+    if (!list) return;
     list.innerHTML = '';
 
-    if (recents.length === 0) {
+    const groups = workspaceGroups(openElsewhere);
+    if (!groups.length) {
         list.innerHTML = `<li class="no-recents">${t('No recent workspaces')}</li>`;
         return;
     }
 
-    recents.forEach(path => {
-        const li = document.createElement('li');
-        li.className = 'recent-item';
-        li.title = path; // Full path on hover
-        
-        // Truncate middle if path is too long
-        let displayPath = path;
-        if (path.length > 50) {
-            const sep = path.includes('\\') ? '\\' : '/';
-            const parts = path.split(sep);
-            if (parts.length > 3) {
-                displayPath = `${parts[0]}${sep}${parts[1]}${sep}...${sep}${parts[parts.length - 1]}`;
-                // If it's still too long, fallback to basic split
-                if (displayPath.length > 55) {
-                    displayPath = path.substring(0, 20) + '...' + path.substring(path.length - 25);
-                }
-            } else {
-                displayPath = path.substring(0, 20) + '...' + path.substring(path.length - 25);
-            }
+    const activate = (path, kind) => {
+        // Already open in another window: bring that one forward.
+        if (kind === 'elsewhere' && handlers.onFocusWindow) handlers.onFocusWindow(path);
+        else selectWorkspace(path, onWorkspaceSelect);
+    };
+    const remove = (path) => { removeFromRecents(path); renderKeepingFocus(); };
+
+    for (const g of groups) {
+        // With a single group the heading above already says what the list is.
+        if (groups.length > 1) {
+            const title = document.createElement('li');
+            title.className = `ws-menu-title ws-menu-group-${g.cls}`;
+            title.textContent = g.label;
+            list.appendChild(title);
         }
-
-        const label = document.createElement('span');
-        label.className = 'recent-item-label';
-        label.textContent = displayPath;
-        label.onclick = () => selectWorkspace(path, onWorkspaceSelect);
-
-        // Open this workspace in a SEPARATE process (multi-workspace support).
-        const newWinBtn = document.createElement('button');
-        newWinBtn.className = 'recent-item-newwin';
-        newWinBtn.type = 'button';
-        newWinBtn.textContent = '⧉';
-        newWinBtn.title = t('Open in a new window');
-        newWinBtn.onclick = (e) => {
-            e.stopPropagation();
-            try { window.app?.openWorkspaceInNewWindow?.(path); } catch (_) {}
-        };
-
-        li.appendChild(label);
-        li.appendChild(newWinBtn);
-        list.appendChild(li);
-    });
+        for (const { path, kind } of g.items) {
+            const row = createWorkspaceRow(path, kind, {
+                onTogglePin: (p) => { RecentFiles.togglePinnedWorkspace(p); renderKeepingFocus(); },
+                onRemove: remove,
+                // Open this workspace in a SEPARATE window (multi-workspace support).
+                onOpenInNewWindow: (p) => { try { window.app?.openWorkspaceInNewWindow?.(p); } catch (_) { /* ignore */ } },
+            });
+            row.setAttribute('role', 'button');
+            row.tabIndex = 0;
+            row.onclick = () => activate(path, kind);
+            row.onkeydown = (e) => {
+                if (e.target !== row) return;       // a button inside the row
+                const rows = [...list.querySelectorAll('.ws-menu-item')];
+                const i = rows.indexOf(row);
+                if (e.key === 'Enter' || e.key === ' ') activate(path, kind);
+                else if (e.key === 'ArrowDown') rows[Math.min(i + 1, rows.length - 1)].focus();
+                else if (e.key === 'ArrowUp') rows[Math.max(i - 1, 0)].focus();
+                else if (e.key === 'Delete' && kind === 'closed') remove(path);
+                else return;
+                e.preventDefault();
+                e.stopPropagation();
+            };
+            const item = document.createElement('li');
+            item.appendChild(row);
+            list.appendChild(item);
+        }
+    }
 }

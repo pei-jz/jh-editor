@@ -11,6 +11,19 @@ export function builtinThemes() {
   return env().pkgList('themes').filter((f) => f.endsWith('.css')).map((f) => f.slice(0, -4)).sort();
 }
 
+/**
+ * 選ぶ画面に出す同梱テーマ (出す順)。
+ * dark は jh-dark、mono は jh-paper と役割が重なるので出さない。ただし、使っている文書が壊れないようにテーマ自体は残す
+ */
+const SELECTABLE = ['default', 'jh-light', 'jh-dark', 'jh-paper', 'jh-old-paper', 'jh-washi', 'jh-kakejiku', 'corporate', 'pop'];
+const UNLISTED = ['dark', 'mono'];
+
+/** 新しく選べる同梱テーマの id の一覧。SELECTABLE に書き忘れたテーマは最後に出す */
+export function selectableThemes() {
+  const all = builtinThemes();
+  return [...SELECTABLE.filter((id) => all.includes(id)), ...all.filter((id) => !SELECTABLE.includes(id) && !UNLISTED.includes(id))];
+}
+
 let tokenCache = null;
 /** 上書きできるトークン名 → 種類 ('color' | 'font' | 'length') */
 export function tokenKinds() {

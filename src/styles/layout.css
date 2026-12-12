@@ -980,55 +980,40 @@ th {
     list-style: none;
     padding: 0;
     margin: 0;
+    /* Pins have no limit, and the screen itself does not scroll. */
+    max-height: 45vh;
+    overflow-y: auto;
 }
 
-.recent-item {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 10px;
+/* The rows are the workspace menu's (WorkspaceMenu.js), a little larger here
+   because this list is the page rather than a drop-down. */
+#recent-workspaces-list .ws-menu-title {
+    padding: 10px 10px 4px;
+}
+
+#recent-workspaces-list .ws-menu-title:first-child {
+    padding-top: 2px;
+}
+
+#recent-workspaces-list .ws-menu-item,
+#recent-workspaces-list .ws-menu-item.current {
+    padding: 6px 10px;
     border-radius: var(--radius);
-    cursor: pointer;
-    font-family: monospace;
     font-size: 0.9rem;
-    color: var(--text-color);
-    transition: background 0.1s;
-}
-
-.recent-item:hover {
-    background-color: var(--hover-color);
-    color: var(--primary-color);
-}
-
-.recent-item-label {
-    flex: 1 1 auto;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.recent-item-newwin {
-    flex: 0 0 auto;
-    background: transparent;
-    border: none;
-    color: inherit;
-    opacity: 0;
     cursor: pointer;
-    font-size: 1rem;
-    line-height: 1;
-    padding: 2px 6px;
-    border-radius: var(--radius);
-    transition: opacity 0.1s, background 0.1s;
 }
 
-.recent-item:hover .recent-item-newwin {
+#recent-workspaces-list .ws-menu-item:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: -2px;
+}
+
+#recent-workspaces-list .ws-menu-item:focus-visible .ws-menu-btn {
     opacity: 0.6;
 }
 
-.recent-item-newwin:hover {
-    opacity: 1;
-    background-color: var(--active-color, var(--hover-color));
+#recent-workspaces-list .ws-menu-path {
+    font-size: 0.75rem;
 }
 
 .no-recents {

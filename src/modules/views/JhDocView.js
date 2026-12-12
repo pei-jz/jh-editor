@@ -23,6 +23,22 @@ function mergeLook(theme, doc) {
     return out;
 }
 
+/** テーマの表示名 (文書に書く id は変えない)。自作テーマなど、名前を持たないものは id のまま */
+function themeLabel(id) {
+    switch (id) {
+        case 'default': return t('Standard');
+        case 'jh-light': return t('Light');
+        case 'jh-dark': return t('Dark');
+        case 'jh-paper': return t('Black and white');
+        case 'jh-old-paper': return t('Old paper');
+        case 'jh-washi': return t('Washi');
+        case 'jh-kakejiku': return t('Hanging scroll');
+        case 'corporate': return t('Corporate');
+        case 'pop': return t('Pop');
+        default: return id;
+    }
+}
+
 /** 表のセル (rows.行.列) か */
 function isCell(block, field) {
     return block.part === 'table' && /^rows\.\d+\.\d+$/.test(String(field));
@@ -941,9 +957,9 @@ export class JhDocView extends BaseView {
             if (text != null) e.textContent = text;
             return e;
         };
-        /** 選択肢: 6 個までならボタンを並べ、多ければ選ぶ枠 */
-        const choice = (value, options, onChange) => {
-            if (options.length > 6) {
+        /** 選択肢: 6 個までならボタンを並べ、多ければ選ぶ枠 (buttons: 数によらずボタン) */
+        const choice = (value, options, onChange, { buttons = false } = {}) => {
+            if (options.length > 6 && !buttons) {
                 const s = el('select', 'jhdoc-look-select');
                 for (const [v, label] of options) { const o = el('option', null, label); o.value = v; s.append(o); }
                 s.value = value;
@@ -952,9 +968,10 @@ export class JhDocView extends BaseView {
             }
             const g = el('div', 'jhdoc-look-seg');
             g.setAttribute('role', 'radiogroup');
-            for (const [v, label] of options) {
-                const b = el('button', v === value ? 'is-on' : '', label);
+            for (const [v, label, tip] of options) {
+                const b = el('button', v !== value ? '' : v === '' ? 'is-on is-default' : 'is-on', label);
                 b.type = 'button';
+                if (tip) b.title = tip;
                 b.setAttribute('role', 'radio');
                 b.setAttribute('aria-checked', String(v === value));
                 b.onclick = () => { if (v !== value) onChange(v); };
@@ -984,7 +1001,7 @@ export class JhDocView extends BaseView {
             const b = el('button', `jhdoc-look-cat${id === cat ? ' is-on' : ''}`);
             b.type = 'button';
             b.setAttribute('role', 'treeitem');
-            b.style.paddingLeft = `${8 + depth * 14}px`;
+            b.style.paddingLeft = `${10 + depth * 14}px`;
             b.append(el('span', 'jhdoc-look-cat-name', label));
             if (sub) b.append(el('span', 'jhdoc-look-cat-sub', sub));
             if (count) b.append(el('span', 'jhdoc-look-count', String(count)));
@@ -992,7 +1009,7 @@ export class JhDocView extends BaseView {
             b.onclick = () => { this._lookCat = id; this._renderLook(); };
             nav.append(b);
         };
-        item('theme', t('Theme'), { sub: base });
+        item('theme', t('Theme'), { sub: themeLabel(base) });
         item('style', t('Style options'), { count: setCount(style) });
         const partsOpen = cat === 'parts' || cat.startsWith('part:');
         item('parts', t('Part defaults'), { count: Object.values(own).reduce((n, o) => n + setCount(o), 0) });
@@ -1007,9 +1024,10 @@ export class JhDocView extends BaseView {
         };
         if (cat === 'theme') {
             title(t('Theme'), t('The base of colors, fonts and spacing. Style options and part defaults go on top of it.'));
-            const opts = [...choices.builtin.map((id) => [id, id]), ...choices.custom.map((c) => [c.id, `${c.id} (${t('custom')})`])];
-            if (!opts.some(([v]) => v === base)) opts.push([base, `${base} (${t('not found')})`]);
-            page.append(row(t('Theme'), choice(base, opts, (v) => this._applyLook([{ op: 'set-doc', path: 'theme.base', value: v === 'default' && !theme.base ? null : v }]))));
+            const opts = [...choices.selectable.map((id) => [id, themeLabel(id), id]), ...choices.custom.map((c) => [c.id, `${c.id} (${t('custom')})`])];
+            // 一覧から外した同梱テーマも、この文書が使っていれば今の値として出す
+            if (!opts.some(([v]) => v === base)) opts.push([base, choices.builtin.includes(base) ? themeLabel(base) : `${base} (${t('not found')})`, base]);
+            page.append(choice(base, opts, (v) => this._applyLook([{ op: 'set-doc', path: 'theme.base', value: v === 'default' && !theme.base ? null : v }]), { buttons: true }));
             const save = this._button(t('Save this look as a custom theme…'), 'file-plus', () => this._saveCustomTheme(choices));
             save.classList.add('jhdoc-look-action');
             page.append(save);

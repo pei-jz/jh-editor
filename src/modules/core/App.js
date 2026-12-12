@@ -345,6 +345,11 @@ async function bootstrap() {
                 startWorkspaceless();
                 createNewFileAction();
             },
+            // The same as the explorer's workspace menu: folders open in other
+            // windows head the list, and picking one brings that window forward.
+            getOpenWorkspaces: () => invoke('list_open_workspaces'),
+            onFocusWindow: (path) => invoke('open_folder_as_workspace', { path })
+                .catch((e) => console.error('Failed to focus window', e)),
         },
     );
 
@@ -557,7 +562,7 @@ async function bootstrap() {
             }, [
                 { icon: 'file-plus', label: t('New File'), hint: shortcuts.bindingFor('app:new-file'), action: () => createNewFileAction() },
                 { icon: 'note', label: t('New Note'), hint: shortcuts.bindingFor('app:new-note'), action: () => NotesPanel.open({ create: true }) },
-                { icon: 'file-plus', label: t('New JH Doc from Blueprint…'), action: () => newJhDoc() },
+                { icon: 'file-plus', label: t('New JH Doc…'), action: () => newJhDoc() },
                 { icon: 'file-code', label: t('Edit This HTML as JH Doc (YAML)'), action: () => jhdocFromHtml() },
                 { type: 'separator' },
                 { icon: 'compare', label: t('Compare Scratch Text'), hint: shortcuts.bindingFor('app:open-compare'), action: () => openCompareEditor() },
@@ -1227,14 +1232,11 @@ async function jhdocFromHtml(file = null) {
 }
 
 /**
- * ひな形から新しい JH Doc (.jhdoc) を作る。ワークスペースの blueprints/ も候補に入れる。
+ * 新しい JH Doc (.jhdoc) を作る。新規作成の画面を、JH Doc を選んだ所から開く。
  * 作った文書は保存するまでディスクに書かない (Ctrl+S で保存先を聞く)
  */
 async function newJhDoc() {
     try { window.app.ensureEditorVisible?.(); } catch (_) { /* non-critical */ }
-    const { JhDocNewModal } = await import('../ui/JhDocNewModal.js');
-    JhDocNewModal.show({
-        workspaceDir: State.currentDir || null,
-        onCreate: (text) => createNewFileOfType('jhdoc', text),
-    });
+    const { NewFileModal } = await import('../ui/NewFileModal.js');
+    NewFileModal.show((ext, text) => createNewFileOfType(ext, text), { initial: 'jhdoc' });
 }

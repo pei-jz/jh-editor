@@ -74,8 +74,122 @@ function injectStyles() {
     .ws-menu-pin .jh-icon { display: block; margin: auto; }
     /* A pinned row keeps its pin in view; the others show it on hover. */
     .ws-menu-pin.on { opacity: .6; color: var(--primary-color); }
+    /* The filled glyph has no stroke, which drops its needle at this size. */
+    .ws-menu-pin.on .jh-icon { stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
     `;
     document.head.appendChild(style);
+}
+
+/**
+ * One workspace row, shared by this menu and the Welcome screen.
+ *
+ * @param {string} path
+ * @param {'current'|'elsewhere'|'closed'} kind  open here, in another window, or not open
+ * @param {{ onTogglePin: (path: string) => any,
+ *           onRemove: (path: string) => any,
+ *           onOpenInNewWindow?: (path: string) => any }} actions
+ */
+export function createWorkspaceRow(path, kind, { onTogglePin, onRemove, onOpenInNewWindow }) {
+    injectStyles();
+    const pinned = RecentFiles.isPinnedWorkspace(path);
+    const row = document.createElement('div');
+    row.className = 'ws-menu-item' + (kind === 'current' ? ' current' : '')
+        + (kind === 'elsewhere' ? ' elsewhere' : '');
+    row.setAttribute('role', 'menuitem');
+    row.tabIndex = -1;
+    row.title = kind === 'current' ? `${path}
+${t('Current workspace')}`
+        : kind === 'elsewhere' ? `${path}
+${t('Open in another window')}` : path;
+    row._path = path;
+    row._current = kind === 'current';
+    row._elsewhere = kind === 'elsewhere';
+
+    const mark = document.createElement('span');
+    mark.className = 'ws-menu-mark';
+    if (kind === 'current') mark.textContent = '✓';
+    else if (kind === 'elsewhere') mark.appendChild(iconEl('dot', { size: 12 }));
+
+    const text = document.createElement('span');
+    text.className = 'ws-menu-text';
+    const name = document.createElement('span');
+    name.className = 'ws-menu-name';
+    name.textContent = folderName(path);
+    const sub = document.createElement('span');
+    sub.className = 'ws-menu-path';
+    // rtl keeps the END of a long path (the part that differs) in view;
+    // the bidi isolate stops it reordering the slashes.
+    sub.textContent = `⁦${path}⁩`;
+    text.append(name, sub);
+
+    row.append(mark, text);
+
+    const pin = document.createElement('button');
+    pin.type = 'button';
+    pin.className = 'ws-menu-btn ws-menu-pin' + (pinned ? ' on' : '');
+    pin.title = pinned ? t('Unpin') : t('Pin');
+    pin.tabIndex = -1;
+    pin.appendChild(iconEl(pinned ? 'pin-filled' : 'pin', { size: 13 }));
+    pin.onclick = (e) => { e.stopPropagation(); onTogglePin(path); };
+    row.appendChild(pin);
+
+    if (onOpenInNewWindow && kind === 'closed') {
+        const win = document.createElement('button');
+        win.type = 'button';
+        win.className = 'ws-menu-btn';
+        win.textContent = '⧉';
+        win.title = t('Open in a new window');
+        win.tabIndex = -1;
+        win.onclick = (e) => {
+            e.stopPropagation();
+            onOpenInNewWindow(path);
+        };
+        row.appendChild(win);
+    }
+    if (kind === 'closed') {
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'ws-menu-btn';
+        del.textContent = '×';
+        del.title = t('Remove from history');
+        del.tabIndex = -1;
+        del.onclick = (e) => { e.stopPropagation(); onRemove(path); };
+        row.appendChild(del);
+    }
+    return row;
+}
+
+/**
+ * Three groups, top to bottom: open now, pinned, the rest of the history.
+ * Each folder appears once, in the first group it belongs to. Empty groups are
+ * left out.
+ *
+ * @param {string[]} openElsewhere  folders open in other windows
+ * @returns {Array<{ cls: string, label: string, items: Array<{ path: string, kind: string }> }>}
+ */
+export function workspaceGroups(openElsewhere = []) {
+    const open = [];
+    const add = (list, path) => {
+        if (path && ![...open, ...list].some((p) => sameWorkspace(p, path))) list.push(path);
+    };
+    // '.' is the Store's placeholder until a folder is opened.
+    const here = State.currentDir === '.' ? null : State.currentDir;
+    if (here) open.push(here);
+    for (const p of openElsewhere) add(open, p);
+    const pinned = [];
+    for (const p of RecentFiles.getPinnedWorkspaces()) add(pinned, p);
+    const others = [];
+    for (const p of RecentFiles.getWorkspaces()) {
+        if (!pinned.some((q) => sameWorkspace(q, p))) add(others, p);
+    }
+    const kindOf = (path) => (sameWorkspace(path, here) ? 'current'
+        : openElsewhere.some((p) => sameWorkspace(p, path)) ? 'elsewhere' : 'closed');
+    return [
+        { cls: 'open', label: t('Open now'), paths: open },
+        { cls: 'pinned', label: t('Pinned'), paths: pinned },
+        { cls: 'others', label: t('Other workspaces'), paths: others },
+    ].filter((g) => g.paths.length)
+        .map(({ cls, label, paths }) => ({ cls, label, items: paths.map((path) => ({ path, kind: kindOf(path) })) }));
 }
 
 export function closeWorkspaceMenu() {
@@ -131,75 +245,14 @@ export function toggleWorkspaceMenu(anchor, handlers) {
     // backend answers; until then only this window's own counts as open.
     let openElsewhere = [];
 
-    /** One workspace row. `kind`: 'current' | 'elsewhere' | 'closed'. */
+    /** One workspace row, wired to this menu's focus and actions. */
     const makeRow = (path, kind) => {
-        const pinned = RecentFiles.isPinnedWorkspace(path);
-        const row = document.createElement('div');
-        row.className = 'ws-menu-item' + (kind === 'current' ? ' current' : '')
-            + (kind === 'elsewhere' ? ' elsewhere' : '');
-        row.setAttribute('role', 'menuitem');
-        row.tabIndex = -1;
-        row.title = kind === 'current' ? `${path}
-${t('Current workspace')}`
-            : kind === 'elsewhere' ? `${path}
-${t('Open in another window')}` : path;
-        row._path = path;
-        row._current = kind === 'current';
-        row._elsewhere = kind === 'elsewhere';
-
-        const mark = document.createElement('span');
-        mark.className = 'ws-menu-mark';
-        if (kind === 'current') mark.textContent = '✓';
-        else if (kind === 'elsewhere') mark.appendChild(iconEl('dot', { size: 12 }));
-
-        const text = document.createElement('span');
-        text.className = 'ws-menu-text';
-        const name = document.createElement('span');
-        name.className = 'ws-menu-name';
-        name.textContent = folderName(path);
-        const sub = document.createElement('span');
-        sub.className = 'ws-menu-path';
-        // rtl keeps the END of a long path (the part that differs) in view;
-        // the bidi isolate stops it reordering the slashes.
-        sub.textContent = `⁦${path}⁩`;
-        text.append(name, sub);
-
-        row.append(mark, text);
-
-        const pin = document.createElement('button');
-        pin.type = 'button';
-        pin.className = 'ws-menu-btn ws-menu-pin' + (pinned ? ' on' : '');
-        pin.title = pinned ? t('Unpin') : t('Pin');
-        pin.tabIndex = -1;
-        pin.appendChild(iconEl(pinned ? 'pin-filled' : 'pin', { size: 13 }));
-        pin.onclick = (e) => { e.stopPropagation(); togglePin(path); };
-        row.appendChild(pin);
-
-        if (handlers.onOpenInNewWindow && kind === 'closed') {
-            const win = document.createElement('button');
-            win.type = 'button';
-            win.className = 'ws-menu-btn';
-            win.textContent = '⧉';
-            win.title = t('Open in a new window');
-            win.tabIndex = -1;
-            win.onclick = (e) => {
-                e.stopPropagation();
-                close();
-                handlers.onOpenInNewWindow(path);
-            };
-            row.appendChild(win);
-        }
-        if (kind === 'closed') {
-            const del = document.createElement('button');
-            del.type = 'button';
-            del.className = 'ws-menu-btn';
-            del.textContent = '×';
-            del.title = t('Remove from history');
-            del.tabIndex = -1;
-            del.onclick = (e) => { e.stopPropagation(); remove(path); };
-            row.appendChild(del);
-        }
-
+        const row = createWorkspaceRow(path, kind, {
+            onTogglePin: togglePin,
+            onRemove: remove,
+            onOpenInNewWindow: handlers.onOpenInNewWindow
+                ? (p) => { close(); handlers.onOpenInNewWindow(p); } : undefined,
+        });
         row.onclick = () => activate(row);
         row.onmousemove = () => {
             const i = rows.indexOf(row);
@@ -212,26 +265,7 @@ ${t('Open in another window')}` : path;
         menu.innerHTML = '';
         rows = [];
 
-        // Three groups, top to bottom: open now, pinned, the rest of the
-        // history. Each folder appears once, in the first group it belongs to.
-        const open = [];
-        const add = (list, path) => {
-            if (path && ![...open, ...list].some((p) => sameWorkspace(p, path))) list.push(path);
-        };
-        if (State.currentDir) open.push(State.currentDir);
-        for (const p of openElsewhere) add(open, p);
-        const pinned = [];
-        for (const p of RecentFiles.getPinnedWorkspaces()) add(pinned, p);
-        const others = [];
-        for (const p of RecentFiles.getWorkspaces()) {
-            if (!pinned.some((q) => sameWorkspace(q, p))) add(others, p);
-        }
-
-        const groups = [
-            { cls: 'open', label: t('Open now'), paths: open },
-            { cls: 'pinned', label: t('Pinned'), paths: pinned },
-            { cls: 'others', label: t('Other workspaces'), paths: others },
-        ].filter((g) => g.paths.length);
+        const groups = workspaceGroups(openElsewhere);
 
         if (!groups.length) {
             const title = document.createElement('div');
@@ -254,9 +288,7 @@ ${t('Open in another window')}` : path;
             title.className = `ws-menu-title ws-menu-group-${g.cls}`;
             title.textContent = g.label;
             menu.appendChild(title);
-            for (const path of g.paths) {
-                const kind = sameWorkspace(path, State.currentDir) ? 'current'
-                    : openElsewhere.some((p) => sameWorkspace(p, path)) ? 'elsewhere' : 'closed';
+            for (const { path, kind } of g.items) {
                 const row = makeRow(path, kind);
                 menu.appendChild(row);
                 rows.push(row);

@@ -144,23 +144,54 @@ describe('NewFileModal', () => {
         expect(overlay()).toBeNull();
     });
 
-    it('lists the eight blueprints for JH Doc and creates the document from the chosen one', async () => {
-        let picked = null;
-        NewFileModal.show((ext, content) => { picked = { ext, content }; });
-        const cards = overlay().querySelectorAll('.nf-card');
-        cards[2].click();
-        expect(overlay().querySelector('.nf-jh').classList.contains('visible')).toBe(true);
-        expect(overlay().querySelector('.nf-tpl').classList.contains('visible')).toBe(false);
-        await vi.waitFor(() => expect(overlay().querySelectorAll('.nf-jh-item').length).toBe(8), { timeout: 10000 });
-        // Clicking the card again does not create; a blueprint does
-        expect(picked).toBeNull();
-        overlay().querySelector('.nf-jh-title').value = '手順の題';
-        const items = overlay().querySelectorAll('.nf-jh-item');
-        const proc = [...items].findIndex((el) => el.textContent.includes('手順'));
-        items[proc].click();
-        await vi.waitFor(() => expect(picked).not.toBeNull(), { timeout: 10000 });
-        expect(picked.ext).toBe('jhdoc');
-        expect(picked.content).toContain('title: 手順の題');
-        expect(picked.content).toContain('jhdoc: 1');
-    }, 20000);
+    describe('JH Doc', () => {
+        const $ = (q) => overlay().querySelector(q);
+        const btn = (text) => [...overlay().querySelectorAll('.nf-jh button')].find((b) => b.textContent === text);
+        const type = (el, value) => { el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); };
+        const open = async () => {
+            let picked = null;
+            NewFileModal.show((ext, content) => { picked = { ext, content }; }, { initial: 'jhdoc' });
+            await vi.waitFor(() => expect($('.nf-jh-shape').options.length).toBeGreaterThan(1), { timeout: 10000 });
+            return () => picked;
+        };
+        const shapes = () => [...$('.nf-jh-shape').options].map((o) => o.value);
+
+        it('shows three kinds, and offers the blueprints of the chosen one as the structure', async () => {
+            await open();
+            expect($('.nf-jh').classList.contains('visible')).toBe(true);
+            expect([...overlay().querySelectorAll('.nf-jh-kind')].map((b) => b.dataset.kind)).toEqual(['document', 'work', 'slides']);
+            expect(shapes()).toEqual(['', 'design-doc', 'architecture', 'business-flow', 'explainer']);
+            $('[data-kind="work"]').click();
+            await vi.waitFor(() => expect(shapes()).toEqual(['', 'procedure', 'checklist']));
+        }, 20000);
+
+        it('asks for nothing without a request, and keeps what is typed when the pointer passes a card', async () => {
+            await open();
+            expect(btn('Have AI write it').disabled || btn('Have AI write it').hidden).toBe(true);
+            expect(btn('Copy the request').disabled).toBe(true);
+            type($('.nf-jh-request'), 'リリースの手順');
+            expect(btn('Copy the request').disabled).toBe(false);
+            overlay().querySelectorAll('.nf-card')[0].dispatchEvent(new MouseEvent('mouseenter'));
+            expect($('.nf-jh').classList.contains('visible')).toBe(true);
+            $('.nf-jh-request').dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true }));
+            expect(overlay()).not.toBeNull();
+            $('.nf-jh-request').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+            expect(overlay()).toBeNull();
+        }, 20000);
+
+        it('starts from an empty document, or from the chosen structure', async () => {
+            let picked = await open();
+            btn('Start from an empty document').click();
+            await vi.waitFor(() => expect(picked()).not.toBeNull(), { timeout: 10000 });
+            expect(picked().ext).toBe('jhdoc');
+            expect(picked().content).toContain('part: placeholder');
+            picked = await open();
+            $('[data-kind="work"]').click();
+            await vi.waitFor(() => expect(shapes()).toContain('procedure'));
+            $('.nf-jh-shape').value = 'procedure';
+            btn('Start from an empty document').click();
+            await vi.waitFor(() => expect(picked()).not.toBeNull(), { timeout: 10000 });
+            expect(picked().content).toContain('ひな形 procedure');
+        }, 20000);
+    });
 });

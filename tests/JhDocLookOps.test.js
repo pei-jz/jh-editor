@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { applyOps } from '../src/modules/utils/JhDocHost.js';
+import { applyOps, buildDoc, themeChoices } from '../src/modules/utils/JhDocHost.js';
 
 /*
    見た目の枠からの書き換え (set-doc の theme.*) が、変えていない行の書き方を変えないこと。
@@ -54,4 +54,16 @@ describe('changing the look of a document', () => {
         // 見た目のほかの行は、元のまま
         expect(text).toBe(DOC.replace('  style:\n    heading: numbered-box\n    width: wide\n', ''));
     });
+});
+
+describe('the themes offered in the look panel', () => {
+    it('leaves out the overlapping ones, which documents can still use', async () => {
+        const { selectable, builtin } = await themeChoices(null);
+        expect(selectable).toEqual(['default', 'jh-light', 'jh-dark', 'jh-paper', 'jh-old-paper', 'jh-washi', 'jh-kakejiku', 'corporate', 'pop']);
+        for (const id of ['dark', 'mono']) {
+            expect(builtin).toContain(id);
+            const r = await buildDoc(DOC.replace('base: corporate', `base: ${id}`), null);
+            expect(r.errors).toEqual([]);
+        }
+    }, 30000);
 });
