@@ -19,6 +19,15 @@
     }
   },
   "runtimes": {
+    "iso": {
+      "css": [
+        "runtime/iso.css"
+      ],
+      "js": [
+        "runtime/iso.js"
+      ],
+      "note": "立体の図 (layers・system-map の view: 3d、screen-layers、stack3d) の描画。system-map の操作は sysmap.js が持ち、描くところだけを頼む"
+    },
     "figures": {
       "css": [
         "runtime/diagrams.css"
@@ -28,7 +37,7 @@
         "runtime/diagram-flow.js",
         "runtime/diagrams.js"
       ],
-      "note": "図の部品 (diagram / er-diagram / seq-diagram / chart / stack3d / compare / terminal) が共有する描画。グラフは charts.js、番号と説明を添える図は diagram-flow.js が描き、diagrams.js から呼ぶ"
+      "note": "図の部品 (diagram / er-diagram / seq-diagram / chart / compare / terminal) が共有する描画。グラフは charts.js、番号と説明を添える図は diagram-flow.js が描き、diagrams.js から呼ぶ"
     },
     "swimlane": {
       "css": [
@@ -90,6 +99,7 @@
     "chart",
     "terminal",
     "layers",
+    "screen-layers",
     "stack3d",
     "compare",
     "section",

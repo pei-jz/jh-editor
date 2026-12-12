@@ -5,6 +5,7 @@
   "variants": [],
   "caption": "figure",
   "runtime": [
+    "iso",
     "sysmap"
   ],
   "schema": {
@@ -97,6 +98,9 @@
                 },
                 "source": {
                   "type": "string"
+                },
+                "main": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -199,6 +203,13 @@
           "nodes"
         ],
         "additionalProperties": false
+      },
+      "view": {
+        "type": "string",
+        "enum": [
+          "flat",
+          "3d"
+        ]
       }
     },
     "required": [
@@ -207,9 +218,9 @@
     "additionalProperties": false
   },
   "guide": {
-    "use": "システム関連図と画面遷移図。箱 (nodes) を格子の位置 at: [列, 行] に置き、線 (edges) でつなぐ。group で囲み (利用者の PC・外部など) を作る。クリックで箱の説明・入ってくる線・出ていく線・根拠 (source) が出る。scenarios に「保存」「AI に依頼」などの流れを path (箱の id の並び) で書くと、読む人がボタンで流れを再生できる。kind: screens で画面遷移図 (箱が画面の形、start で起動の黒丸)",
-    "avoid": "処理の手順 (flow・swimlane)。データの構造 (er-diagram)。やり取りの順番 (seq-diagram)",
+    "use": "システム関連図と画面遷移図。箱 (nodes) を格子の位置 at: [列, 行] に置き、線 (edges) でつなぐ。group で囲み (利用者の PC・外部など) を作る。クリックで箱の説明・入ってくる線・出ていく線・根拠 (source) が出る。scenarios に「保存」「AI に依頼」などの流れを path (箱の id の並び) で書くと、読む人がボタンで流れを再生できる。kind: screens で画面遷移図 (箱が画面の形、start で起動の黒丸)。view: 3d にすると、囲みが床、箱がアプリ、円柱が保存先の立体図になる (どこで何が動き、どの線が境界を越えるかを見せたいとき。構成の説明・提案の 1 枚目)",
+    "avoid": "処理の手順 (flow・swimlane)。データの構造 (er-diagram)。やり取りの順番 (seq-diagram)。箱が 12 個、線が 14 本を超える図を view: 3d にすること",
     "limits": "箱は 16 個程度まで。列は 0〜6、行は 0〜5 程度。0.5 刻みで置ける。線のラベルは 12 文字程度まで。重なったら bend (-1〜1) で曲げるか labelAt (0.1〜0.9) でラベルを動かす",
-    "keys": "nodes[]: id, label, sub (小さい説明), at [列, 行], group, type (component / actor / store / external / dev / screen / start), detail, source。edges[]: from, to, label, style (solid / dashed), both, bend, labelAt, detail。groups[]: id, label, type (inside / outside / dev)。scenarios[]: id, label, path [id...], notes [線ごとの説明]"
+    "keys": "view: flat (既定) / 3d (data の外に書く)。nodes[]: id, label, sub (小さい説明), at [列, 行], group, type (component / actor / store / external / dev / screen / start), detail, source, main (主役の箱 1 つに true。濃く高く描く)。edges[]: from, to, label, style (solid / dashed), both, bend, labelAt, detail。groups[]: id, label, type (inside / outside / dev)。scenarios[]: id, label, path [id...], notes [線ごとの説明]"
   }
 }

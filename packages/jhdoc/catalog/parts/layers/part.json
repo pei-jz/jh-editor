@@ -4,6 +4,9 @@
   "children": "none",
   "variants": [],
   "caption": "figure",
+  "runtime": [
+    "iso"
+  ],
   "schema": {
     "type": "object",
     "properties": {
@@ -42,6 +45,46 @@
           ],
           "additionalProperties": false
         }
+      },
+      "view": {
+        "type": "string",
+        "enum": [
+          "flat",
+          "3d"
+        ]
+      },
+      "flows": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 5,
+        "items": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string",
+              "x-jh-edit": "inline",
+              "minLength": 1
+            },
+            "path": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 9,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "note": {
+              "type": "string",
+              "x-jh-edit": "inline"
+            }
+          },
+          "required": [
+            "label",
+            "path"
+          ],
+          "additionalProperties": false
+        }
       }
     },
     "required": [
@@ -50,8 +93,9 @@
     "additionalProperties": false
   },
   "guide": {
-    "use": "層の構成 (画面・処理・保存先など)。上の層から順に書き、その層にある物を items に並べる。sub はその層の役割を短く、detail は補足の文",
-    "avoid": "層をまたぐ処理の順番 (seq-diagram・diagram)。上下の関係がない並び (card)",
-    "limits": "層は 3〜6。items は 1 層に 6 つまで"
+    "use": "層の構成 (画面・処理・保存先など)。上の層から順に書き、その層にある物を items に並べる。sub はその層の役割を短く、detail は補足の文。1 つの操作がどの層の何を通るかも見せたいときは view: 3d にして、flows に物の名前の並び (path) を書く (通る物だけが色づき、番号が付く)",
+    "avoid": "上下の関係がない並び (card)。流れを見せないのに view: 3d にすること (平らな帯のほうが速く読める)。同じ層の中のやり取り (seq-diagram・diagram)",
+    "limits": "層は 3〜6。items は 1 層に 6 つまで (view: 3d では 4 つまで)。flows は 3 つまで、path の名前は items と同じ文字で書く",
+    "keys": "layers[]: label, sub, items [名前...], detail。view: flat (既定) / 3d。flows[]: label, path [items の名前...], note (その流れで分かること)"
   }
 }

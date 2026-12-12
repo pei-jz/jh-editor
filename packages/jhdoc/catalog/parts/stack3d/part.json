@@ -5,7 +5,7 @@
   "variants": [],
   "caption": null,
   "runtime": [
-    "figures"
+    "iso"
   ],
   "schema": {
     "type": "object",
@@ -51,8 +51,8 @@
     "additionalProperties": false
   },
   "guide": {
-    "use": "レイヤー構造を立体的に分解して見せる (先頭が一番上)",
-    "avoid": "層の構成の説明 (layers を使う。文字が読みやすく、中にある物も並べられる)",
+    "use": "前からある文書のための部品。新しく書くときは layers を view: 3d で使う",
+    "avoid": "新しい文書で使うこと",
     "limits": "6 層程度まで"
   }
 }

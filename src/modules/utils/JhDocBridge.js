@@ -721,20 +721,7 @@ function figEnd(save){
   var c = fcur; fcur = null;
   fedit.style.display = 'none';
   if (!save || fedit.value === c.value) return;
-  if (c.flat) tell({ type: 'edit-commit', id: c.id, field: c.field, doc: c.doc, value: fedit.value });
-  else tell({ type: 'figure-commit', id: c.id, field: c.field, value: fedit.value });
-}
-// 立体の図 (3D 分解図) の文字は、傾いた面の上では直しにくいので、平らな入力の枠を上に重ねて直す
-function isFlat(el){ return !!(el && el.closest && el.closest('.stack3d')); }
-function flatShow(el, d){
-  fcur = { flat: true, id: d.id, field: d.field, doc: d.doc, value: String(d.value == null ? '' : d.value) };
-  attach(fedit);
-  fedit.value = fcur.value;
-  var r = el.getBoundingClientRect(), w = Math.max(180, Math.min(420, r.width * 0.6));
-  fedit.style.width = w + 'px';
-  fedit.style.display = 'block';
-  place(fedit, Math.max(4, Math.min(window.innerWidth - w - 4, r.left + r.width / 2 - w / 2)), r.top + r.height / 2 - fedit.offsetHeight / 2);
-  fedit.focus(); fedit.select();
+  tell({ type: 'figure-commit', id: c.id, field: c.field, value: fedit.value });
 }
 fedit.addEventListener('keydown', function(ev){
   ev.stopPropagation();
@@ -918,7 +905,7 @@ window.addEventListener('message', function(ev){
     if (!editOn && cur) commit();
     if (!editOn) hideBar();
   } else if (d.type === 'edit-value') {
-    if (pending && same(pending, d)) { if (isFlat(pending)) flatShow(pending, d); else start(pending, String(d.value), d.hint ? String(d.hint) : ''); }
+    if (pending && same(pending, d)) { start(pending, String(d.value), d.hint ? String(d.hint) : ''); }
     pending = null;
   } else if (d.type === 'edit-refused') {
     dropTemp(pending);

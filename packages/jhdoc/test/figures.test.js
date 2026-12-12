@@ -49,7 +49,7 @@ describe('グラフ', () => {
       expect(el.querySelector('.dg-error'), type).toBeNull();
       expect(el.innerHTML, type).not.toMatch(/NaN|Infinity|undefined/);
     }
-  });
+  }, 30000); // 種類の数だけ jsdom を起こすので、ほかのテストと並ぶと 5 秒を超える
   it('0 だけ・1 項目だけのデータでも壊れない', () => {
     for (const type of ['bar', 'hbar', 'line', 'area', 'stacked', 'share', 'pie', 'donut', 'heatmap', 'waterfall', 'funnel', 'treemap']) {
       for (const data of [[0], [5]]) expect(run(chart({ type, labels: ['a'], series: [{ data }] })).innerHTML, `${type} ${data}`).not.toMatch(/NaN|Infinity|undefined/);

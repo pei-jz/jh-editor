@@ -3,15 +3,15 @@
  * 色はテーマ変数だけを使う (テーマを変えると図も追従する)
  * ===================================================================== */
 
-.dg, .dg-stack {
+.dg {
   position: relative;
   width: 100%;
   height: 680px;
 }
-.fill > .dg, .fill > .dg-stack { height: 100%; }
+.fill > .dg { height: 100%; }
 /* .fill 自体が段組みのとき、行の高さを .fill に収める (行が図の中身に合わせて伸び、下の余白にはみ出さないように) */
-.fill:is(.cols-2, .cols-3, .cols-4, .cols-2-1, .cols-1-2):has(> .dg, > .dg-stack) { grid-auto-rows: minmax(0, 1fr); }
-.dg > script, .dg-stack > script { display: none; }
+.fill:is(.cols-2, .cols-3, .cols-4, .cols-2-1, .cols-1-2):has(> .dg) { grid-auto-rows: minmax(0, 1fr); }
+.dg > script { display: none; }
 .dg-step { display: none; }
 .dg-svg {
   display: block;
@@ -410,50 +410,6 @@ button.chart-key:focus-visible { outline: 2px solid var(--accent); outline-offse
 .jh-doc .is-chart .dg-svg { flex: none; height: auto; }
 .jh-doc .chart-head { font-size: .84em; }
 .jh-doc .chart-tip { font-size: 13px; }
-
-/* ---- 3D 分解図 ---------------------------------------------------------- */
-.dg-stack {
-  --tilt: 52deg;
-  --rot: -28deg;
-  --gap-closed: 24px;
-  --gap-open: 190px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  perspective: 2400px;
-  cursor: grab;
-}
-.stack3d-inner {
-  position: relative;
-  width: 860px;
-  height: 170px;
-  transform-style: preserve-3d;
-  transform: rotateX(var(--tilt)) rotateZ(var(--rot));
-}
-.layer3d {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 40px;
-  border: 3px solid var(--accent);
-  border-radius: var(--radius);
-  font-size: 40px;
-  font-weight: 700;
-  color: var(--fg);
-  background: color-mix(in srgb, var(--bg) 82%, var(--accent) 18%);
-  box-shadow: 0 30px 60px rgba(0, 0, 0, .18);
-  transform: translateZ(calc(var(--z) * var(--gap-closed)));
-  transition: transform .9s cubic-bezier(.2, .7, .2, 1), background-color .3s, opacity .3s;
-  cursor: pointer;
-}
-.layer3d:nth-child(3n+2) { border-color: var(--accent-2); background: color-mix(in srgb, var(--bg) 82%, var(--accent-2) 18%); }
-.layer3d:nth-child(3n+3) { border-color: var(--accent-3); background: color-mix(in srgb, var(--bg) 82%, var(--accent-3) 18%); }
-.dg-stack.is-exploded .layer3d { transform: translateZ(calc(var(--z) * var(--gap-open))); }
-.dg-stack.has-focus .layer3d:not(.is-selected) { opacity: .35; }
-.dg-stack.is-exploded .layer3d.is-selected { transform: translateZ(calc(var(--z) * var(--gap-open) + 60px)); }
-.dg-stack .dg-panel { cursor: default; }
 
 /* ---- 印刷・一覧・編集中: 動きを止めて全体を見せる ---------------------------------- */
 .deck-print-mode .dg-dot, .deck-thumb-slide .dg-dot { display: none; }

@@ -23,7 +23,7 @@ const PROSE = {
 };
 const PROCEDURE_KEYS = ['title', 'body', 'caution', 'check'];
 const FLOWING = new Set(['text', 'list', 'markdown', 'quote']); // 続くと「文の壁」になる部品
-const VISUAL = new Set(['diagram', 'system-map', 'er-diagram', 'seq-diagram', 'swimlane', 'flow', 'timeline', 'chart', 'stats', 'stat', 'table', 'layers', 'stack3d', 'compare', 'image', 'terminal', 'procedure', 'checklist', 'card', 'deflist']);
+const VISUAL = new Set(['diagram', 'system-map', 'er-diagram', 'seq-diagram', 'swimlane', 'flow', 'timeline', 'chart', 'stats', 'stat', 'table', 'layers', 'stack3d', 'screen-layers', 'compare', 'image', 'terminal', 'procedure', 'checklist', 'card', 'deflist']);
 
 const strings = (v) => (typeof v === 'string' ? [v] : typeof v === 'number' ? [String(v)] : Array.isArray(v) ? v.flatMap(strings)
   : v && typeof v === 'object' ? Object.entries(v).filter(([k]) => k !== 'id').flatMap(([, x]) => strings(x)) : []);

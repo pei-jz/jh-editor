@@ -81,7 +81,7 @@ html[data-type="document"] {
 :is(.jh-doc-main, .jh-section, .jh-group, .jh-xpart) > :is(.jh-section, .jh-group, .jh-xpart, .jh-fig, .jh-revisions,
   [data-jh-part="table"], [data-jh-part="columns"], [data-jh-part="compare"], [data-jh-part="stats"],
   [data-jh-part="diagram"], [data-jh-part="swimlane"], [data-jh-part="er-diagram"], [data-jh-part="seq-diagram"],
-  [data-jh-part="chart"], [data-jh-part="layers"], [data-jh-part="timeline"], [data-jh-part="flow"], [data-jh-part="stack3d"],
+  [data-jh-part="chart"], [data-jh-part="layers"], [data-jh-part="screen-layers"], [data-jh-part="timeline"], [data-jh-part="flow"], [data-jh-part="stack3d"],
   [data-jh-part="image"], [data-jh-part="code"], [data-jh-part="terminal"],
   [data-jh-part="system-map"], [data-jh-part="tabs"], [data-jh-part="command"], [data-jh-part="more"]) { max-width: none; }
 .jh-doc-main > :not(.jh-cover) { scroll-margin-top: calc(var(--bar-h) + 12px); }
@@ -160,7 +160,7 @@ h5.jh-section-title, h6.jh-section-title { font-size: 1em; }
 
 /* ---- 図・表の入れ物 ------------------------------------------------------- */
 .jh-doc .jh-fig { position: relative; }
-.jh-doc .jh-fig > :is(.dg, .dg-stack, .compare, .swimlane, .terminal) { flex: none; height: var(--fig-h); }
+.jh-doc .jh-fig > :is(.dg, .compare, .swimlane, .terminal) { flex: none; height: var(--fig-h); }
 .jh-doc .jh-fig > img { max-width: 100%; height: auto; flex: none; }
 /* スクロールバー (本文と目次): ブラウザの既定のままだと暗いテーマで白く太いバーになるので、
    テーマの文字色を薄くした細いつまみにする。地は透明 */
@@ -180,12 +180,6 @@ html[data-type="document"] ::-webkit-scrollbar-thumb:hover,
 html[data-type="document"]::-webkit-scrollbar-thumb:active,
 html[data-type="document"] ::-webkit-scrollbar-thumb:active { background-color: color-mix(in srgb, var(--fg) 50%, transparent); }
 html[data-type="document"] ::-webkit-scrollbar-button { display: none; height: 0; width: 0; }
-/* 3D 分解図: スライド向けの大きさ (幅 860px・文字 40px・層の間 190px) のままだと図の高さからはみ出して
-   本文に重なるので、文書では図の枠に収まる大きさにする */
-.jh-doc .dg-stack { --gap-closed: 14px; --gap-open: 92px; --gap-open-base: 92px; overflow: hidden; }
-.jh-doc .stack3d-inner { width: min(620px, 82%); height: 104px; }
-.jh-doc .layer3d { padding: 0 20px; border-width: 2px; font-size: 21px; box-shadow: 0 14px 30px rgba(0, 0, 0, .14); }
-.jh-doc .dg-stack.is-exploded .layer3d.is-selected { transform: translateZ(calc(var(--z) * var(--gap-open) + 30px)); }
 .jh-doc .jh-caption { margin-top: .5em; font-size: .88em; }
 .jh-fig-full {
   position: absolute; bottom: 100%; right: 0; z-index: 3; /* 図に重ならないよう、図の上のすき間に出す */
@@ -201,8 +195,8 @@ html[data-type="document"] ::-webkit-scrollbar-button { display: none; height: 0
 :is(.jh-fig:fullscreen, .jh-fig.is-full) > :is(.is-chart, .is-flowlist) > :is(.chart-head, .fl-list) { font-size: 20px; }
 :is(.jh-fig:fullscreen, .jh-fig.is-full) > .is-chart > .chart-head { padding-right: 5em; }
 .jh-fig:fullscreen, .jh-fig.is-full { position: fixed; inset: 0; z-index: 50; padding: 24px; background: var(--bg); overflow: auto; }
-.jh-fig:fullscreen > :is(.dg, .dg-stack, .compare, .swimlane, .terminal),
-.jh-fig.is-full > :is(.dg, .dg-stack, .compare, .swimlane, .terminal) { flex: 1 1 0; height: auto; min-height: 0; }
+.jh-fig:fullscreen > :is(.dg, .compare, .swimlane, .terminal),
+.jh-fig.is-full > :is(.dg, .compare, .swimlane, .terminal) { flex: 1 1 0; height: auto; min-height: 0; }
 /* 業務フローは図の縦横比のまま幅いっぱいに出す (高さを固定すると上下が空く) */
 .jh-doc .jh-fig > :is(.swimlane, .is-chart, .is-flowlist) { height: auto; }
 .jh-doc .jh-fig > .terminal { height: auto; } /* 端末は中身の行数だけの高さにする */
@@ -268,7 +262,7 @@ html[data-type="document"] ::-webkit-scrollbar-button { display: none; height: 0
   .jh-doc-main > .jh-toc { display: block; break-after: page; border: 0; background: none; padding: 0; }
   .jh-revisions { break-after: page; }
   .jh-page-break { break-before: page; }
-  .jh-section-title { break-after: avoid; }
+  :is(.jh-section-title, .jh-section-lead) { break-after: avoid; }
   .jh-fig, .card, .callout, .quote, .jh-proc-step, .jh-check-item, .jh-def, .jh-gloss, .stat, .code, .flow, .timeline, tr { break-inside: avoid; }
   .jh-doc .table thead { display: table-header-group; }
   .jh-doc .jh-table, .jh-doc .jh-table-scroll { overflow: visible; }

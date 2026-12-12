@@ -17,7 +17,7 @@ const CATEGORIES = [
     ['text', ['keypoints', 'text', 'heading', 'list', 'callout', 'quote', 'code', 'command']],
     ['layout', ['columns', 'group', 'tabs', 'more', 'card', 'compare']],
     ['numbers', ['stat', 'stats', 'table', 'deflist', 'glossary', 'chart']],
-    ['figures', ['system-map', 'layers', 'flow', 'timeline', 'diagram', 'er-diagram', 'seq-diagram', 'swimlane', 'terminal']],
+    ['figures', ['system-map', 'layers', 'screen-layers', 'flow', 'timeline', 'diagram', 'er-diagram', 'seq-diagram', 'swimlane', 'terminal']],
     ['work', ['procedure', 'vars', 'checklist', 'image']],
     ['frame', ['section', 'toc', 'revision-history', 'slide', 'placeholder']],
     ['free', ['markdown', 'html']],

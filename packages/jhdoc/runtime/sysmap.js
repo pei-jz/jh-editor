@@ -41,6 +41,16 @@
   // (再生・タブ・コピーなどは文書を書き換えないので、直しながらでも使えるようにする)
   function editing() { return !!document.querySelector('[data-jh-editing], [data-jh-host-editing]'); }
 
+  /** 立体図 (view: 3d) の箱と線。描き直すたびに要素が入れ替わるので、印だけを持つ (描くのは iso.js) */
+  function marks() {
+    var on = {};
+    return { classList: {
+      add: function () { for (var i = 0; i < arguments.length; i++) on[arguments[i]] = true; },
+      remove: function () { for (var i = 0; i < arguments.length; i++) delete on[arguments[i]]; },
+      contains: function (c) { return !!on[c]; },
+    } };
+  }
+
   /** 箱の外周と、中心から dir 方向へ伸ばした線の交点 */
   function clip(n, dx, dy) {
     var hw = n.w / 2 + 3, hh = n.h / 2 + 3;
@@ -60,7 +70,8 @@
     var data;
     try { data = JSON.parse(script.textContent); } catch (e) { console.error('[diagram] system-map の JSON を読めません: ' + e.message); return; }
     var screens = data.kind === 'screens';
-    var uid = 'smap' + seq;
+    var solid = container.getAttribute('data-view') === '3d' && !!window.JhIso; // 立体図
+    var uid = 'smap' + seq, redraw = function () {};
 
     // ---- 位置 -----------------------------------------------------------------
     var byId = {};
@@ -120,7 +131,14 @@
     var main = h('div', 'smap-main', null);
     var stage = h('div', 'smap-stage', main);
     var vb = [minX - 24, minY - 24, maxX - minX + 48, maxY - minY + 48];
-    var svg = s('svg', { class: 'smap-svg', viewBox: vb.join(' '), role: 'img', 'aria-label': container.closest('figure') ? (container.closest('figure').querySelector('figcaption') || {}).textContent || '' : '' }, stage);
+    nodes.concat(edges).forEach(function (o) { if (solid) { o.el = marks(); o.path = { setAttribute: function () {} }; } });
+    var view = solid ? window.JhIso.map(stage, {
+      nodes: nodes, edges: edges, groups: groups,
+      focused: function () { return !!view && view.svg.classList.contains('has-focus'); },
+      pick: function (n) { if (n || !playing) select(selected === n ? null : n); },
+    }) : null;
+    if (view) redraw = view.draw;
+    var svg = view ? view.svg : s('svg', { class: 'smap-svg', viewBox: vb.join(' '), role: 'img', 'aria-label': container.closest('figure') ? (container.closest('figure').querySelector('figcaption') || {}).textContent || '' : '' }, stage);
     if (data.height) svg.style.height = data.height + 'px';
     var note = h('div', 'smap-note', stage);
     var side = h('div', 'smap-side', stage);
@@ -128,62 +146,65 @@
     if (bar) container.insertBefore(bar, script.nextSibling);
     container.appendChild(main);
 
-    var defs = s('defs', {}, svg);
-    [['a', 'smap-arrow'], ['on', 'smap-arrow-on']].forEach(function (m) {
-      var mk = s('marker', { id: uid + '-' + m[0], viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
-      s('path', { d: 'M0 0 L10 5 L0 10 z', class: m[1] }, mk);
-    });
+    if (!solid) (function drawFlat() {
+      var defs = s('defs', {}, svg);
+      [['a', 'smap-arrow'], ['on', 'smap-arrow-on']].forEach(function (m) {
+        var mk = s('marker', { id: uid + '-' + m[0], viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+        s('path', { d: 'M0 0 L10 5 L0 10 z', class: m[1] }, mk);
+      });
 
-    groups.forEach(function (g) {
-      var el = s('g', { class: 'smap-group' + (g.raw.type ? ' is-' + g.raw.type : '') }, svg);
-      s('rect', { x: g.x, y: g.y, width: g.w, height: g.h, rx: 14 }, el);
-      s('text', { x: g.x + 14, y: g.y + 20 }, el).textContent = g.raw.label;
-    });
+      groups.forEach(function (g) {
+        var el = s('g', { class: 'smap-group' + (g.raw.type ? ' is-' + g.raw.type : '') }, svg);
+        s('rect', { x: g.x, y: g.y, width: g.w, height: g.h, rx: 14 }, el);
+        s('text', { x: g.x + 14, y: g.y + 20 }, el).textContent = g.raw.label;
+      });
 
-    var edgeLayer = s('g', {}, svg);
-    edges.forEach(function (e) {
-      var a = e.a, b = e.b;
-      var dx = b.cx - a.cx, dy = b.cy - a.cy, len = Math.hypot(dx, dy) || 1;
-      var bend = e.raw.bend || 0;
-      var mid = [(a.cx + b.cx) / 2, (a.cy + b.cy) / 2];
-      var c = [mid[0] - dy / len * bend * len * 0.5, mid[1] + dx / len * bend * len * 0.5];
-      var p0 = clip(a, c[0] - a.cx, c[1] - a.cy), p1 = clip(b, c[0] - b.cx, c[1] - b.cy);
-      var g = s('g', { class: 'smap-edge' + (e.raw.style === 'dashed' ? ' is-dashed' : '') }, edgeLayer);
-      e.path = s('path', { d: 'M' + p0.join(' ') + ' Q' + c.join(' ') + ' ' + p1.join(' '), 'marker-end': 'url(#' + uid + '-a)', 'marker-start': e.raw.both ? 'url(#' + uid + '-a)' : null }, g);
-      if (e.raw.label) {
-        var lp = qpoint(p0, c, p1, e.raw.labelAt || 0.5);
-        var tw = textWidth(e.raw.label, 11.5) + 10;
-        s('rect', { class: 'smap-elabel-bg', x: lp[0] - tw / 2, y: lp[1] - 9, width: tw, height: 18, rx: 4 }, g);
-        s('text', { x: lp[0], y: lp[1] + 1 }, g).textContent = e.raw.label;
-      }
-      e.el = g;
-    });
-
-    nodes.forEach(function (n) {
-      var g = s('g', { class: 'smap-node is-' + n.type, tabindex: 0, role: 'button', 'aria-label': n.raw.label }, svg);
-      var x = n.cx - n.w / 2, y = n.cy - n.h / 2;
-      if (n.type === 'start') {
-        s('circle', { cx: n.cx, cy: n.cy, r: 11 }, g);
-        s('text', { class: 'smap-label', x: n.cx, y: n.cy + 26 }, g).textContent = n.raw.label; // 線は横へ出るので、名前は黒丸の下に置く
-      } else {
-        s('rect', { class: 'smap-box', x: x, y: y, width: n.w, height: n.h, rx: n.type === 'actor' ? n.h / 2 : 10 }, g);
-        var top = 0;
-        if (n.type === 'screen') {
-          s('path', { class: 'smap-chrome', d: 'M' + (x + 1) + ' ' + (y + 18) + ' V' + (y + 10) + ' Q' + (x + 1) + ' ' + (y + 1) + ' ' + (x + 10) + ' ' + (y + 1) + ' H' + (x + n.w - 10) + ' Q' + (x + n.w - 1) + ' ' + (y + 1) + ' ' + (x + n.w - 1) + ' ' + (y + 10) + ' V' + (y + 18) + ' Z' }, g);
-          [0, 1, 2].forEach(function (k) { s('circle', { class: 'smap-dot', cx: x + 12 + k * 10, cy: y + 10, r: 3 }, g); });
-          top = 9;
+      var edgeLayer = s('g', {}, svg);
+      edges.forEach(function (e) {
+        var a = e.a, b = e.b;
+        var dx = b.cx - a.cx, dy = b.cy - a.cy, len = Math.hypot(dx, dy) || 1;
+        var bend = e.raw.bend || 0;
+        var mid = [(a.cx + b.cx) / 2, (a.cy + b.cy) / 2];
+        var c = [mid[0] - dy / len * bend * len * 0.5, mid[1] + dx / len * bend * len * 0.5];
+        var p0 = clip(a, c[0] - a.cx, c[1] - a.cy), p1 = clip(b, c[0] - b.cx, c[1] - b.cy);
+        var g = s('g', { class: 'smap-edge' + (e.raw.style === 'dashed' ? ' is-dashed' : '') }, edgeLayer);
+        e.path = s('path', { d: 'M' + p0.join(' ') + ' Q' + c.join(' ') + ' ' + p1.join(' '), 'marker-end': 'url(#' + uid + '-a)', 'marker-start': e.raw.both ? 'url(#' + uid + '-a)' : null }, g);
+        if (e.raw.label) {
+          var lp = qpoint(p0, c, p1, e.raw.labelAt || 0.5);
+          var tw = textWidth(e.raw.label, 11.5) + 10;
+          s('rect', { class: 'smap-elabel-bg', x: lp[0] - tw / 2, y: lp[1] - 9, width: tw, height: 18, rx: 4 }, g);
+          s('text', { x: lp[0], y: lp[1] + 1 }, g).textContent = e.raw.label;
         }
-        if (n.type === 'store') s('path', { class: 'smap-box', d: 'M' + (x + 8) + ' ' + (y + 9) + ' H' + (x + n.w - 8), fill: 'none' }, g);
-        var hasSub = !!n.raw.sub;
-        s('text', { class: 'smap-label', x: n.cx, y: n.cy + top + (hasSub ? -8 : 1) }, g).textContent = n.raw.label;
-        if (hasSub) s('text', { class: 'smap-sub', x: n.cx, y: n.cy + top + 12 }, g).textContent = n.raw.sub;
-      }
-      n.el = g;
-      g.addEventListener('mouseenter', function () { if (!playing) focus(n); });
-      g.addEventListener('mouseleave', function () { if (!playing) focus(selected); });
-      g.addEventListener('click', function () { if (!editing()) select(selected === n ? null : n); });
-      g.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(selected === n ? null : n); } });
-    });
+        e.el = g;
+      });
+
+      nodes.forEach(function (n) {
+        var g = s('g', { class: 'smap-node is-' + n.type + (n.raw.main ? ' is-main' : ''), tabindex: 0, role: 'button', 'aria-label': n.raw.label }, svg);
+        var x = n.cx - n.w / 2, y = n.cy - n.h / 2;
+        if (n.type === 'start') {
+          s('circle', { cx: n.cx, cy: n.cy, r: 11 }, g);
+          s('text', { class: 'smap-label', x: n.cx, y: n.cy + 26 }, g).textContent = n.raw.label; // 線は横へ出るので、名前は黒丸の下に置く
+        } else {
+          s('rect', { class: 'smap-box', x: x, y: y, width: n.w, height: n.h, rx: n.type === 'actor' ? n.h / 2 : 10 }, g);
+          var top = 0;
+          if (n.type === 'screen') {
+            s('path', { class: 'smap-chrome', d: 'M' + (x + 1) + ' ' + (y + 18) + ' V' + (y + 10) + ' Q' + (x + 1) + ' ' + (y + 1) + ' ' + (x + 10) + ' ' + (y + 1) + ' H' + (x + n.w - 10) + ' Q' + (x + n.w - 1) + ' ' + (y + 1) + ' ' + (x + n.w - 1) + ' ' + (y + 10) + ' V' + (y + 18) + ' Z' }, g);
+            [0, 1, 2].forEach(function (k) { s('circle', { class: 'smap-dot', cx: x + 12 + k * 10, cy: y + 10, r: 3 }, g); });
+            top = 9;
+          }
+          if (n.type === 'store') s('path', { class: 'smap-box', d: 'M' + (x + 8) + ' ' + (y + 9) + ' H' + (x + n.w - 8), fill: 'none' }, g);
+          var hasSub = !!n.raw.sub;
+          s('text', { class: 'smap-label', x: n.cx, y: n.cy + top + (hasSub ? -8 : 1) }, g).textContent = n.raw.label;
+          if (hasSub) s('text', { class: 'smap-sub', x: n.cx, y: n.cy + top + 12 }, g).textContent = n.raw.sub;
+        }
+        n.el = g;
+        g.addEventListener('mouseenter', function () { if (!playing) focus(n); });
+        g.addEventListener('mouseleave', function () { if (!playing) focus(selected); });
+        g.addEventListener('click', function () { if (!editing()) select(selected === n ? null : n); });
+        g.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(selected === n ? null : n); } });
+      });
+
+    })();
 
     // ---- 横の説明 ---------------------------------------------------------------
     var card = h('div', 'smap-card', side);
@@ -240,7 +261,7 @@
     function focus(n) {
       clearMarks();
       svg.classList.toggle('has-focus', !!n);
-      if (!n) return;
+      if (!n) { redraw(); return; }
       n.el.classList.add('is-related');
       if (selected) selected.el.classList.add('is-selected');
       n.ins.concat(n.outs).forEach(function (e) {
@@ -249,6 +270,7 @@
         e.b.el.classList.add('is-related');
         e.path.setAttribute('marker-end', 'url(#' + uid + '-on)');
       });
+      redraw();
     }
     function select(n) {
       if (playing) stop();
@@ -281,6 +303,7 @@
       var text = (sc.notes && sc.notes[stepIdx]) || ((from ? from.raw.label : '') + ' → ' + (to ? to.raw.label : ''));
       note.textContent = (stepIdx + 1) + '. ' + text;
       if (ctrlNo) ctrlNo.textContent = (stepIdx + 1) + ' / ' + (path.length - 1);
+      redraw();
     }
     function play(i) {
       stop();
@@ -313,7 +336,7 @@
       focus(null);
       note.textContent = '';
     }
-    svg.addEventListener('click', function (ev) { if (ev.target === svg && !playing) select(null); });
+    if (!solid) svg.addEventListener('click', function (ev) { if (ev.target === svg && !playing) select(null); });
   }
 
   var seq = 0;

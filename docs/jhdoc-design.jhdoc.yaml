@@ -143,9 +143,9 @@ body:
             columns: [まとまり, 部品]
             rows:
               - [文と箇条, "text / heading / list / callout / quote / code"]
-              - [並べる, "columns / group / card / compare / stack3d"]
+              - [並べる, "columns / group / card / compare"]
               - [数と表, "stat / stats / table / deflist / glossary / chart"]
-              - [流れと図, "flow / timeline / diagram / er-diagram / seq-diagram / swimlane / terminal"]
+              - [流れと図, "system-map / layers / screen-layers / flow / timeline / diagram / er-diagram / seq-diagram / swimlane / terminal"]
               - [文書の骨組み, "section / toc / revision-history / slide / placeholder"]
               - [作業, "procedure / checklist / image"]
           - id: parts-marks

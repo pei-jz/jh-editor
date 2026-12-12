@@ -1,0 +1,9 @@
+- id: sample-screen-layers
+  part: screen-layers
+  caption: 画面の重なり
+  size: [1200, 750]
+  layers:
+    - { label: 本体の画面, note: いつも出ている }
+    - { label: 詳細の引き出し, at: [800, 0, 400, 750], note: 一覧の行を押すと右から出る }
+    - { label: 確認の窓, at: [360, 220, 480, 300], note: 消す操作の前に出る。後ろの画面は押せない }
+    - { label: 通知, at: [500, 640, 400, 70], note: 5 秒で消える }

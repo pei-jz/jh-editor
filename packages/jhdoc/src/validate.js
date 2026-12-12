@@ -271,7 +271,7 @@ export function validate(doc, catalog, { baseDir, themeDirs = [], partDirs = [] 
     }
     // 図の部品の中の参照 (部品ごとの check.js)
     if (dataOk && part.check) {
-      for (const m of part.check(data.data)) err('data', `${b.part}: ${m}`, where);
+      for (const m of part.check(data.data, data)) err('data', `${b.part}: ${m}`, where);
     }
     if (b.part === 'placeholder' && !b.hidden) placeholders.push(where);
   });

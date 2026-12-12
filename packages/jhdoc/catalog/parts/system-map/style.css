@@ -19,6 +19,9 @@
 .smap-svg { display: block; width: 100%; height: auto; max-height: 78vh; user-select: none; }
 .smap-note { min-height: 1.6em; padding: .4em .8em; border-top: 1px solid var(--border); font-size: .9em; color: var(--fg); background: var(--surface); }
 .smap-note:empty::before { content: '箱をクリックすると説明が出ます。箱にマウスを乗せると、つながる線が強調されます。'; color: var(--muted); }
+/* 立体図 (view: 3d): 線の色・文字は iso.css。向きのボタンは図の下に出す */
+.system-map[data-view="3d"] .smap-note:empty::before { content: '箱を押すと、つながる線と説明が出ます。図はドラッグで回せます。'; }
+.system-map[data-view="3d"] .smap-stage > .iso-ctl { border-top: 1px solid var(--border); }
 .smap-side { position: absolute; top: .6em; right: .6em; width: min(19em, 46%); max-height: calc(100% - 3.6em); overflow: auto; font-size: .88em; }
 .smap-card { position: relative; padding: .8em 1em; border: 1px solid var(--border); border-radius: 10px; background: color-mix(in srgb, var(--bg) 96%, transparent); box-shadow: 0 8px 24px color-mix(in srgb, var(--fg) 14%, transparent); animation: smap-card-in .2s ease-out; }
 @keyframes smap-card-in { from { opacity: 0; transform: translateY(-4px); } }
@@ -59,6 +62,7 @@
 .smap-node.is-start .smap-label { font-weight: 400; font-size: 13px; fill: var(--muted); }
 .smap-node:hover .smap-box, .smap-node.is-selected .smap-box { stroke: var(--accent); stroke-width: 2.6; }
 .smap-node.is-selected .smap-box { fill: color-mix(in srgb, var(--accent) 9%, var(--bg)); }
+.smap-node.is-main .smap-box { stroke: var(--accent); stroke-width: 2.4; fill: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
 .smap-edge path { fill: none; stroke: color-mix(in srgb, var(--muted) 75%, var(--bg)); stroke-width: 1.5; transition: stroke .2s, stroke-width .2s, opacity .25s; }
 .smap-edge.is-dashed path { stroke-dasharray: 6 5; }
 .smap-edge .smap-elabel-bg { fill: var(--bg); opacity: .92; }

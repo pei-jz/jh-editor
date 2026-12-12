@@ -1,0 +1,86 @@
+/* 立体の図 (runtime/iso.js) の見た目。色はテーマ変数だけを使う。面の色は iso.js が変数の混ぜ方で決める */
+.iso { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--border); border-radius: min(var(--radius), 10px); background: var(--bg); }
+.iso > script { display: none; }
+.iso-stage { min-width: 0; }
+.iso-svg { display: block; width: 100%; height: auto; cursor: grab; user-select: none; touch-action: pan-y; }
+.iso-svg:active { cursor: grabbing; }
+.iso-svg:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.iso-svg polygon { stroke-width: 1; stroke-linejoin: round; }
+.iso-svg [data-id] { cursor: pointer; outline: none; }
+.iso-svg [data-id]:hover > polygon:last-of-type, .iso-svg [data-id]:focus-visible > polygon:last-of-type { stroke-width: 2.5; }
+.iso-svg [data-id].is-dim > image { opacity: .35; }
+.iso-line { stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; }
+.iso-line.is-dim { stroke: color-mix(in srgb, var(--muted) 35%, var(--bg)); }
+.iso-line.is-on { stroke: var(--accent); stroke-width: 3; }
+.iso-line.is-dash { stroke-dasharray: 5 6; }
+.iso-end { fill: var(--accent); }
+.iso-ghost { opacity: .4; pointer-events: none; }
+.iso-lead { fill: none; stroke: color-mix(in srgb, var(--muted) 45%, var(--bg)); }
+.iso-mark { fill: color-mix(in srgb, var(--muted) 18%, var(--bg)); }
+.iso-mark.is-head { fill: color-mix(in srgb, var(--muted) 42%, var(--bg)); }
+.iso-text, .iso-halo, .iso-no { pointer-events: none; }
+.iso-svg text { font-family: var(--font-sans); fill: var(--fg); }
+.iso-svg text.is-small { fill: var(--muted); }
+.iso-svg text:is(.is-strong, .is-side) { font-weight: 700; }
+.iso-svg .iso-text text.is-dim { fill: var(--muted); font-weight: 400; }
+.iso-svg .iso-halo text { fill: var(--bg); stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.iso-no circle { fill: var(--accent); stroke: var(--bg); stroke-width: 1.5; }
+.iso-svg .iso-no text { fill: var(--on-accent); font-weight: 700; }
+.iso-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: .4em 1em; padding: .6em .9em; font-size: .88em; }
+.iso > .iso-ctl { border-top: 1px solid var(--border); }
+.iso-choice { display: flex; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+.iso-choice button { padding: .25em .85em; border: 0; font: inherit; color: var(--fg); background: none; cursor: pointer; }
+.iso-choice button + button { border-left: 1px solid var(--border); }
+.iso-choice button:hover { background: var(--surface); }
+.iso-choice button[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); }
+.iso-choice button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.iso-ctl label { display: flex; align-items: center; gap: .5em; color: var(--muted); }
+.iso-ctl input { width: 7.5em; accent-color: var(--accent); }
+.iso-say { padding: 0 .95em .8em; font-size: .92em; }
+.iso-say:empty { display: none; }
+.iso-step { display: none; }
+
+.iso-details { margin: 0; padding: .7em 1em .7em 1.2em; list-style: none; }
+.iso-details span { margin-left: .8em; color: var(--muted); }
+/* 平らな一覧: JS がないとき・狭い画面・直しているときに出す */
+.iso-list { margin: 0; padding: .8em 1em .8em 2.4em; }
+.iso-list > li { margin: .2em 0; }
+.iso-list b + span:not(:empty) { margin-left: .8em; color: var(--muted); }
+.iso-list img { display: block; max-height: 8em; margin-top: .3em; border: 1px solid var(--border); }
+.iso-flows { margin: 0; padding: .7em 1em .8em 2.4em; font-size: .92em; }
+.iso-flow-note { margin-left: .6em; color: var(--muted); }
+.iso-details, .iso.is-ready > :is(.iso-flat, .iso-flows) { display: none; }
+:is(.jh-host-edit, .jh-editing) .iso.is-ready > .iso-flat { display: block; }
+:is(.jh-host-edit, .jh-editing) .iso.is-ready > .iso-flows { display: block; }
+.iso > .iso-flat:not(.iso-list) { padding: .8em; }
+
+@media screen and (max-width: 560px) {
+  /* 図の文字が読めない大きさになるので、平らな形に替える (画面の重なりは図が主なので残す) */
+  .iso-layers.is-ready > :is(.iso-stage, .iso-ctl, .iso-say) { display: none; }
+  .iso-layers.is-ready > :is(.iso-flat, .iso-flows) { display: block; }
+}
+/* スライド: 残りの高さに収める */
+.slide .jh-fig:has(> .iso) { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.slide .iso { flex: 1; min-height: 0; border: 0; font-size: 24px; }
+.slide .iso-stage { flex: 1; min-height: 0; }
+/* 流れのボタンは図の上に 1 列で、説明は図の高さを削らないよう右下に重ねる */
+.slide .iso { position: relative; background: none; }
+.slide .iso > .iso-ctl { order: -1; padding: 0; border: 0; font-size: 22px; }
+.slide .smap-stage > .iso-ctl { position: absolute; left: 0; bottom: 0; z-index: 2; padding: 0; font-size: 22px; }
+.slide .iso-ctl label { display: none; }
+.slide .iso-choice { background: var(--bg); }
+.deck-print-mode .slide .iso > :is(.iso-flows, .iso-details, .iso-list) { display: none !important; } /* 1 枚の高さに収める */
+.slide .iso-say { position: absolute; right: 0; bottom: 0; max-width: 34%; padding: 0; font-size: 26px; text-align: right; }
+.slide .iso-svg { height: 100%; }
+.slide .smap-stage > .iso-stage { display: flex; }
+.slide .system-map[data-view="3d"] .smap-stage { border: 0; }
+.slide .system-map[data-view="3d"] .smap-stage > .iso-ctl { border: 0; }
+@media print {
+  .iso-ctl { display: none !important; }
+  .iso { break-inside: avoid; }
+  /* 紙では押して読めないので、流れと補足の全部を図の下に文で添える */
+  .iso.is-ready > :is(.iso-flows, .iso-details, .iso-list) { display: block; order: 2; border-top: 1px solid var(--border); font-size: .92em; }
+  .iso-details > li:not(:has(> span:not(:empty))), .iso-list img { display: none; }
+  .iso-details:not(:has(> li > span:not(:empty))) { display: none !important; }
+  .iso.is-ready > .iso-say { display: none; }
+}

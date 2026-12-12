@@ -4,7 +4,6 @@
  *   .er-diagram    ER 図 (テーブル・列・リレーションを自動配置、クリックで関連を強調)
  *   .seq-diagram   シーケンス図 (メッセージを 1 本ずつ再生)
  *   .chart         データチャート (棒・横棒・折れ線・円・ドーナツ)
- *   .stack3d       3D 分解図 (CSS 3D。レイヤーを立体的に分解して見せる)
  *   .compare       ビフォー・アフター (境界をドラッグして 2 つを比べる)
  *   .terminal      ターミナル再生 (コマンドを入力しながら出力を表示)
  *
@@ -1955,61 +1954,6 @@
   }
 
   // ------------------------------------------------------------------
-  // 3D 分解図 (.stack3d)
-  //   <div class="stack3d"><div class="layer3d" data-detail="説明">UI</div>…</div> (先頭が一番上)
-  //   data-explode="step" … → キーで分解 (既定はスライド表示時に分解)
-  // ------------------------------------------------------------------
-  function renderStack(container) {
-    var layers = Array.prototype.slice.call(container.querySelectorAll(':scope > .layer3d'));
-    if (!layers.length) return;
-    container.classList.add('dg-stack', 'allow-overlap'); // 層が重なるのは意図どおり
-    var inner = h('div', 'stack3d-inner', null);
-    container.insertBefore(inner, layers[0]);
-    layers.forEach(function (l, i) {
-      l.style.setProperty('--z', String(layers.length - 1 - i - (layers.length - 1) / 2)); // 中央を 0 にする
-      inner.appendChild(l);
-    });
-    // 層が多いと分解したときに上下へはみ出す (5 層でスライドの題に重なった)。広げた全体の高さを 4 層分に抑える
-    if (layers.length > 4) container.style.setProperty('--gap-open', 'calc(var(--gap-open-base, 190px) * ' + (3 / (layers.length - 1)).toFixed(3) + ')');
-    var panel = Panel(container, function () { clear(); });
-    var byStep = container.getAttribute('data-explode') === 'step';
-    var stepNow = byStep ? addStepMarkers(container, 1) : null;
-    var rot = Number(container.getAttribute('data-rotate') || -28);
-
-    // 文書 (body.jh-doc) には → キーのステップがないので、step で分解する図も分解したまま見せる
-    function setExploded() { container.classList.toggle('is-exploded', IS_PRINT || !byStep || document.body.classList.contains('jh-doc') || stepNow() > 0); }
-    function clear() {
-      layers.forEach(function (l) { l.classList.remove('is-selected'); });
-      container.classList.remove('has-focus');
-      panel.hide();
-    }
-    inner.addEventListener('click', function (ev) {
-      var l = ev.target.closest('.layer3d');
-      if (!l || document.body.classList.contains('deck-editing')) return;
-      ev.stopPropagation();
-      var on = !l.classList.contains('is-selected');
-      clear();
-      if (!on) return;
-      l.classList.add('is-selected');
-      container.classList.add('has-focus');
-      if (l.getAttribute('data-detail')) panel.show(l.textContent.trim(), esc(l.getAttribute('data-detail')));
-    });
-    // ドラッグで回転
-    var dragX = null, base = rot;
-    container.addEventListener('pointerdown', function (ev) { if (ev.target.closest('.dg-panel')) return; dragX = ev.clientX; base = rot; });
-    window.addEventListener('pointermove', function (ev) {
-      if (dragX == null) return;
-      rot = base + (ev.clientX - dragX) * 0.3;
-      container.style.setProperty('--rot', rot + 'deg');
-    });
-    window.addEventListener('pointerup', function () { dragX = null; });
-    container.style.setProperty('--rot', rot + 'deg');
-    instances.push({ container: container, reset: function () { if (!container.classList.contains('has-focus')) return false; clear(); return true; } });
-    onSlideState(container, function () { setExploded(); }, function () { clear(); });
-    setExploded();
-  }
-
-  // ------------------------------------------------------------------
   // ビフォー・アフター (.compare)
   //   <div class="compare" data-before="改善前" data-after="改善後">
   //     <div>…改善前…</div><div>…改善後…</div>
@@ -2170,7 +2114,6 @@
   document.querySelectorAll('.er-diagram').forEach(function (el) { safe(renderER, el); });
   document.querySelectorAll('.seq-diagram').forEach(function (el) { safe(renderSequence, el); });
   document.querySelectorAll('.chart').forEach(function (el) { safe(renderChart, el); });
-  document.querySelectorAll('.stack3d').forEach(function (el) { safe(renderStack, el); });
   document.querySelectorAll('.compare').forEach(function (el) { safe(renderCompare, el); });
   document.querySelectorAll('.terminal').forEach(function (el) { safe(renderTerminal, el); });
 
@@ -2179,12 +2122,11 @@
    *   data   : 図のデータの誤り (描く前に見つけたもの)
    *   hidden : 文書の中で、図の一部が隠れたまま (段階表示の残り)
    *   empty  : 描いた結果が空 (端末に行がない・図に何も描かれていない)
-   *   overlap: 3D 分解図がスライドの題に重なる (図の箱からはみ出して描かれるため、ふつうの検査では見つからない)
    */
   function auditFigures() {
     var out = dataIssues.map(function (d) { return { type: 'data', container: d.container, message: d.message }; });
     function visible(el) { var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }
-    document.querySelectorAll('.dg, .dg-terminal, .dg-stack, .system-map.is-ready').forEach(function (c) {
+    document.querySelectorAll('.dg, .dg-terminal, .system-map.is-ready').forEach(function (c) {
       if (c.querySelector('.dg-error')) return; // 誤りは data で出している
       if (c.querySelector('.dg-step:not(.visible)')) return; // スライドで → キーを待っている段がある (空で始まるのは意図どおり)
       if (IN_DOC && c.querySelector('.is-hidden')) out.push({ type: 'hidden', container: c, message: '図の一部が隠れたまま描かれています (段階表示の残り)' });
@@ -2199,18 +2141,6 @@
         });
         if (!drawn) out.push({ type: 'empty', container: c, message: '図に何も描かれていません' });
       }
-    });
-    document.querySelectorAll('section.slide .dg-stack').forEach(function (c) {
-      var slide = c.closest('section.slide');
-      var layers = Array.prototype.map.call(c.querySelectorAll('.layer3d'), function (l) { return l.getBoundingClientRect(); });
-      if (!layers.length) return;
-      Array.prototype.forEach.call(slide.querySelectorAll('h1, h2, h3'), function (t) {
-        if (c.contains(t)) return;
-        var r = t.getBoundingClientRect();
-        if (layers.some(function (q) { return q.left < r.right - 2 && q.right > r.left + 2 && q.top < r.bottom - 2 && q.bottom > r.top + 2; })) {
-          out.push({ type: 'overlap', container: c, message: '3D 分解図が題「' + t.textContent.trim().slice(0, 30) + '」に重なっています (層を減らすか、図を小さくする)' });
-        }
-      });
     });
     return out;
   }
