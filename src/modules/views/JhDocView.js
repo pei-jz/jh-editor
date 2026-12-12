@@ -98,7 +98,7 @@ export class JhDocView extends BaseView {
         const head = document.createElement('div');
         head.className = 'deck-view-head jhdoc-view-head';
 
-        this.statusBtn = this._button('', null, () => this._toggleProblems(), t('Show the errors and warnings'));
+        this.statusBtn = this._button('', null, () => this._toggleProblems(), t('Result of checking the document data. Click to list the errors and warnings.'));
         this.statusBtn.classList.add('jhdoc-view-status');
 
         const undoBtn = this._button('↶', null, () => this.undo(), t('Undo') + ' (Ctrl+Z)');
@@ -108,8 +108,8 @@ export class JhDocView extends BaseView {
 
         this.editBtn = this._button(t('Edit'), 'pencil', () => this._setEdit(!this.state.edit),
             t('Click a text to change it. Enter to apply, Esc to cancel') + ' (E)');
-        this.compareBtn = this._button(t('Changes'), 'compare', () => this._setCompare(!this.state.compare),
-            t('Mark what changed since the last commit (git HEAD)'));
+        this.compareBtn = this._button(t('Changes'), 'compare', () => this._openChanges(),
+            t('See what changed since the last commit (git HEAD)'));
         this.exportBtn = this._button(t('Export'), 'export', () => this._openExport(), t('Write an HTML or PDF file next to this document'));
         const sourceBtn = this._button(t('Source'), 'file-code', () => this._showSource(), 'Ctrl+Shift+E');
         this.requestsBtn = this._button(t('Requests'), 'sparkles', () => this._openRequests(this.requestsPanel.hidden),
@@ -327,7 +327,7 @@ export class JhDocView extends BaseView {
         this.statusBtn.replaceChildren(
             iconEl(nErr ? 'error' : nWarn ? 'warning' : 'check', { size: 12 }),
             document.createTextNode(nErr ? t('{n} error(s)', { n: nErr }) + (nWarn ? ' / ' + t('{n} warning(s)', { n: nWarn }) : '')
-                : nWarn ? t('{n} warning(s)', { n: nWarn }) : t('No problems')),
+                : nWarn ? t('{n} warning(s)', { n: nWarn }) : t('No errors')),
         );
         this.statusBtn.classList.toggle('has-errors', nErr > 0);
         this.statusBtn.classList.toggle('has-warnings', !nErr && nWarn > 0);
@@ -394,8 +394,14 @@ export class JhDocView extends BaseView {
         };
         errors.forEach((p) => add(p, 'error'));
         warnings.forEach((p) => add(p, 'warning'));
-        const head = this._dockHead(this.problems, rows.length ? t('Errors and warnings') : t('No problems'), () => this._openProblems(false), { movable: false });
+        const head = this._dockHead(this.problems, t('Errors and warnings'), () => this._openProblems(false), { movable: false });
         const list = document.createElement('ul');
+        if (!rows.length) {
+            const none = document.createElement('li');
+            none.className = 'jhdoc-problems-none';
+            none.textContent = t('There are no errors or warnings.');
+            rows.push(none);
+        }
         list.append(...rows);
         this._body(this.problems).replaceChildren(head, list);
     }
@@ -1358,6 +1364,32 @@ export class JhDocView extends BaseView {
     // -----------------------------------------------------------------
     // 変更点
     // -----------------------------------------------------------------
+
+    /** 変更点: この画面に印を付けるか、前の版と並べて開く。印を付けているときに押すと、印を消す */
+    _openChanges() {
+        if (this.state.compare) { this._setCompare(false); return; }
+        const r = this.compareBtn.getBoundingClientRect();
+        ContextMenu.show({ preventDefault() {}, stopPropagation() {}, pageX: r.left, pageY: r.bottom + 4 }, [
+            { icon: 'compare', label: t('Side by side with the last commit'), action: () => this._openDiff() },
+            { icon: 'pencil', label: t('Mark the changes in this view'), action: () => this._setCompare(true) },
+        ]);
+    }
+
+    /** 前のコミットと今のバッファを、比べる画面で開く */
+    async _openDiff() {
+        const file = this.file;
+        const head = file.path ? await headVersion(file.path) : null;
+        if (head == null) { if (window.showToast) window.showToast(t('No earlier version in git (the file is not committed yet).')); return; }
+        if (!window.app || typeof window.app.openMergeTab !== 'function') return;
+        const name = String(file.path).split(/[\\/]/).pop();
+        window.app.openMergeTab({
+            id: `jhdoc:${file.path}`,
+            title: `Diff: ${name}`,
+            path: file.path,
+            left: { label: `${name} (HEAD)`, text: head, reload: () => headVersion(file.path) },
+            right: { label: name, text: file.content || '', writable: true, target: { kind: 'buffer', file } },
+        });
+    }
 
     _setCompare(on) {
         this.state.compare = !!on;

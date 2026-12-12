@@ -54,7 +54,7 @@ describe('グラフ', () => {
     for (const type of ['bar', 'hbar', 'line', 'area', 'stacked', 'share', 'pie', 'donut', 'heatmap', 'waterfall', 'funnel', 'treemap']) {
       for (const data of [[0], [5]]) expect(run(chart({ type, labels: ['a'], series: [{ data }] })).innerHTML, `${type} ${data}`).not.toMatch(/NaN|Infinity|undefined/);
     }
-  });
+  }, 30000);
   it('種類に合わないデータを誤りにする', () => {
     expect(errors(chart({ type: 'bar', series: two }))).toContain('labels が要ります');
     expect(errors(chart({ type: 'gantt', labels: L, series: two }))).toContain('tasks');

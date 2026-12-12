@@ -249,6 +249,46 @@ function valueText(value, keyIndent) {
   return ' ' + first + '\n' + rest.map((l) => (l ? spaces(keyIndent + 2) + l.replace(/^ {2}/, '') : l)).join('\n');
 }
 
+const LONG_LINE = 240;
+/**
+ * 1 行に詰めて書かれたブロック (children: [ { id: …, children: [ … ] } ]) を、行を分けた書き方に開く。
+ * 1 行が長いと、1 文字直しただけでもその行の全部が git の差分に出て、何が変わったか読めない。
+ * 空の children: [] に足したときと、その形で書かれた前の文書を直したときに当たる。表の行のような短い 1 行はそのまま残す
+ */
+function unfoldBlocks(text, slots) {
+  for (let guard = 0; guard < 200; guard++) {
+    if (!text.split('\n').some((l) => l.length > LONG_LINE)) return text;
+    const doc = parseDocument(text, { version: '1.2' });
+    const isLong = (node) => lineEndAfter(text, node.range[0]) - lineStart(text, node.range[0]) > LONG_LINE;
+    let edit = null;
+    const visit = (seq, keyIndent) => { // keyIndent: この並びを値に持つキーの位置
+      if (edit || !isSeq(seq)) return;
+      if (seq.flow) {
+        if (!seq.items.length || !isLong(seq)) return;
+        const from = text.lastIndexOf(':', seq.range[0]) + 1;
+        if (text.slice(from, seq.range[0]).trim()) return; // 間にコメントなどがあれば触らない
+        edit = { from, to: seq.range[1], text: '\n' + seq.toJS(doc).map((v) => blockText(v, keyIndent + 2)).join('').replace(/\n$/, '') };
+        return;
+      }
+      for (const node of seq.items) {
+        if (edit || !isMap(node)) continue;
+        if (node.flow) {
+          const span = isLong(node) ? itemSpan(text, node) : null;
+          if (!span || text.slice(node.range[1], span.end).trim()) continue;
+          edit = { from: span.start, to: span.end, text: blockText(node.toJS(doc), span.indent) };
+          return;
+        }
+        for (const p of node.items) if (slots.includes(p.key?.value)) visit(p.value, column(text, p.key.range[0]));
+      }
+    };
+    const body = doc.contents?.items?.find((p) => p.key?.value === 'body');
+    if (body) visit(body.value, column(text, body.key.range[0]));
+    if (!edit) return text;
+    text = text.slice(0, edit.from) + edit.text + text.slice(edit.to);
+  }
+  return text;
+}
+
 /** 流れの書き方 ({ } や [ ]) の中に置く値 */
 function flowText(value) {
   if (value !== null && typeof value === 'object') return JSON.stringify(value);
@@ -718,6 +758,10 @@ export function patchSource(src, ops, catalog, { baseDir, themeDirs, partDirs = 
     text = next;
     current = expected;
   }
+  const before = text;
+  text = unfoldBlocks(text, slots);
+  if (text !== before && !reformatted.length) reformatted.push(0); // 長い 1 行を開いた
+  if (!same(parseSource(text), current)) text = before;
   let warnings = [];
   if (check) {
     const r = validate(current, catalog, { baseDir, themeDirs, partDirs });

@@ -48,7 +48,15 @@
  *                                          items は「部品/並びの形/真偽の欄,…」を ; でつないだもの
  */
 
+import { icon } from '../ui/Icons.js';
+
 export const BRIDGE_TAG = 'jhdocHost';
+
+// 右クリックのメニューの絵。iframe からはアプリの部品を呼べないので、使う分だけ SVG の文字で埋め込む
+const MENU_ICONS = Object.fromEntries(
+    ['ai', 'copy', 'pencil', 'file-table', 'arrow-up', 'arrow-down', 'plus', 'flag', 'trash', 'layers', 'clipboard', 'file-code']
+        .map((name) => [name, icon(name, { size: 14 })]),
+);
 
 const BRIDGE_SCRIPT = `<script>(function(){
 if (window.parent === window) return;
@@ -147,11 +155,14 @@ css.textContent = [
   '#jh-host-fedit{position:fixed;z-index:2147483647;display:none;box-sizing:border-box;min-width:120px;padding:3px 7px;border:2px solid #2563eb;border-radius:5px;background:#fff;color:#111;font:14px/1.4 system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.2);outline:none;text-align:center}',
   // 右クリックのメニュー
   '#jh-host-menu{position:fixed;z-index:2147483647;display:none;min-width:200px;padding:4px;border-radius:8px;background:#1f2937;color:#e5e7eb;box-shadow:0 8px 24px rgba(0,0,0,.3);font:13px/1.3 system-ui,sans-serif}',
-  '#jh-host-menu button{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;gap:16px;width:100%;padding:6px 10px;border-radius:5px;cursor:pointer;white-space:nowrap}',
+  '#jh-host-menu button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;padding:6px 10px;border-radius:5px;cursor:pointer;white-space:nowrap}',
+  '#jh-host-menu .i{display:inline-flex;flex:none;width:14px;height:14px;color:#9ca3af}',
+  '#jh-host-menu .i svg{display:block;width:14px;height:14px}',
+  '#jh-host-menu button:hover .i{color:inherit}',
   '#jh-host-menu button:hover{background:#374151;color:#fff}',
   '#jh-host-menu button[disabled]{opacity:.4;cursor:default;background:none}',
   '#jh-host-menu button.is-danger:hover{background:#b91c1c}',
-  '#jh-host-menu .k{color:#9ca3af;font-size:11px}',
+  '#jh-host-menu .k{margin-left:auto;padding-left:6px;color:#9ca3af;font-size:11px}',
   '#jh-host-menu .sep{height:1px;margin:4px 6px;background:#374151}',
   '#jh-host-menu .head{padding:4px 10px 6px;color:#9ca3af;font:11px ui-monospace,monospace}',
   '@keyframes jhHostFlash{0%{box-shadow:0 0 0 3px rgba(37,99,235,.9)}100%{box-shadow:0 0 0 3px rgba(37,99,235,0)}}'
@@ -531,7 +542,8 @@ function layoutBubbles(){
   }
   bubbles.slice().sort(function(a, b){ return (a._jh.anchor || a._jh.el).getBoundingClientRect().top - (b._jh.anchor || b._jh.el).getBoundingClientRect().top; }).forEach(function(e){
     var g = e._jh, r = g.el.getBoundingClientRect(), a = (g.anchor || g.el).getBoundingClientRect();
-    if (!r.width && !r.height) { e.style.display = 'none'; return; }
+    var sl = g.el.closest('section.slide'); // スライドは全部が同じ場所に重なっているので、大きさだけでは見えているか分からない
+    if ((!r.width && !r.height) || (sl && !sl.classList.contains('active'))) { e.style.display = 'none'; if (popFor === e) hidePop(); return; }
     e.style.display = 'flex';
     var right = g.el.getAttribute('data-jh-part') === 'section' ? Math.min(r.right, r.left + docW) : r.right;
     var left = Math.min(right + 8, vw - e.offsetWidth - 6), top = a.top;
@@ -543,6 +555,8 @@ function layoutBubbles(){
 }
 function relayout(){ cancelAnimationFrame(layoutTimer); layoutTimer = requestAnimationFrame(layoutBubbles); }
 window.addEventListener('resize', function(){ if (!drag && !cur) hideBar(); relayout(); });
+// スライドを移ったら置き直す (切り替えの動きが終わった後にもう一度)
+document.addEventListener('deck:enter', function(){ if (!drag && !cur) hideBar(); relayout(); setTimeout(relayout, 500); });
 if (window.ResizeObserver) new ResizeObserver(relayout).observe(document.body);
 // 目次の章ごとに、中にある頼みの件数を出す
 function navCounts(){
@@ -730,6 +744,7 @@ fedit.addEventListener('keydown', function(ev){
 });
 fedit.addEventListener('blur', function(){ figEnd(true); });
 
+var MENU_ICONS = ${JSON.stringify(MENU_ICONS)};
 // ---- 右クリックのメニュー: マウスの下にあるもの (文字・項目・表のセル・図・ブロック) でできることを並べる ----
 var menu = mk('div', 'jh-host-menu', ''), menuOpen = false;
 function hideMenu(){ menu.style.display = 'none'; menuOpen = false; }
@@ -744,51 +759,51 @@ function openMenu(ev, b){
   var s = selField(), it = itemAt(b, t), fig = figTarget(t);
   var cell = part === 'table' && t.closest ? t.closest('td[data-jh-field],th[data-jh-field]') : null;
   var rows = [];
-  function add(label, fn, o){ rows.push({ label: label, fn: fn, key: (o && o.key) || '', danger: o && o.danger, off: o && o.off }); }
+  function add(icon, label, fn, o){ rows.push({ icon: icon, label: label, fn: fn, key: (o && o.key) || '', danger: o && o.danger, off: o && o.off }); }
   function sep(){ if (rows.length && rows[rows.length - 1] !== '|') rows.push('|'); }
   function block(action, extra){ return function(){ var m = { type: 'block-action', id: id, action: action }; for (var k in extra) m[k] = extra[k]; tell(m); }; }
   if (s) {
     var sq = s;
-    add(L['m.ask-words'], function(){ tell({ type: 'ask-ai', id: where(sq.el).id, field: where(sq.el).field, quote: sq.quote }); });
-    add(L['m.copy'], function(){ try { document.execCommand('copy'); } catch (e) {} }, { key: 'Ctrl+C' });
+    add('ai', L['m.ask-words'], function(){ tell({ type: 'ask-ai', id: where(sq.el).id, field: where(sq.el).field, quote: sq.quote }); });
+    add('copy', L['m.copy'], function(){ try { document.execCommand('copy'); } catch (e) {} }, { key: 'Ctrl+C' });
     sep();
   }
   if (f) {
     var ff = f;
-    if (editOn) add(L['m.edit-text'], function(){ pending = ff; var w = where(ff); tell({ type: 'edit-start', id: w.id, field: w.field, doc: w.doc }); }, { key: 'Click' });
-    else add(L['m.edit-mode'], function(){ tell({ type: 'key', key: 'e', ctrl: false, shift: false, alt: false }); }, { key: 'E' });
+    if (editOn) add('pencil', L['m.edit-text'], function(){ pending = ff; var w = where(ff); tell({ type: 'edit-start', id: w.id, field: w.field, doc: w.doc }); }, { key: 'Click' });
+    else add('pencil', L['m.edit-mode'], function(){ tell({ type: 'key', key: 'e', ctrl: false, shift: false, alt: false }); }, { key: 'E' });
   }
-  if (fig) { var fg = fig; add(L['m.edit-label'], function(){ figStart(fg); }); }
-  if (isDataPart(b)) add(L['m.data'], block('data'));
+  if (fig) { var fg = fig; add('pencil', L['m.edit-label'], function(){ figStart(fg); }); }
+  if (isDataPart(b)) add('file-table', L['m.data'], block('data'));
   if (it) {
     sep();
     var ii = it;
     function item(action, key){ return function(){ tell({ type: 'item-action', id: id, list: ii.list, index: ii.index, action: action, key: key || null }); }; }
-    add(L['m.item-up'], item('up'));
-    add(L['m.item-down'], item('down'));
-    add(L['m.item-add'], item('add'));
-    (ii.flags || []).forEach(function(k){ add((L['flag.' + k] || k) + ' (' + L['m.toggle'] + ')', item('flag', k)); });
-    add(L['m.item-del'], item('del'), { danger: true });
+    add('arrow-up', L['m.item-up'], item('up'));
+    add('arrow-down', L['m.item-down'], item('down'));
+    add('plus', L['m.item-add'], item('add'));
+    (ii.flags || []).forEach(function(k){ add('flag', (L['flag.' + k] || k) + ' (' + L['m.toggle'] + ')', item('flag', k)); });
+    add('trash', L['m.item-del'], item('del'), { danger: true });
   }
   if (cell) {
     sep();
     var c = cell.getAttribute('data-jh-field');
-    add(L['row-add'], block('row-add', { cell: c }));
-    add(L['row-del'], block('row-del', { cell: c }), { off: c.indexOf('rows.') !== 0 });
-    add(L['col-add'], block('col-add', { cell: c }));
-    add(L['col-del'], block('col-del', { cell: c }));
+    add('plus', L['row-add'], block('row-add', { cell: c }));
+    add('trash', L['row-del'], block('row-del', { cell: c }), { off: c.indexOf('rows.') !== 0 });
+    add('plus', L['col-add'], block('col-add', { cell: c }));
+    add('trash', L['col-del'], block('col-del', { cell: c }));
   }
   sep();
-  add(L['m.ask-block'], block('request'));
-  add(L.add, block('add'));
-  add(L['m.duplicate'], block('duplicate'), { key: 'Ctrl+D' });
-  add(L['m.copy-block'], block('copy'));
-  add(L['m.paste-block'], block('paste'));
-  add(L.up, block('up'));
-  add(L.down, block('down'));
-  add(L['m.source'], function(){ tell({ type: 'reveal', id: id }); });
+  add('ai', L['m.ask-block'], block('request'));
+  add('plus', L.add, block('add'));
+  add('layers', L['m.duplicate'], block('duplicate'), { key: 'Ctrl+D' });
+  add('copy', L['m.copy-block'], block('copy'));
+  add('clipboard', L['m.paste-block'], block('paste'));
+  add('arrow-up', L.up, block('up'));
+  add('arrow-down', L.down, block('down'));
+  add('file-code', L['m.source'], function(){ tell({ type: 'reveal', id: id }); });
   sep();
-  add(L['delete'], block('delete'), { danger: true });
+  add('trash', L['delete'], block('delete'), { danger: true });
   if (rows[rows.length - 1] === '|') rows.pop();
   menu.innerHTML = '';
   var h = document.createElement('div'); h.className = 'head'; h.textContent = part + ' · ' + id; menu.appendChild(h);
@@ -797,6 +812,7 @@ function openMenu(ev, b){
     var bt = document.createElement('button'); bt.type = 'button';
     if (r.danger) bt.className = 'is-danger';
     if (r.off) bt.disabled = true;
+    var ic = document.createElement('span'); ic.className = 'i'; ic.innerHTML = MENU_ICONS[r.icon]; bt.appendChild(ic);
     var l = document.createElement('span'); l.textContent = r.label; bt.appendChild(l);
     if (r.key) { var k = document.createElement('span'); k.className = 'k'; k.textContent = r.key; bt.appendChild(k); }
     bt._fn = r.fn;

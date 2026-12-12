@@ -475,8 +475,7 @@
     if (!data || !Array.isArray(data.nodes)) return;
     if (needsDrill(data) || container.hasAttribute('data-map')) { renderDrill(container, data); return; }
     // そのほかは、番号と説明を添える形で描く (diagram-flow.js)
-    var inside = data.nodes.some(function (n) { return n.children && n.children.nodes && n.children.nodes.length; });
-    var made = window.JhFigures[inside ? 'nested' : 'flow'](container, data, kit);
+    var made = window.JhFigures.nested(container, data, kit);
     instances.push({ container: container, reset: made.reset, back: made.back });
   }
 

@@ -168,7 +168,7 @@
         var mid = [(a.cx + b.cx) / 2, (a.cy + b.cy) / 2];
         var c = [mid[0] - dy / len * bend * len * 0.5, mid[1] + dx / len * bend * len * 0.5];
         var p0 = clip(a, c[0] - a.cx, c[1] - a.cy), p1 = clip(b, c[0] - b.cx, c[1] - b.cy);
-        var g = s('g', { class: 'smap-edge' + (e.raw.style === 'dashed' ? ' is-dashed' : '') }, edgeLayer);
+        var g = s('g', { class: 'smap-edge' + (e.raw.style === 'dashed' ? ' is-dashed' : ''), 'data-edge': e.i }, edgeLayer);
         e.path = s('path', { d: 'M' + p0.join(' ') + ' Q' + c.join(' ') + ' ' + p1.join(' '), 'marker-end': 'url(#' + uid + '-a)', 'marker-start': e.raw.both ? 'url(#' + uid + '-a)' : null }, g);
         if (e.raw.label) {
           var lp = qpoint(p0, c, p1, e.raw.labelAt || 0.5);
@@ -180,7 +180,7 @@
       });
 
       nodes.forEach(function (n) {
-        var g = s('g', { class: 'smap-node is-' + n.type + (n.raw.main ? ' is-main' : ''), tabindex: 0, role: 'button', 'aria-label': n.raw.label }, svg);
+        var g = s('g', { class: 'smap-node is-' + n.type + (n.raw.main ? ' is-main' : ''), 'data-node': n.id, tabindex: 0, role: 'button', 'aria-label': n.raw.label }, svg);
         var x = n.cx - n.w / 2, y = n.cy - n.h / 2;
         if (n.type === 'start') {
           s('circle', { cx: n.cx, cy: n.cy, r: 11 }, g);

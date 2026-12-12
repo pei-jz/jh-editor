@@ -190,6 +190,16 @@ describe('the preview script menus', () => {
         expect(html).toContain("type: 'figure-edit'");
         expect(html).toContain("action: 'duplicate'");
     });
+    it('draws an SVG icon on every row of the right-click menu', () => {
+        const icons = JSON.parse(/var MENU_ICONS = (\{.*\});/.exec(html)[1]);
+        const body = html.slice(html.indexOf('function openMenu('), html.indexOf("menu.addEventListener('mousedown'"));
+        const calls = body.match(/(?<!function )\badd\([^,]*/g);
+        expect(calls.length).toBeGreaterThan(20);
+        for (const call of calls) {
+            const name = (/^add\('([\w-]+)'$/.exec(call) || [])[1];
+            expect(icons[name], call).toMatch(/^<svg /);
+        }
+    });
 });
 
 describe('items of a bulleted list (text or { text, items })', () => {

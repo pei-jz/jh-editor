@@ -43,7 +43,7 @@ describe('changing the look of a document', () => {
         expect(text).toContain('      - [描画エンジン, 本文で扱う]');
         expect(text).toContain('      - { text: 一つ目 }');
         expect(text).not.toContain('heading:');
-    });
+    }, 30000); // エンジンを初めて読み込むテスト。ほかのテストと並ぶと 5 秒を超える
 
     it('removes the containers left empty', async () => {
         let text = await run(DOC, [{ op: 'set-doc', path: 'theme.style.heading', value: null }]);

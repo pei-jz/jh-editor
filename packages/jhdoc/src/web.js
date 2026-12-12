@@ -16,7 +16,8 @@ export { DOC_NAME, isJhDocHtml, sourceFromHtml, editsFromHtml, applyEditsToDoc, 
 export { validate, partData } from './validate.js';
 export { render, ValidationError } from './render.js';
 export { patchSource, PatchError, nextVersion } from './patch.js';
-export { diffDocs, diffSummary, diffCount } from './diff.js';
+export { diffDocs, diffSummary, diffCount, wordDiff } from './diff.js';
+export { describeChanges } from './compare.js';
 export { listBlueprints, docFromBlueprint } from './blueprints.js';
 export { builtinThemes, STYLE_VALUES } from './theme.js';
 export { THEME_STYLE_DEFAULTS } from './style.js';

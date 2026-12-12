@@ -1,8 +1,8 @@
 /*!
  * 関連図・流れの図 (.diagram) の描画。状態遷移図・表の関連・流れの選択 (flows) だけは diagrams.js の階層マップで描く。
  * diagrams.js が window.JhFigures.flow(container, data, kit) か nested(…) を呼ぶ
- *   flow   1 枚の図
- *   nested 中に図を持つ箱 (children) がある図。箱を押すと中の図に替わり、上のパンくずで戻る。1 つの階層を flow で描く
+ *   flow   1 枚の図を描く
+ *   nested 図の入れ物。中に図を持つ箱 (children) があれば、箱を押すと中の図に替わり、上のパンくずで戻る。1 つの階層を flow で描く
  *   - 箱は小さく、線は細い直角 (角を丸める)。種類の小さな絵 (icon / kind) を添える
  *   - 説明のある流れ (steps の note、または edges の note) には線に番号を付け、図の下に番号順の説明を並べる。
  *     順番のない関連図 (説明がないもの) には番号を付けず、線のラベルだけを出す
@@ -326,7 +326,7 @@
     return { step: step, reset: function () { if (chosen == null) return false; show(null); return true; } };
   }
 
-  /** 中に図を持つ箱がある図。階層ごとに、そこから見える箱と線にまとめて flow で描く */
+  /** 図の入れ物。中に図を持つ箱があれば、階層ごとに、そこから見える箱と線にまとめて flow で描く (なければ 1 階層だけ) */
   function nested(container, data, kit) {
     var h = kit.h, info = { '': { kids: [], box: data, parent: null } }, edges = [];
     (function read(box, parent, path) {
@@ -358,7 +358,7 @@
         var a = shown(e.from, p), b = shown(e.to, p);
         if (!a || !b || a === b) return;
         [a, b].forEach(function (x) { if (ids.indexOf(x) < 0) { ids.push(x); out[x] = true; } });
-        var k = a + '->' + b;
+        var k = a + '->' + b + (a === e.from && b === e.to ? '#' + edges.indexOf(e) : ''); // 箱どうしを直接つなぐ線は、まとめない
         if (!pairs[k]) { pairs[k] = { from: a, to: b, list: [] }; order.push(k); }
         pairs[k].list.push(e);
       });
@@ -366,7 +366,7 @@
         var g = pairs[k], one = g.list.length === 1 ? g.list[0] : null, names = [];
         g.list.forEach(function (e) { var l = e.raw.label; if (l && names.indexOf(String(l)) < 0) names.push(String(l)); });
         return {
-          from: g.from, to: g.to, label: names.length > 2 ? names[0] + ' ほか' : names.join('・'), note: one ? one.raw.note : undefined, both: one ? one.raw.both : undefined,
+          from: g.from, to: g.to, label: names.length > 2 ? names[0] + ' ほか' : names.join('・'), note: one ? one.raw.note : undefined, both: one ? one.raw.both : undefined, flow: g.list.some(function (e) { return e.raw.flow; }),
           style: g.list.every(function (e) { return e.raw.style === 'dashed'; }) ? 'dashed' : undefined, _field: one ? one.field : null, _idx: one ? one.idx : null,
         };
       });
@@ -398,11 +398,13 @@
     var crumbs = h('nav', 'fl-crumbs', container), cur = null, view = null, stage = null;
     crumbs.setAttribute('aria-label', '図の階層');
     function name(id) { return id === '' ? '全体' : String(info[id].raw.label == null ? id : info[id].raw.label).replace(/\n/g, ' '); }
-    function open(p) {
-      if (p === cur) return;
+    var drawnAt = 0; // 並べ方を決めたときの幅
+    function open(p, again) {
+      if (p === cur && !again) return;
       cur = p;
       if (stage) stage.remove();
       stage = h('div', 'fl-level', container);
+      drawnAt = container.clientWidth;
       view = flow(stage, level(p), kit, { hold: true, enter: function (id) { open(info[id].kids.length && inside(id, cur) ? id : info[id].parent); } });
       crumbs.textContent = '';
       crumbs.hidden = p === '';
@@ -418,6 +420,14 @@
       if (about) { var d = h('span', 'fl-about', crumbs); d.innerHTML = about; } // detail は描画のときにエスケープ済み
     }
     open('');
+    // 描いたときに見えていなかった図 (タブ・折りたたみの中など) と、幅が大きく変わった図は、並べ直す
+    if (typeof ResizeObserver !== 'undefined' && !container.closest('.slide')) {
+      new ResizeObserver(function () {
+        var w = container.clientWidth;
+        if (!w || Math.abs(w - drawnAt) < drawnAt * 0.2 || container.querySelector('.is-zoomed')) return;
+        open(cur, true);
+      }).observe(container);
+    }
 
     // スライド: → キーで進み、at・zoom を書いたステップでは中の図へ移る
     var steps = data.steps || [];

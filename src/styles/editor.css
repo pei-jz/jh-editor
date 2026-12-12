@@ -2956,6 +2956,7 @@ body.jhdoc-resizing-x, body.jhdoc-resizing-x * { cursor: col-resize !important; 
     background: var(--header-bg);
 }
 .jhdoc-view-problems ul { margin: 0; padding: 0 0 6px; list-style: none; }
+.jhdoc-problems-none { padding: 3px 12px; color: var(--text-secondary); }
 .jhdoc-problem {
     display: flex;
     align-items: baseline;

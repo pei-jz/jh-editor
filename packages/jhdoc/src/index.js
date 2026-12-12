@@ -21,6 +21,7 @@ export { parseInline, inlineToHtml } from './inline.js';
 export { DOC_NAME, isJhDocHtml, sourceFromHtml, editsFromHtml, applyEditsToDoc, replaceSourceInHtml, encodeScriptText, decodeScriptText, engineModeOf } from './container.js';
 export { checkTokens, builtinThemes, checkCustomTheme, loadCustomTheme } from './theme.js';
 export { diffDocs, diffSummary, wordDiff } from './diff.js';
+export { describeChanges, compareValues, alignLists } from './compare.js';
 export { listBlueprints, findBlueprint, docFromBlueprint, checkBlueprint } from './blueprints.js';
 export { withCustomParts, loadCustomParts, checkCustomPart, customAliases, defaultableKeys, checkPartDefaults } from './custom-parts.js';
 

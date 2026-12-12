@@ -41,6 +41,7 @@ import {
 import { writeText, readText } from '@tauri-apps/plugin-clipboard-manager';
 import { pageMotionKeymap } from '../utils/CMPageMotion.js';
 import { t } from '../utils/I18n.js';
+import { DOC_NAME } from '../../../packages/jhdoc/src/container.js';
 import { languageExtensionFor, syntaxExtensionForTheme } from '../views/CodeMirrorView.js';
 import {
     canCopyToward, mergeDirty, sideDirty, blockCopyEdit, blockCombineEdit, clampSplit,
@@ -679,6 +680,26 @@ export class MergeEditor {
         this._hLeft = 0;
 
         this._mountEditors();
+
+        // A JH Doc can also be compared as the two rendered documents: what
+        // changed in the YAML does not say where on the page it shows. The
+        // view lies over this one and is loaded only when it is wanted.
+        if (DOC_NAME.test(this.merge.path || '')) {
+            import('../views/JhDocDiff.js').then(({ JhDocDiff }) => {
+                if (!this._destroyed && this.container.contains(this.bodyEl)) this.visual = new JhDocDiff(this);
+            }).catch((err) => console.error('MergeEditor: the rendered comparison failed to load', err));
+        }
+    }
+
+    /** Put the cursor at `pos` on one side and bring it into view. */
+    revealAt(key, pos) {
+        const ed = this.mergeView && (key === 'left' ? this.mergeView.a : this.mergeView.b);
+        if (!ed) return;
+        const at = Math.max(0, Math.min(pos, ed.state.doc.length));
+        ed.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: 'center' }) });
+        ed.focus();
+        this._scheduleControlLayout();
+        this._queueRefresh();
     }
 
     _button(text, title, onClick, className = 'diff-btn') {
@@ -1260,6 +1281,7 @@ export class MergeEditor {
     }
 
     _refresh() {
+        if (this.visual) this.visual.sync();
         const all = this._chunks();
         // Whitespace-only chunks exist for the alignment, not as changes.
         const chunks = all.filter(isShown);
@@ -1589,6 +1611,7 @@ export class MergeEditor {
      * chunks, which are not changes.
      */
     navigate(direction) {
+        if (this.visual && this.visual.on) { this.visual.navigate(direction); return; }
         const ed = this._activeEditor();
         if (!ed) return;
         const chunks = this._chunks();
@@ -1654,6 +1677,7 @@ export class MergeEditor {
      * change boundaries and wrapping at either end. Selects it on both sides.
      */
     navigateInline(direction) {
+        if (this.visual && this.visual.on) return;
         const targets = this._inlineTargets();
         const ed = this._activeEditor();
         if (!targets.length || !ed) return false;
@@ -2377,6 +2401,7 @@ export class MergeEditor {
 
     destroy() {
         this._destroyed = true;
+        if (this.visual) { this.visual.destroy(); this.visual = null; }
         this._endSplitDrag();
         this.closeViewMenu();
         window.removeEventListener('keydown', this._onKeyDown, true);
