@@ -764,7 +764,6 @@ export default {
     'Showing the slides runs the scripts in this file. It is asked only once per file.': '슬라이드를 표시하면 이 파일의 스크립트가 실행됩니다. 파일마다 한 번만 묻습니다.',
     'Show slides': '슬라이드로 열기',
     'Keep the source': '소스 그대로',
-    'Edit text': '텍스트 편집',
     'Source': '소스',
     'Slides': '슬라이드',
     'This deck cannot be edited here. Update it with jh-presentation first.': '이 덱은 여기서 편집할 수 없습니다. 먼저 jh-presentation으로 최신 형식으로 업데이트하세요.',

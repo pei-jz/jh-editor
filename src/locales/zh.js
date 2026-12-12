@@ -764,7 +764,6 @@ export default {
     'Showing the slides runs the scripts in this file. It is asked only once per file.': '显示幻灯片会运行此文件中的脚本。每个文件只询问一次。',
     'Show slides': '以幻灯片打开',
     'Keep the source': '保持源代码',
-    'Edit text': '编辑文字',
     'Source': '源代码',
     'Slides': '幻灯片',
     'This deck cannot be edited here. Update it with jh-presentation first.': '无法在此编辑该演示文稿。请先用 jh-presentation 更新为最新格式。',

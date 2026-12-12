@@ -764,7 +764,6 @@ export default {
     'Showing the slides runs the scripts in this file. It is asked only once per file.': 'スライドを表示すると、このファイルのスクリプトを実行します。確認はファイルごとに 1 回だけです。',
     'Show slides': 'スライド表示で開く',
     'Keep the source': 'ソースのまま',
-    'Edit text': '文字を編集',
     'Source': 'ソース',
     'Slides': 'スライド',
     'This deck cannot be edited here. Update it with jh-presentation first.': 'このデッキはここでは編集できません。先に jh-presentation で最新の形式に更新してください。',

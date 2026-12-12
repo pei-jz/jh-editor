@@ -19,6 +19,7 @@
  */
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isFullScreenKey } from '../utils/FullScreenKey.js';
+import { FRAME_KEYS_TAG } from '../utils/FrameKeys.js';
 import { t } from '../utils/I18n.js';
 import { Toast } from './Toast.js';
 
@@ -112,9 +113,24 @@ function readFlag(key) {
     try { return localStorage.getItem(key) === 'true'; } catch (_) { return false; }
 }
 
+/**
+ * プレビューの枠 (JH Doc・スライド・HTML) の中で押された F11 / Esc (utils/FrameKeys.js)。
+ * 送り主が、いま画面にある枠のときだけ受ける。スライドの発表中は、発表の操作を優先する。
+ */
+export function onFrameKey(ev) {
+    const d = ev && ev.data;
+    if (!d || d[FRAME_KEYS_TAG] !== true || !ev.source) return false;
+    if (![...document.querySelectorAll('iframe')].some((f) => f.contentWindow === ev.source)) return false;
+    if (document.querySelector('.deck-view.presenting')) return false;
+    if (d.key !== 'F11' && !(d.key === 'Escape' && isEditorFullScreen())) return false;
+    toggleEditorFullScreen();
+    return true;
+}
+
 /** 一度だけ呼ぶ。 */
 export function initEditorFullScreen() {
     restoreAfterReload();
+    window.addEventListener('message', onFrameKey);
     window.addEventListener('keydown', (e) => {
         if (isEditorFullScreen() && isLeaveKey(e)) {
             e.preventDefault();

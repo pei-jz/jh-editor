@@ -9,6 +9,7 @@ import {
     forgetDirs, buildDoc, blockRanges, problemRange, problemText, findBlock, fieldValue, minimalChange, applyOps, headVersion, loadEngine, blockSlots, blockPlace, moveOp, partChoices, newBlockFor, themeChoices, partDefaultChoices, customThemeText, customPartText, localDate, buildExport, exportPath, exportState, mergeHtmlEdits,
 } from '../utils/JhDocHost.js';
 import { State } from '../core/Store.js';
+import { withFrameKeys } from '../utils/FrameKeys.js';
 import { withBridge, BRIDGE_TAG } from '../utils/JhDocBridge.js';
 import { hasDataPanel, itemShapes, itemList, itemOp, figureLabel, freshCopy, remapAccentRows, emptyTextOps } from '../utils/JhDocData.js';
 import { renderDataPanel } from '../ui/JhDocDataPanel.js';
@@ -105,7 +106,7 @@ export class JhDocView extends BaseView {
         undoBtn.classList.add('icon-only');
         redoBtn.classList.add('icon-only');
 
-        this.editBtn = this._button(t('Edit text'), 'pencil', () => this._setEdit(!this.state.edit),
+        this.editBtn = this._button(t('Edit'), 'pencil', () => this._setEdit(!this.state.edit),
             t('Click a text to change it. Enter to apply, Esc to cancel') + ' (E)');
         this.compareBtn = this._button(t('Changes'), 'compare', () => this._setCompare(!this.state.compare),
             t('Mark what changed since the last commit (git HEAD)'));
@@ -354,7 +355,7 @@ export class JhDocView extends BaseView {
         if (!this.frame) return;
         this.ready = false;
         const slides = this.result && this.result.doc && this.result.doc.type === 'slides';
-        this.frame.srcdoc = withBridge(html, { slide: slides ? this.state.slide || 0 : null });
+        this.frame.srcdoc = withFrameKeys(withBridge(html, { slide: slides ? this.state.slide || 0 : null }));
     }
 
     // -----------------------------------------------------------------

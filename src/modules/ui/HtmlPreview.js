@@ -1,5 +1,6 @@
 import { convertFileSrc } from '@tauri-apps/api/core';
 import * as FS from '../utils/FileSystem.js';
+import { withFrameKeys } from '../utils/FrameKeys.js';
 
 /**
  * HtmlPreview — render the HTML you are editing, beside the source.
@@ -129,6 +130,22 @@ export function createPreviewFrame() {
     frame.className = 'html-preview-frame';
     frame.setAttribute('sandbox', sandboxFor(scriptsEnabled()));
     frame.style.cssText = 'width:100%; height:100%; border:0; background:#fff;';
+    // F11 / Esc pressed inside the frame never reach the editor. With scripts
+    // off the frame is same-origin, so listen from out here and repeat the key
+    // on the frame element; with scripts on it reports them itself
+    // (utils/FrameKeys.js, added in updatePreviewFrame).
+    frame.addEventListener('load', () => {
+        let doc = null;
+        try { doc = frame.contentDocument; } catch (_) { /* scripts on: opaque origin */ }
+        if (!doc) return;
+        doc.addEventListener('keydown', (ev) => {
+            if (ev.defaultPrevented || ev.repeat || (ev.key !== 'F11' && ev.code !== 'F11' && ev.key !== 'Escape')) return;
+            if (ev.target.closest && ev.target.closest('input, textarea, select, [contenteditable]') && ev.key === 'Escape') return;
+            const { key, code, ctrlKey, altKey, shiftKey, metaKey } = ev;
+            const copy = new KeyboardEvent('keydown', { key, code, ctrlKey, altKey, shiftKey, metaKey, bubbles: true, cancelable: true });
+            if (!frame.dispatchEvent(copy)) ev.preventDefault();
+        });
+    });
     return frame;
 }
 
@@ -137,5 +154,6 @@ export function updatePreviewFrame(frame, html, filePath) {
     if (!frame) return;
     // The sandbox must be re-applied before the load, not after.
     frame.setAttribute('sandbox', sandboxFor(scriptsEnabled()));
-    frame.srcdoc = buildPreviewDocument(html, filePath);
+    const doc = buildPreviewDocument(html, filePath);
+    frame.srcdoc = scriptsEnabled() ? withFrameKeys(doc) : doc;
 }
