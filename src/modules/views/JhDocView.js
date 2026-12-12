@@ -1,12 +1,12 @@
+import { invoke } from '@tauri-apps/api/core';
+import { ContextMenu } from '../ui/ContextMenu.js';
 import { BaseView } from './BaseView.js';
 import { t } from '../utils/I18n.js';
 import { iconEl } from '../ui/Icons.js';
 import { isAtSavedState } from '../utils/DirtyState.js';
 import { recordDeckEdit, undoDeckEdit } from '../utils/DeckHost.js';
 import {
-    buildDoc, blockRanges, problemRange, problemText, findBlock, fieldValue,
-    minimalChange, applyOps, headVersion, loadEngine, blockSlots, blockPlace, moveOp, partChoices, newBlockFor,
-    themeChoices, partDefaultChoices, customThemeText, customPartText, localDate,
+    buildDoc, blockRanges, problemRange, problemText, findBlock, fieldValue, minimalChange, applyOps, headVersion, loadEngine, blockSlots, blockPlace, moveOp, partChoices, newBlockFor, themeChoices, partDefaultChoices, customThemeText, customPartText, localDate, buildExport, exportPath, exportState, mergeHtmlEdits,
 } from '../utils/JhDocHost.js';
 import { State } from '../core/Store.js';
 import { withBridge, BRIDGE_TAG } from '../utils/JhDocBridge.js';
@@ -19,7 +19,7 @@ function isCell(block, field) {
 }
 
 /**
- * JhDocView — JH Doc (.jhdoc.yaml) を描いて表示し、その場で文字を直すビュー。
+ * JhDocView — JH Doc (.jhdoc) を描いて表示し、その場で文字を直すビュー。
  *
  * 描画は packages/jhdoc のエンジン (utils/JhDocHost.js)。出力はエンジンが部品から作る HTML なので、
  * Deck View のような実行の許可は求めない (データには HTML / CSS / JS を書けない)。
@@ -33,7 +33,7 @@ function isCell(block, field) {
  * - 「見た目」: テーマ・スタイルの選択肢・部品ごとの既定を選ぶ (文書の theme に書く)。自作テーマ・自作部品のファイルを作る
  * - ダブルクリック (文字を直すモードでないとき): そのブロックの原文の行へ
  * - 「変更点」: git の HEAD の版と比べ、追加・変更・削除の印と一覧を出す
- * - 「HTML に書き出す」: 同じフォルダに .html を書く
+ * - 「書き出す」: 同じフォルダに .html (1 ファイル) か .pdf を書く。横の HTML が古いとボタンに印が付く
  * もう一方のペインで同じファイルをテキストで開いていれば、そちらの入力に合わせて描き直す。
  */
 /** 頼みの文言を一覧・枠に出すときは、インライン記法の印 (** ` ~~) を外す */
@@ -50,6 +50,7 @@ export class JhDocView extends BaseView {
         this.result = null;
         this._seq = 0;
         this._onMessage = this._onMessage.bind(this);
+        this._onSaved = (ev) => { if (this.file && ev.detail && ev.detail.path === this.file.path) this._checkExport(); };
     }
 
     render(content, file) {
@@ -64,6 +65,7 @@ export class JhDocView extends BaseView {
         this.container.appendChild(this.root);
         this._renderChrome();
         window.addEventListener('message', this._onMessage);
+        window.addEventListener('editor:file-saved', this._onSaved);
         this._rebuild();
     }
 
@@ -98,10 +100,7 @@ export class JhDocView extends BaseView {
             t('Click a text to change it. Enter to apply, Esc to cancel') + ' (E)');
         this.compareBtn = this._button(t('Changes'), 'compare', () => this._setCompare(!this.state.compare),
             t('Mark what changed since the last commit (git HEAD)'));
-        const exportBtn = this._button(t('Export HTML'), 'export', () => this._exportHtml(),
-            t('Write the rendered HTML next to this file'));
-        // HTML を正にした文書は、保存がそのまま HTML を書くので、書き出しはいらない
-        if (this.file.jhdocHtml) exportBtn.style.display = 'none';
+        this.exportBtn = this._button(t('Export'), 'export', () => this._openExport(), t('Write an HTML or PDF file next to this document'));
         const sourceBtn = this._button(t('Source'), 'file-code', () => this._showSource(), 'Ctrl+Shift+E');
         this.requestsBtn = this._button(t('Requests'), 'sparkles', () => this._openRequests(this.requestsPanel.hidden),
             t('Requests to AI left in this document (not shown in the output)'));
@@ -109,7 +108,7 @@ export class JhDocView extends BaseView {
         this.lookBtn = this._button(t('Look'), 'settings', () => this._openLook(this.lookPanel.hidden),
             t('Theme, style options, part defaults and custom parts'));
 
-        head.append(this.statusBtn, undoBtn, redoBtn, this.editBtn, this.requestsBtn, this.lookBtn, this.compareBtn, exportBtn, sourceBtn);
+        head.append(this.statusBtn, undoBtn, redoBtn, this.editBtn, this.requestsBtn, this.lookBtn, this.compareBtn, this.exportBtn, sourceBtn);
 
         this.banner = document.createElement('div');
         this.banner.className = 'jhdoc-view-banner';
@@ -143,6 +142,7 @@ export class JhDocView extends BaseView {
         this.root.append(head, this.banner, main);
         this._placeDocks();
         this._syncButtons();
+        this._checkExport();
     }
 
     // -----------------------------------------------------------------
@@ -1314,33 +1314,69 @@ export class JhDocView extends BaseView {
     // 書き出し
     // -----------------------------------------------------------------
 
-    async _exportHtml() {
+    _openExport() {
+        const r = this.exportBtn.getBoundingClientRect();
+        ContextMenu.show({ preventDefault() {}, stopPropagation() {}, pageX: r.left, pageY: r.bottom + 4 }, [
+            { icon: 'file-code', label: t('HTML (one file, opens in any browser)'), action: () => this._export('html') },
+            { icon: 'file-text', label: t('PDF'), action: () => this._export('pdf') },
+        ]);
+    }
+
+    /** 横にある書き出し済みの HTML が、今の (保存した) 原文より古いかを調べ、ボタンに印を付ける */
+    async _checkExport() {
         const file = this.file;
-        if (!file.path) {
-            if (window.showToast) window.showToast(t('Save the file first.'));
-            return;
-        }
-        // 原文の YAML も埋める (書き出した HTML をそのまま持ち回って、また開いて直せる)
-        const r = await buildDoc(file.content || '', file.path, { sourceText: /\.json$/i.test(file.path) ? null : (file.content || '') });
+        if (!file || !file.path || !this.exportBtn) return;
+        let state = null;
+        try {
+            const { exists, readFileText } = await import('../utils/FileSystem.js');
+            const out = exportPath(file.path, 'html');
+            if (await exists(out)) state = exportState(file.content || '', await readFileText(out) || '');
+        } catch (_) { /* 読めなければ印を付けない */ }
+        if (this.file !== file || !this.exportBtn) return;
+        const old = !!(state && state.stale);
+        this.exportBtn.classList.toggle('is-stale', old);
+        this.exportBtn.title = old ? t('The exported HTML is older than this document. Export it again.') : t('Write an HTML or PDF file next to this document');
+    }
+
+    async _export(kind) {
+        const file = this.file;
+        const toast = (text) => { if (window.showToast) window.showToast(text); };
+        if (!file.path) { toast(t('Save the file first.')); return; }
+        const r = await buildExport(file.content || '', file.path);
         if (!r.html) {
             this._openProblems(true);
-            if (window.showToast) window.showToast(t('The document has errors, so it was not exported.'));
+            toast(t('The document has errors, so it was not exported.'));
             return;
         }
-        const out = file.path.replace(/\.jhdoc\.(ya?ml|json)$/i, '.html');
+        const out = exportPath(file.path, kind);
+        const name = out.split(/[\\/]/).pop();
         try {
-            const { exists, writeFile } = await import('../utils/FileSystem.js');
+            const { exists, readFileText, writeFile } = await import('../utils/FileSystem.js');
             if (await exists(out)) {
-                const { showConfirm } = await import('../ui/Dialog.js');
-                const ok = await showConfirm(t('{name} already exists. Overwrite it?', { name: out.split(/[\\/]/).pop() }), {
-                    title: t('Export HTML'), okLabel: t('Overwrite'), cancelLabel: t('Cancel'),
-                });
-                if (!ok) return;
+                // 前に書き出した HTML は、そのまま新しくする。ブラウザで直した文言が残っているとき・JH Doc のものでないときは聞く
+                const state = kind === 'html' ? exportState('', await readFileText(out) || '') : { edits: 0 };
+                const left = state && state.edits ? (await mergeHtmlEdits(file.content || '', await readFileText(out))) : null;
+                const pending = left ? left.applied + left.skipped.length : 0;
+                if (!state || pending) {
+                    const { showConfirm } = await import('../ui/Dialog.js');
+                    const ok = await showConfirm(pending
+                        ? t('{name} has {n} texts edited in the browser that are not in this document. Exporting discards them. To keep them, cancel and open {name} in the editor.', { name, n: pending })
+                        : t('{name} already exists. Overwrite it?', { name }), {
+                        title: t('Export'), okLabel: t('Overwrite'), cancelLabel: t('Cancel'),
+                    });
+                    if (!ok) return;
+                }
             }
-            await writeFile(out, r.html);
-            if (window.showToast) window.showToast(t('Exported {name}', { name: out.split(/[\\/]/).pop() }));
+            if (kind === 'pdf') {
+                toast(t('Writing {name}…', { name }));
+                await invoke('export_jhdoc_pdf', { html: r.html, out, slides: !!(r.doc && r.doc.type === 'slides') });
+            } else {
+                await writeFile(out, r.html);
+                this._checkExport();
+            }
+            toast(t('Exported {name}', { name }));
         } catch (err) {
-            if (window.showToast) window.showToast(String((err && err.message) || err));
+            toast(t('Could not export {name}: {reason}', { name, reason: String((err && err.message) || err) }));
         }
     }
 
@@ -1391,6 +1427,8 @@ export class JhDocView extends BaseView {
         this._seq++;
         clearTimeout(this._remoteTimer);
         window.removeEventListener('message', this._onMessage);
+        window.removeEventListener('editor:file-saved', this._onSaved);
+        this.exportBtn = null;
         this.frame = null;
         this.editBtn = null;
         this.compareBtn = null;

@@ -141,9 +141,9 @@ export function customThemeLogo(theme) {
 }
 
 /** テーマ CSS (カスケードレイヤーに入れる)。default は全テーマの土台 */
-export function themeCss(name) {
-  const base = `@layer theme-base {\n${env().pkgText('themes', 'default.css')}\n}`;
+export function themeCss(name, read = (...p) => env().pkgText(...p)) {
+  const base = `@layer theme-base {\n${read('themes', 'default.css')}\n}`;
   if (!name || name === 'default') return base;
   if (!builtinThemes().includes(name)) throw new Error(`テーマがありません: ${name}`);
-  return `${base}\n@layer theme {\n${env().pkgText('themes', name + '.css')}\n}`;
+  return `${base}\n@layer theme {\n${read('themes', name + '.css')}\n}`;
 }

@@ -45,6 +45,8 @@ export function createWebEnv({ files, validators, store }) {
   return {
     path: pathx,
     pkgText,
+    // 詰めた CSS・JS は vite-plugin.js が前もって作る (min/ の下)
+    pkgMin: (...parts) => pkgText('min', ...parts),
     pkgPath: (...parts) => `jhdoc:/${pkgKey(parts)}`,
     pkgList: (dir) => {
       const prefix = dir.replace(/\/+$/, '') + '/';

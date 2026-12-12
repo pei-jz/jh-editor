@@ -1201,35 +1201,33 @@ function setupCloseListener() {
 }
 
 /**
- * 今のタブの HTML (JH Doc から書き出したもの) に埋め込まれた元データを、新しいタブの .jhdoc.yaml にして開く。
- * 保存先は HTML と同じフォルダの「名前.jhdoc.yaml」(すでにあれば「名前-2.jhdoc.yaml」…)。保存するまで書き込まない
+ * 今のタブの HTML (JH Doc から書き出したもの) に埋め込まれた元データを、新しいタブの .jhdoc にして開く。
+ * 保存先は HTML と同じフォルダの「名前.jhdoc」(すでにあれば「名前-2.jhdoc」…)。保存するまで書き込まない
  */
 async function jhdocFromHtml(file = null) {
     const f = file || getActiveFile();
     const { hasJhDocSource, yamlFromHtml, jhdocNameForHtml } = await import('../utils/JhDocHost.js');
-    // HTML を正にした文書として開いているタブは、中身がもう原文
-    const own = f && f.jhdocHtml && typeof f.content === 'string';
-    if (!own && (!f || typeof f.content !== 'string' || !hasJhDocSource(f.content))) {
+    if (!f || typeof f.content !== 'string' || !hasJhDocSource(f.content)) {
         if (window.showToast) window.showToast(t('This HTML has no JH Doc data in it (it was not written by JH Doc, or was written without the source).'));
         return;
     }
     const htmlName = (f.path || f.name || '').replace(/^.*[\\/]/, '');
-    const text = own ? f.content : await yamlFromHtml(f.content, htmlName);
+    const text = await yamlFromHtml(f.content, htmlName);
     if (!text) { if (window.showToast) window.showToast(t('The JH Doc data in this HTML could not be read.')); return; }
     let target = jhdocNameForHtml(htmlName);
     if (f.path) {
         const dir = f.path.replace(/[\\/][^\\/]*$/, '');
         const { exists } = await import('../utils/FileSystem.js');
-        const base = target.replace(/\.jhdoc\.yaml$/, '');
-        target = `${dir}/${base}.jhdoc.yaml`;
-        for (let n = 2; await exists(target).catch(() => false); n++) target = `${dir}/${base}-${n}.jhdoc.yaml`;
+        const base = target.replace(/\.jhdoc$/, '');
+        target = `${dir}/${base}.jhdoc`;
+        for (let n = 2; await exists(target).catch(() => false); n++) target = `${dir}/${base}-${n}.jhdoc`;
     }
     window.app.createNewTab(target, text);
     if (window.showToast) window.showToast(t('Opened the JH Doc data of {name}. Save to write {file}.', { name: htmlName || 'HTML', file: target.replace(/^.*[\\/]/, '') }));
 }
 
 /**
- * ひな形から新しい JH Doc (.jhdoc.yaml) を作る。ワークスペースの blueprints/ も候補に入れる。
+ * ひな形から新しい JH Doc (.jhdoc) を作る。ワークスペースの blueprints/ も候補に入れる。
  * 作った文書は保存するまでディスクに書かない (Ctrl+S で保存先を聞く)
  */
 async function newJhDoc() {
@@ -1237,6 +1235,6 @@ async function newJhDoc() {
     const { JhDocNewModal } = await import('../ui/JhDocNewModal.js');
     JhDocNewModal.show({
         workspaceDir: State.currentDir || null,
-        onCreate: (text) => createNewFileOfType('jhdoc.yaml', text),
+        onCreate: (text) => createNewFileOfType('jhdoc', text),
     });
 }

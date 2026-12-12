@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import Ajv2020 from 'ajv/dist/2020.js';
 import standaloneCodeMod from 'ajv/dist/standalone/index.js';
 import { partDataSchema, AJV_OPTIONS, AJV_KEYWORDS } from './src/schema-util.js';
-import { buildClientBundle } from './src/env-node.js';
+import { buildClientBundle, minifyText } from './src/env-node.js';
 
 const standaloneCode = standaloneCodeMod.default || standaloneCodeMod;
 const PKG_ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -51,6 +51,8 @@ function bundleModule(watch) {
   const files = bundleFiles();
   const out = {};
   for (const f of files) { watch(f); out[rel(f)] = readText(f); }
+  // 書き出す HTML に入れる、詰めた CSS・JS
+  for (const f of files) if (/\.(css|js)$/.test(f)) out['min/' + rel(f)] = minifyText(out[rel(f)], f.endsWith('.css') ? 'css' : 'js');
   // 束の元 (src の描く部分と部品の render.js) が変わったら作り直す
   for (const f of list(path.join(PKG_ROOT, 'src'), /\.js$/)) watch(f);
   out['client/jhdoc-client.js'] = buildClientBundle({ kind: 'json' });

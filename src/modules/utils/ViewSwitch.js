@@ -44,13 +44,11 @@ export function isMarkdownFile(file) {
 }
 
 /**
- * A JH Doc (.jhdoc.yaml / .jhdoc.yml / .jhdoc.json), by name — or an HTML file
- * written by JH Doc with its YAML source inside, which the editor opens as that
- * source (file.jhdocHtml is set when it is read; see Editor.openFile).
+ * A JH Doc, by name: .jhdoc, or the names it had before (.jhdoc.yaml /
+ * .jhdoc.yml / .jhdoc.json).
  */
 export function isJhDocName(file) {
-    if (file && file.jhdocHtml) return true;
-    return /\.jhdoc\.(ya?ml|json)$/.test(nameOf(file));
+    return /\.jhdoc(\.(ya?ml|json))?$/.test(nameOf(file));
 }
 
 /** Does this file have a structure view (Markdown blocks, table, tree)? */

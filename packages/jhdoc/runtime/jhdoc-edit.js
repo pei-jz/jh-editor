@@ -50,6 +50,11 @@
     }
     return null;
   }
+  // 元の文書の名前 (書き出したときに入る)。ここで直せるのは文字だけなので、ほかを直す場所を伝える
+  var fileMeta = document.querySelector('meta[name="jhdoc-file"]');
+  if (fileMeta) {
+    L.hint += ja ? '。図や構成は、JH Editor で ' + fileMeta.content + ' を開いて直します' : '. To change figures or structure, open ' + fileMeta.content + ' in JH Editor';
+  }
   function getPath(obj, path) {
     var parts = String(path).split('.');
     for (var i = 0; i < parts.length; i++) {
@@ -122,7 +127,7 @@
     document.body.classList.toggle('jh-editing', on);
     editBtn.textContent = on ? L.done : L.edit;
     saveBtn.hidden = !on && !dirty;
-    if (on) say(L.hint, 2500); else msg.hidden = true;
+    if (on) say(L.hint, fileMeta ? 6000 : 2500); else msg.hidden = true;
   }
   editBtn.addEventListener('click', function () { setOn(!on); });
 

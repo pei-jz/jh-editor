@@ -62,6 +62,14 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "fileAssociations": [
+      {
+        "ext": ["jhdoc"],
+        "name": "JH Doc",
+        "description": "JH Doc",
+        "role": "Editor"
+      }
+    ],
     "licenseFile": "../LICENSE",
     "publisher": "J.H Editor Team",
     "copyright": "Copyright (c) 2026 J.H Editor Team",

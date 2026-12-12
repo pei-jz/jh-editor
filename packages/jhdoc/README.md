@@ -1,6 +1,6 @@
 # @jh/jhdoc
 
-JH Doc の描画エンジン。YAML のデータ (`.jhdoc.yaml`) を、決まった部品とテーマで、
+JH Doc の描画エンジン。YAML のデータ (`.jhdoc`) を、決まった部品とテーマで、
 そのままブラウザで開ける 1 ファイルの HTML にする。データには HTML / CSS / JS を書けない。
 
 型は 2 つ。
@@ -17,8 +17,8 @@ JH Doc の描画エンジン。YAML のデータ (`.jhdoc.yaml`) を、決まっ
 ## 使い方
 
 ```powershell
-node packages/jhdoc/bin/jhdoc.mjs validate proposal.jhdoc.yaml
-node packages/jhdoc/bin/jhdoc.mjs render proposal.jhdoc.yaml -o proposal.html
+node packages/jhdoc/bin/jhdoc.mjs validate proposal.jhdoc
+node packages/jhdoc/bin/jhdoc.mjs render proposal.jhdoc -o proposal.html
 ```
 
 | オプション | 内容 |
@@ -26,15 +26,16 @@ node packages/jhdoc/bin/jhdoc.mjs render proposal.jhdoc.yaml -o proposal.html
 | `-o <file>` | 出力先。省略すると入力と同じ名前の `.html` |
 | `--no-source` | 原文と元データ (`text/x-jhdoc-yaml` / `application/jhdoc+json`) を埋め込まない (直せない HTML になる) |
 | `--brand <dir>` | 帯の中身 (`brand.json`: `name` / `label` / `logo`) のあるフォルダ |
+| `--no-minify` | 表示の仕組み (CSS・JS) の空白とコメントを残す (既定では詰めて小さくする) |
 | `--draw client` | 本文を HTML に書かず、開いたときにブラウザが元データから描く (下の「データだけの HTML」) |
 | `--engine shared` | 表示の仕組み (CSS・JS) を出力先の横の `jhdoc-engine/` に置き、HTML からは参照だけにする |
 
 ブラウザを使う道具 (Chrome / Edge。環境変数 `CHROME_PATH` で指定できる):
 
 ```powershell
-node packages/jhdoc/bin/jhdoc.mjs audit proposal.jhdoc.yaml
-node packages/jhdoc/bin/jhdoc.mjs pdf proposal.jhdoc.yaml -o proposal.pdf
-node packages/jhdoc/bin/jhdoc.mjs screenshot proposal.jhdoc.yaml --pages 1,3 --mobile
+node packages/jhdoc/bin/jhdoc.mjs audit proposal.jhdoc
+node packages/jhdoc/bin/jhdoc.mjs pdf proposal.jhdoc -o proposal.pdf
+node packages/jhdoc/bin/jhdoc.mjs screenshot proposal.jhdoc --pages 1,3 --mobile
 ```
 
 `audit` の指摘にはブロック id が付く。`pdf` は document を A4 縦 (印刷の CSS のとおり)、slides を 1 枚 1 ページで出す。
@@ -44,7 +45,7 @@ node packages/jhdoc/bin/jhdoc.mjs screenshot proposal.jhdoc.yaml --pages 1,3 --m
 ```js
 import { loadCatalog, loadFile, validate, render } from './packages/jhdoc/src/index.js';
 const catalog = await loadCatalog();
-const doc = loadFile('proposal.jhdoc.yaml');
+const doc = loadFile('proposal.jhdoc');
 const { errors, warnings } = validate(doc, catalog, { baseDir: '.' });
 const { html } = render(doc, catalog, { baseDir: '.' });
 
@@ -55,27 +56,38 @@ const { text } = patchSource(src, [{ op: 'set', id: 'why-split', field: 'title',
 
 AI からは MCP サーバー (`packages/jhdoc-mcp`) を通して使う。
 
-## HTML を正にする (原文を埋めた 1 ファイル)
+## 文書 (.jhdoc) と、書き出した HTML・PDF
 
-書き出した HTML を、そのまま持ち回って直せる文書にする (`src/container.js`)。
+正は `.jhdoc` (中身は YAML の文字。git で差分が読める)。人に渡すときは HTML か PDF に書き出す。
+前の名前 `.jhdoc.yaml` / `.jhdoc.yml` / `.jhdoc.json` も、そのまま開けて保存できる。
+
+| ファイル | 役割 |
+|---|---|
+| `report.jhdoc` | 正。JH Editor と MCP で直す |
+| `report.html` | 人に渡す 1 ファイル。どのブラウザでも開ける。文字だけは、ブラウザの「直す」で直して保存できる |
+| `report.pdf` | 印刷の形 (document は A4 縦、slides は 1 枚 1 ページ) |
+
+書き出した HTML は、CSS を先頭、データを本文の後、JS を一番下に置く。CSS と JS は詰めて入れる (esbuild。ない所では詰めずに入れる)。
+中に次のものを埋める (`src/container.js`)。
 
 | 中身 | 役割 |
 |---|---|
-| `script#jhdoc-yaml` (`text/x-jhdoc-yaml`) | 原文の YAML をそのまま埋める。コメント・書き方・頼みも残る (正)。`render` の `sourceText` に原文を渡すと入る |
-| `script#jhdoc-source` (`application/jhdoc+json`) | 原文を読んだデータ。ブラウザだけで文言を直すときに、元の値を引く |
-| `script#jhdoc-edits` | ブラウザだけで直した文言の記録 (`set` / `set-doc`)。開く側が原文に当て、描き直すと消える |
+| `meta[name=jhdoc-file]` | 元の文書のファイル名。「直す」を押した人に、どのファイルを JH Editor で開けばよいかを伝える |
+| `script#jhdoc-yaml` (`text/x-jhdoc-yaml`) | 書き出したときの原文の YAML。`render` の `sourceText` に原文を渡すと入る |
+| `script#jhdoc-source` (`application/jhdoc+json`) | 原文を読んだデータ。ブラウザで直すときに、元の値を引く |
+| `script#jhdoc-edits` | ブラウザで直した文言の記録 (`set` / `set-doc`) |
 
-- 原文は script の中に生のまま書く。`</`・`<!`・`<\` だけを `<\/`・`<\!`・`<\\` にして、行の形は変えない (git の差分でも原文の変化が読める)
-- 書き出した document 型の HTML は、右下の「直す」で文言をその場で直し、「保存」で HTML を書ける (`runtime/jhdoc-edit.js`)。
-  上書きできるブラウザ (Chromium 系) は保存先を選んで書き、ほかはダウンロードになる。エディタのプレビューの中では出ない
-- `loadFile` / `readDocText` は `.html` も読む (直した記録を当てたもの)。CLI の `render` は原文を埋める
-- MCP の道具は `.html` の文書も読み書きする。`patch_doc` は直した記録と操作を原文に当て、描き直した HTML に原文を埋めて書く
-- jh-editor は JH Doc の HTML を開くと原文を中身にして JH Doc View で開き、保存すると描き直した HTML を書く
-  (原文に誤りがあって描けなければ、前の HTML の原文だけを差し替える)
+- エディタで書き出した HTML を開くと、横にある元の `.jhdoc` を開き、ブラウザで直した文言を取り込む (保存するまで書かない)。
+  書き出したあとで文書の同じ所も変わっていたら、文書の方を残して知らせる。元の文書がなければ、HTML の中の原文から新しい `.jhdoc` を作る
+- 文書を保存して HTML が古くなると、「書き出す」に印が付く。取り込んでいない直しのある HTML に書き出すときは、上書きの前に聞く
+- PDF は、入っている Edge (なければ Chrome) を画面を出さずに動かして作る (`src-tauri/src/commands/jhdoc.rs`。CLI と MCP は `src/browser.js`)
+- 原文は script の中に生のまま書く。`</`・`<!`・`<\` だけを `<\/`・`<\!`・`<\\` にして、行の形は変えない
+- `loadFile` / `readDocText` と MCP の道具は `.html` も読める (直した記録を当てたもの)
 
 ## データだけの HTML (draw: client と engine: shared)
 
-既定の HTML は 1 ファイルで、描いた本文と表示の仕組みを全部含む (300KB ほど)。2 つの選択で、HTML をデータだけに近づけられる。
+人に渡すときは既定の 1 ファイルを使う (描いた本文と表示の仕組みを全部含み、200〜300KB ほど)。
+同じ所に HTML を何十も置いて公開するときなどは、次の 2 つの選択で HTML をデータだけに近づけられる。
 
 | 選択 | HTML に入るもの | 使いどころ |
 |---|---|---|
@@ -96,12 +108,11 @@ AI からは MCP サーバー (`packages/jhdoc-mcp`) を通して使う。
 - ブラウザで直して保存しても、本文は書き足さない (直した記録と、JSON があればその値だけが変わる)
 - CLI は前の持ち方を引き継がない。描き直すときは `--draw client --engine shared` を毎回付ける
 - `engine: shared` の `jhdoc-engine/` の名前は中身の hash。同じ版のエンジンなら、ほかの文書と同じファイルを使う
-- MCP の `patch_doc` と `render_doc` (省略時) は、前の HTML と同じ持ち方で書く。エディタで保存すると `draw` は保つが、
-  `engine: shared` は保てない (エディタはファイルの横に `jhdoc-engine/` を書けないので、仕組みを埋める)
+- MCP の `patch_doc` と `render_doc` (省略時) は、前の HTML と同じ持ち方で書く。エディタの「書き出す」は、いつも 1 ファイルの形で書く
 
 ## エディタ (jh-editor) の中で使う
 
-jh-editor は `.jhdoc.yaml` を JH Doc View (`src/modules/views/JhDocView.js`) で開き、同じエンジンで描く。
+jh-editor は `.jhdoc` を JH Doc View (`src/modules/views/JhDocView.js`) で開き、同じエンジンで描く。
 画面の側では同期的にファイルを読めず、CSP で eval も使えないので、入口を分けている。
 
 | 入口 | 使う場所 | ファイルの読み方 |

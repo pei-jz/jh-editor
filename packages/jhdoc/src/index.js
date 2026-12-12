@@ -1,7 +1,7 @@
 // JH Doc の描画エンジン (入口)
 //
 //   const catalog = await loadCatalog();
-//   const doc = loadFile('proposal.jhdoc.yaml');
+//   const doc = loadFile('proposal.jhdoc');
 //   const { errors } = validate(doc, catalog, { baseDir });
 //   const { html } = render(doc, catalog, { baseDir });
 import fs from 'node:fs';
@@ -12,12 +12,12 @@ import { loadFile, parseSource, LoadError } from './load.js';
 import { validate } from './validate.js';
 import { render, ValidationError } from './render.js';
 import { stringify } from 'yaml';
-import { sourceFromHtml } from './container.js';
+import { DOC_NAME, sourceFromHtml } from './container.js';
 import { patchSource } from './patch.js';
 
 export { loadCatalog, loadFile, parseSource, LoadError, validate, render, ValidationError };
 export { parseInline, inlineToHtml } from './inline.js';
-export { isJhDocHtml, sourceFromHtml, editsFromHtml, applyEditsToDoc, replaceSourceInHtml, encodeScriptText, decodeScriptText, engineModeOf } from './container.js';
+export { DOC_NAME, isJhDocHtml, sourceFromHtml, editsFromHtml, applyEditsToDoc, replaceSourceInHtml, encodeScriptText, decodeScriptText, engineModeOf } from './container.js';
 export { checkTokens, builtinThemes, checkCustomTheme, loadCustomTheme } from './theme.js';
 export { diffDocs, diffSummary, wordDiff } from './diff.js';
 export { listBlueprints, findBlueprint, docFromBlueprint, checkBlueprint } from './blueprints.js';
@@ -57,7 +57,7 @@ export function workspaceDirs(file, name) {
 }
 
 /**
- * 前の版を読む (仕様 16.3)。spec はファイルのパスか、git の版 (例 HEAD~1:docs/plan.jhdoc.yaml / HEAD:./plan.jhdoc.yaml)
+ * 前の版を読む (仕様 16.3)。spec はファイルのパスか、git の版 (例 HEAD~1:docs/plan.jhdoc / HEAD:./plan.jhdoc)
  * git の版のパスは、リポジトリの最上位から (./ で始めると cwd から)。
  */
 export function loadPrevious(spec, { cwd = process.cwd() } = {}) {
@@ -93,7 +93,7 @@ export async function renderFile(file, opts = {}) {
   const catalog = await loadCatalog();
   const doc = loadFile(file);
   const sourceText = opts.source === false ? null : readDocText(file, catalog);
-  return render(doc, catalog, { baseDir: path.dirname(path.resolve(file)), themeDirs: workspaceDirs(file, 'themes'), partDirs: workspaceDirs(file, 'parts'), sourceText, ...opts });
+  return render(doc, catalog, { baseDir: path.dirname(path.resolve(file)), themeDirs: workspaceDirs(file, 'themes'), partDirs: workspaceDirs(file, 'parts'), sourceText, sourceName: DOC_NAME.test(file) ? path.basename(file) : '', ...opts });
 }
 
 /**

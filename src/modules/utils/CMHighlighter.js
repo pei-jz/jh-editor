@@ -92,6 +92,7 @@ const LANG_MAP = {
     svg: () => xml(),
     yaml: () => yaml(),
     yml: () => yaml(),
+    jhdoc: () => yaml(),
     toml: stream(toml),
     ini: stream(properties),
     properties: stream(properties),

@@ -228,6 +228,7 @@ export function iconForFile(name, isDirectory = false, expanded = false) {
         case 'xlsx': case 'xlsm': case 'xls': case 'ods': return 'file-table';
         case 'docx': return 'file-text';
         case 'pptx': return 'file-globe';
+        case 'jhdoc': return 'file-text';
         case 'json': case 'yaml': case 'yml': case 'toml': return 'file-binary';
         default: return 'file';
     }

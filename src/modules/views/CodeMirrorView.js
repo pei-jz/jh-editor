@@ -1064,7 +1064,7 @@ export class CodeMirrorView {
             case 'sql': return sql();
             case 'c': case 'cpp': case 'h': case 'hpp': return cpp();
             case 'rs': return rust();
-            case 'yaml': case 'yml': return yaml();
+            case 'yaml': case 'yml': case 'jhdoc': return yaml();
             case 'svelte': return svelte();
             default: return null;
         }
@@ -1178,7 +1178,7 @@ export class CodeMirrorView {
     }
 
     /**
-     * A JH Doc (.jhdoc.yaml) gets its engine's errors and warnings as
+     * A JH Doc (.jhdoc) gets its engine's errors and warnings as
      * squiggles, each placed on the block it names. The engine is loaded only
      * for such files, and the check runs after typing pauses.
      */

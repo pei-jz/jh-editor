@@ -17,7 +17,8 @@ import { checkTokens, themeCss, loadCustomTheme, customThemeLogo } from './theme
 import { diffDocs, wordDiff, blockLabel } from './diff.js';
 import { env } from './env.js';
 
-const readPkg = (...p) => env().pkgText(...p);
+// 表示の仕組み (CSS・JS) を読む。min なら空白やコメントを詰めたもの (中身の働きは同じ)
+const pkgReader = (min) => (...p) => (min ? env().pkgMin(...p) : env().pkgText(...p));
 const pkgVersion = () => env().pkgVersion();
 
 export class ValidationError extends Error {
@@ -210,12 +211,15 @@ function sourceForOutput(doc) {
 }
 
 /**
+ * minify: 表示の仕組み (CSS・JS) の空白とコメントを詰める。人に渡す HTML の大きさが 3 割ほど減る
+ * sourceName: 元の文書のファイル名 (report.jhdoc)。HTML に書いておき、「どれを直すか」を読む人とエディタに伝える
  * engine: 'inline' (既定) は表示の仕組み (CSS と JS) を HTML に埋める 1 ファイル。
  *   'shared' は仕組みを engineDir (既定 jhdoc-engine) の別ファイルにし、HTML からは参照だけにする。
  *   shared のファイルは全部の部品を含み、中身の hash を名前にするので、同じ版のエンジンで作った文書どうしで共有でき、
  *   文書の差分にはデータと本文だけが出る。返す engineFiles を出力先の横に書く (writeEngineFiles)
  */
-export function render(docIn, catalog, { baseDir, brand = null, source = true, sourceText = null, themeDirs = [], partDirs = [], compare = null, engine = 'inline', engineDir = 'jhdoc-engine', draw = 'server' } = {}) {
+export function render(docIn, catalog, { baseDir, brand = null, source = true, sourceText = null, themeDirs = [], partDirs = [], compare = null, engine = 'inline', engineDir = 'jhdoc-engine', draw = 'server', minify = false, sourceName = '' } = {}) {
+  const readPkg = pkgReader(minify);
   const shared = engine === 'shared';
   const result = validate(docIn, catalog, { baseDir, themeDirs, partDirs });
   if (!result.ok) throw new ValidationError(result.errors, result.warnings);
@@ -266,14 +270,14 @@ export function render(docIn, catalog, { baseDir, brand = null, source = true, s
   for (const name of [...state.usedParts]) for (const dep of catalog.parts.get(name).uses || []) state.usedParts.add(dep);
   for (const [name, part] of catalog.parts) {
     if (!shared && !state.usedParts.has(name)) continue; // shared は全部の部品を入れる (どの文書からも同じファイルを使う)
-    if (part.css) partCss.push(`/* part: ${name} */\n${part.css}`);
+    if (part.css) partCss.push(minify ? readPkg('catalog', 'parts', name, 'style.css') : `/* part: ${name} */\n${part.css}`);
     for (const r of part.runtime || []) runtimes.add(r);
   }
   const runtimeCss = [], runtimeJs = [];
   for (const [name, rt] of Object.entries(catalog.runtimes)) {
     if (!runtimes.has(name)) continue;
-    for (const f of rt.css || []) runtimeCss.push(readPkg(f));
-    for (const f of rt.js || []) runtimeJs.push(readPkg(f));
+    for (const f of rt.css || []) runtimeCss.push(readPkg(...f.split('/')));
+    for (const f of rt.js || []) runtimeJs.push(readPkg(...f.split('/')));
   }
 
   // 画像: 使ったものだけを data URI で埋め込む
@@ -310,7 +314,7 @@ ${isDoc ? `@layer doc {\n${readPkg('runtime', 'document.css')}\n}\n` : ''}@layer
 ${readPkg('runtime', 'styles.css')}
 }
 ${diff || shared ? readPkg('runtime', 'changes.css') : ''}`;
-  const themeText = themeCss(custom ? custom.base : doc.theme?.base || 'default');
+  const themeText = themeCss(custom ? custom.base : doc.theme?.base || 'default', readPkg);
   // ブラウザで描くときは、描く束 (client) を、ほかの実行部品より先に置く (実行部品は描いた本文を前提に動く)。
   // jhdoc-edit.js はさらにその前 (描く前の HTML を保存の元にするため)
   // YAML だけを持つのは、表示の仕組みを共有するとき (engine: shared) だけ。YAML を読む処理 (100KB ほど) が共有のファイルに入るので、
@@ -343,7 +347,7 @@ ${diff || shared ? readPkg('runtime', 'changes.css') : ''}`;
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="jhdoc-render ${pkgVersion()}">
-<title>${escapeHtml(meta.title)}</title>
+${sourceName ? `<meta name="jhdoc-file" content="${escapeHtml(sourceName)}">\n` : ''}<title>${escapeHtml(meta.title)}</title>
 ${isDoc
     ? `<style>@layer engine, theme-base, components, theme, doc, style;\n${printPageCss(doc)}</style>`
     : '<style>@layer engine, theme-base, components, theme, doc, style; @page { size: 1920px 1080px; margin: 0; } html:not(.deck-ready) .deck { visibility: hidden; }</style>'}

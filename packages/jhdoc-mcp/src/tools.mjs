@@ -16,7 +16,7 @@
 //
 // 作業フォルダは呼ぶたびに決める (getRoots。MCP の roots に追従する)。相対パスは最初の作業フォルダから数える。
 // 読み書きできるのは、作業フォルダ (クライアントの roots のすべてと、--root / JHDOC_ROOTS で足したフォルダ) の中の
-// .jhdoc.yaml / .jhdoc.json と、その出力・themes/・blueprints/ だけ。ほかのフォルダは絶対パスで指す。
+// .jhdoc (前の名前 .jhdoc.yaml / .jhdoc.json も) と、その出力・themes/・blueprints/ だけ。ほかのフォルダは絶対パスで指す。
 // JH Doc から書き出した .html (原文の YAML を埋めたもの) も文書として読み書きできる。読むときはブラウザで直した文言を当て、
 // 書くときは描き直した HTML に原文を埋めて書く (HTML を正にして持ち回る)。
 import fs from 'node:fs';
@@ -28,14 +28,14 @@ import {
   loadCatalog, parseSource, LoadError, validate, render, ValidationError, builtinThemes, loadPrevious,
   listBlueprints, findBlueprint, docFromBlueprint, diffDocs, diffSummary, checkCustomTheme, loadCustomTheme,
   withCustomParts, defaultableKeys, checkPartDefaults, checkCustomPart,
-  sourceFromHtml, applyEditsToDoc, replaceSourceInHtml, engineModeOf, writeEngineFiles,
+  DOC_NAME, sourceFromHtml, applyEditsToDoc, replaceSourceInHtml, engineModeOf, writeEngineFiles,
 } from '../../jhdoc/src/index.js';
 import { patchSource, PatchError } from '../../jhdoc/src/patch.js';
 import { walkBlocks } from '../../jhdoc/src/walk.js';
 import { partDataSchema, CATALOG_DIR } from '../../jhdoc/src/catalog.js';
 import { blockLabel } from '../../jhdoc/src/diff.js';
 
-const DOC_RE = /\.jhdoc\.(ya?ml|json)$/i;
+const DOC_RE = DOC_NAME; // .jhdoc (正)。前の名前 .jhdoc.yaml / .yml / .json も読み書きできる
 const HTML_RE = /\.html?$/i;
 const STRINGIFY = { lineWidth: 0, flowCollectionPadding: false };
 const text = (t) => ({ type: 'text', text: typeof t === 'string' ? t : JSON.stringify(t, null, 2) });
@@ -75,7 +75,7 @@ function makeEnv(rootDir, extraDirs = []) {
       if (typeof p !== 'string' || !p.trim()) throw new ToolError('file を書いてください');
       const abs = path.resolve(ROOT, p);
       if (!inAllowed(abs)) throw outside(p);
-      if (doc && !DOC_RE.test(abs) && !HTML_RE.test(abs)) throw new ToolError(`文書のファイル名は .jhdoc.yaml (または .jhdoc.json、JH Doc から書き出した .html) にしてください: ${p}`);
+      if (doc && !DOC_RE.test(abs) && !HTML_RE.test(abs)) throw new ToolError(`文書のファイル名は .jhdoc にしてください (前の .jhdoc.yaml / .jhdoc.json と、JH Doc から書き出した .html も開けます): ${p}`);
       return abs;
     },
     /** 返す値に書くパス。最初の作業フォルダの中なら相対、ほかのフォルダなら絶対 */
@@ -119,7 +119,7 @@ function writeDoc(abs, text, doc, catalog, env, prevHtml = '') {
   let html;
   try {
     // 前の HTML が表示の仕組みを別ファイルにしていれば (engine: shared)、同じ持ち方で書き直す
-    const r = render(doc, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs, partDirs: env.partDirs, sourceText: text, ...engineModeOf(prevHtml) });
+    const r = render(doc, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs, partDirs: env.partDirs, sourceText: text, minify: true, ...engineModeOf(prevHtml) });
     html = r.html;
     writeEngineFiles(abs, r.engineFiles);
   } catch (e) {
@@ -264,9 +264,9 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
     },
 
     create_doc: {
-      description: '新しい文書 (.jhdoc.yaml、または原文を埋めた 1 ファイルの .html) を作る。blueprint にひな形の id を渡すと、ひな形の構成 (未記入の場所 placeholder 入り) で作る。渡さなければ型の骨組み (slides: 表紙と結び / document: 目次と章 1 つ)。中身は patch_doc で足していく。',
+      description: '新しい文書 (.jhdoc。中身は YAML) を作る。人に渡す HTML と PDF は render_doc で書き出す。blueprint にひな形の id を渡すと、ひな形の構成 (未記入の場所 placeholder 入り) で作る。渡さなければ型の骨組み (slides: 表紙と結び / document: 目次と章 1 つ)。中身は patch_doc で足していく。',
       inputSchema: {
-        file: z.string().describe('作るファイル (作業フォルダからの相対パス。.jhdoc.yaml か .html で終わる。.html は原文を埋めた HTML になり、そのまま開けて、patch_doc でも直せる)'),
+        file: z.string().describe('作るファイル (作業フォルダからの相対パス。例 docs/plan.jhdoc)'),
         blueprint: z.string().optional().describe('ひな形の id (list_blueprints)'),
         type: z.enum(['slides', 'document']).optional().describe('ひな形を使わないときの型'),
         title: z.string().min(1),
@@ -363,7 +363,7 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
         const abs = env.resolve(file, { doc: true });
         const read = env.read(abs);
         const { doc: before } = read;
-        if (/\.json$/i.test(abs)) throw new ToolError('patch_doc は .jhdoc.yaml (と JH Doc の .html) だけを書き換えられます');
+        if (/\.json$/i.test(abs)) throw new ToolError('patch_doc は .jhdoc (と JH Doc の .html) だけを書き換えられます');
         const catalog = await loadCatalog();
         const src = withEdits(read, catalog, abs);
         let r;
@@ -404,7 +404,7 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
         out: z.string().optional().describe('HTML の出力先 (省略すると文書と同じ名前の .html)'),
         pdf: z.boolean().optional(),
         no_source: z.boolean().optional().describe('元データを HTML に埋め込まない'),
-        compare: z.string().optional().describe('前の版: 作業フォルダの中のファイル、または git の版 (例 HEAD~1:docs/plan.jhdoc.yaml)'),
+        compare: z.string().optional().describe('前の版: 作業フォルダの中のファイル、または git の版 (例 HEAD~1:docs/plan.jhdoc)'),
         draw: z.enum(['server', 'client']).optional().describe('本文の描き方。server (既定) は描いた本文を HTML に書く。client は本文を書かず、開いたときにブラウザが元データから描く (HTML はデータと仕組みだけになり、差分はデータだけに出る。JavaScript が要る)。省略すると、出力先が既にあればその描き方に合わせる'),
         engine: z.enum(['inline', 'shared']).optional().describe('表示の仕組み (CSS・JS)。inline (既定) は HTML に埋めた 1 ファイル。shared は出力先の横の jhdoc-engine/ に別ファイルで置き、HTML はデータと本文だけになる (同じフォルダの資料で共有でき、差分はデータだけに出る)。省略すると、出力先が既にあればその持ち方に合わせる'),
       },
@@ -421,7 +421,7 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
         const prevMode = fs.existsSync(outAbs) ? engineModeOf(fs.readFileSync(outAbs, 'utf8')) : { engine: 'inline', draw: 'server' };
         const mode = { ...prevMode, ...(engine ? { engine } : {}), ...(draw ? { draw } : {}) };
         if (engine === 'inline') delete mode.engineDir;
-        const r = renderOrFail(doc, catalog, { baseDir: path.dirname(abs), source: !no_source, sourceText, themeDirs: env.themeDirs, partDirs: env.partDirs, compare: prev, ...mode });
+        const r = renderOrFail(doc, catalog, { baseDir: path.dirname(abs), source: !no_source, sourceText, themeDirs: env.themeDirs, partDirs: env.partDirs, compare: prev, minify: true, sourceName: DOC_RE.test(abs) ? path.basename(abs) : '', ...mode });
         fs.mkdirSync(path.dirname(outAbs), { recursive: true });
         fs.writeFileSync(outAbs, r.html);
         const engineWritten = writeEngineFiles(outAbs, r.engineFiles);
@@ -443,7 +443,7 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
       description: '2 つの版を比べ、追加・変更・削除されたブロックをデータで返す (ブロックを id で突き合わせる。並べ替えだけは変更にしない)。summary は改訂履歴の下書きに使える。against は前の版のファイルか git の版 (HEAD~1:path)。',
       inputSchema: {
         file: z.string().describe('今の版'),
-        against: z.string().describe('前の版: 作業フォルダの中のファイル、または git の版 (例 HEAD:docs/plan.jhdoc.yaml)'),
+        against: z.string().describe('前の版: 作業フォルダの中のファイル、または git の版 (例 HEAD:docs/plan.jhdoc)'),
       },
       async handler({ file, against }, env) {
         const abs = env.resolve(file, { doc: true });

@@ -29,7 +29,7 @@ const TYPES = [
         icon: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M6 15.5v-7l3 3.5 3-3.5v7"/><path d="M16.5 8.5v5"/><path d="M14.5 11.5l2 2 2-2"/></svg>',
     },
     {
-        ext: 'jhdoc.yaml',
+        ext: 'jhdoc',
         label: 'JH Doc',
         hint: 'Design docs, procedures, slides — from a blueprint',
         key: '3',
@@ -389,7 +389,7 @@ export const NewFileModal = {
                 const { newDocText } = await import('../utils/JhDocHost.js');
                 const text = await newDocText(bp, { title: jhTitle.value.trim() || bp.label });
                 close();
-                if (typeof onPick === 'function') onPick('jhdoc.yaml', text);
+                if (typeof onPick === 'function') onPick('jhdoc', text);
             } catch (err) {
                 jhMsg.textContent = String((err && err.message) || err);
             }
@@ -414,7 +414,7 @@ export const NewFileModal = {
                 `<span class="nf-name">${t.label} <span class="nf-ext">.${t.ext}</span></span>` +
                 `<span class="nf-hint">${t.hint}</span>`;
             // The JH Doc card only opens its blueprint list; a blueprint (or Enter) creates.
-            card.onclick = () => (t.ext === 'jhdoc.yaml' ? (setSel(i), jhTitle.focus()) : pick(i));
+            card.onclick = () => (t.ext === 'jhdoc' ? (setSel(i), jhTitle.focus()) : pick(i));
             card.onmouseenter = () => setSel(i);
             grid.appendChild(card);
             return card;
@@ -436,7 +436,7 @@ export const NewFileModal = {
             cards[selected].focus({ preventScroll: true });
             // The template picker only applies to Markdown, the blueprints to JH Doc.
             tplWrap.classList.toggle('visible', TYPES[selected].ext === 'md');
-            const jh = TYPES[selected].ext === 'jhdoc.yaml';
+            const jh = TYPES[selected].ext === 'jhdoc';
             jhWrap.classList.toggle('visible', jh);
             if (jh) loadBlueprints();
         };
@@ -448,7 +448,7 @@ export const NewFileModal = {
 
         const pick = (i) => {
             const type = TYPES[i];
-            if (type && type.ext === 'jhdoc.yaml') {
+            if (type && type.ext === 'jhdoc') {
                 // Picking the card first shows the blueprints; a second pick creates.
                 if (selected !== i || !jhItems.length) { setSel(i); return; }
                 createJh();

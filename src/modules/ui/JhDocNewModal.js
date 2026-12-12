@@ -5,7 +5,7 @@ import { listBlueprintsFor, newDocText } from '../utils/JhDocHost.js';
  * JhDocNewModal.js — ひな形 (blueprint) を選んで、新しい JH Doc を作る。
  *
  * 同梱の 8 種と、ワークスペースの blueprints/ のひな形を並べる。題を入れて Enter で、
- * placeholder 入りの骨組みを持つ Untitled.jhdoc.yaml のタブができる (保存するまでディスクには書かない)。
+ * placeholder 入りの骨組みを持つ Untitled.jhdoc のタブができる (保存するまでディスクには書かない)。
  * ↑/↓ でひな形を選び、Enter で作る。Esc で閉じる。
  */
 

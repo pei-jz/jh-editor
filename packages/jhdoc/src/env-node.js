@@ -32,6 +32,7 @@ function buildValidators() {
 export const nodeEnv = {
   path,
   pkgText: (...p) => readText(path.join(PKG_ROOT, ...p)),
+  pkgMin: (...p) => minified(p.join('/')),
   pkgPath: (...p) => path.join(PKG_ROOT, ...p),
   pkgList: (dir) => {
     const d = path.join(PKG_ROOT, dir);
@@ -47,6 +48,19 @@ export const nodeEnv = {
 };
 
 const clientBundleText = {};
+const minText = new Map();
+
+/** CSS・JS の空白とコメントを詰める。esbuild がない所では、そのまま返す (大きいだけで、働きは同じ) */
+export function minifyText(text, loader) {
+  let esbuild;
+  try { esbuild = createRequire(import.meta.url)('esbuild'); } catch (e) { return text; }
+  return esbuild.transformSync(text, { loader, minify: true, charset: 'utf8', legalComments: 'none', target: 'es2019', ...(loader === 'css' ? { target: 'chrome111' } : {}) }).code.trim();
+}
+function minified(rel) {
+  if (!minText.has(rel)) minText.set(rel, minifyText(readText(path.join(PKG_ROOT, rel)), rel.endsWith('.css') ? 'css' : 'js'));
+  return minText.get(rel);
+}
+
 
 /**
  * 本文をブラウザで描く束 (render の draw: 'client')。src/client.js と、カタログの全部の部品の render.js を

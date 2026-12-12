@@ -159,7 +159,7 @@ describe('NewFileModal', () => {
         const proc = [...items].findIndex((el) => el.textContent.includes('手順'));
         items[proc].click();
         await vi.waitFor(() => expect(picked).not.toBeNull(), { timeout: 10000 });
-        expect(picked.ext).toBe('jhdoc.yaml');
+        expect(picked.ext).toBe('jhdoc');
         expect(picked.content).toContain('title: 手順の題');
         expect(picked.content).toContain('jhdoc: 1');
     }, 20000);

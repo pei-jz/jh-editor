@@ -2869,7 +2869,7 @@ body.theme-solarized-light .md-view-mode-toggle {
 .deck-view-consent-actions .deck-view-btn { padding: 6px 14px; }
 
 /* ============================================================
-   JH Doc View (.jhdoc.yaml を描いた文書として表示し、その場で直す)
+   JH Doc View (.jhdoc を描いた文書として表示し、その場で直す)
    操作バーとボタンは Deck View のもの (.deck-view-head / .deck-view-btn) を使う
    ============================================================ */
 .jhdoc-view {
@@ -2954,6 +2954,8 @@ body.jhdoc-resizing-x, body.jhdoc-resizing-x * { cursor: col-resize !important; 
 .jhdoc-problem-msg { flex: 1; min-width: 0; }
 .jhdoc-problem-where { flex: none; color: var(--text-secondary); font-family: var(--editor-font-family, monospace); }
 /* 頼み (requests) の一覧: 残っているものは注意の色、済んだものは薄く */
+/* 書き出した HTML が古い */
+.jhdoc-view-head .is-stale::after { content: ''; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--warning-color, #b7791f); }
 .jhdoc-view-head .has-warnings { color: var(--warning-color, #b7791f); }
 .jhdoc-request.is-open svg { color: var(--warning-color, #b7791f); }
 .jhdoc-request.is-done { opacity: 0.6; }

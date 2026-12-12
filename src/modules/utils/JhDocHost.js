@@ -1,5 +1,5 @@
 /**
- * JhDocHost.js — JH Doc (.jhdoc.yaml) をエディタで扱うための共通処理。
+ * JhDocHost.js — JH Doc (.jhdoc) をエディタで扱うための共通処理。
  *
  * 描画エンジンは packages/jhdoc にあり、画面の側では packages/jhdoc/src/web.js を使う。
  * パッケージの中のファイル (部品・テーマ・実行部品) と検証関数は、ビルドのときに
@@ -11,7 +11,7 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import { parseDocument, isMap, isSeq, isScalar } from 'yaml';
-import { isJhDocHtml, sourceFromHtml, replaceSourceInHtml, engineModeOf } from '../../../packages/jhdoc/src/container.js';
+import { DOC_NAME, isJhDocHtml, sourceFromHtml } from '../../../packages/jhdoc/src/container.js';
 
 // ---------------------------------------------------------------------------
 // 書き出した HTML から、元の文書 (YAML) に戻す
@@ -25,7 +25,7 @@ export function hasJhDocSource(html) {
 }
 
 /**
- * HTML を正にした JH Doc を開くときの原文。埋めた YAML (なければ元データから作った YAML) に、
+ * 書き出した HTML から取り出した原文。埋めた YAML (なければ元データから作った YAML) に、
  * ブラウザで直した文言 (script#jhdoc-edits) を当てたもの。JH Doc の HTML でなければ null
  * @returns {Promise<{ text: string, edits: number } | null>}
  */
@@ -36,44 +36,81 @@ export async function jhdocTextFromHtml(html, filePath = '') {
     const text = s.format === 'yaml' ? s.text : await yamlFromHtml(html, name);
     if (text == null) return null;
     if (!s.edits.length) return { text, edits: 0 };
-    const out = await serial(async () => {
+    const m = await mergeHtmlEdits(text, html);
+    return { text: m.text, edits: m.applied };
+}
+
+/** 直した記録 1 つが指す値 */
+function valueAt(doc, op) {
+    const at = op.op === 'set-doc' ? doc : findBlock(doc, op.id);
+    const keys = String(op.op === 'set-doc' ? op.path : op.field).split('.');
+    return keys.reduce((o, k) => (o == null ? undefined : o[/^\d+$/.test(k) ? Number(k) : k]), at);
+}
+
+/**
+ * 書き出した HTML でブラウザから直した文言を、今の原文 (.jhdoc) に取り込む。
+ * 書き出したあとで原文の同じ所も変わっていたら、原文を残して取り込まない (skipped)。もう同じ値なら何もしない
+ * @returns {Promise<{ text: string, applied: number, skipped: object[] }>}
+ */
+export async function mergeHtmlEdits(text, html) {
+    const s = sourceFromHtml(html);
+    if (!s || !s.edits.length) return { text, applied: 0, skipped: [] };
+    return serial(async () => {
         const { engine, catalog } = await loadEngine();
-        try { return engine.patchSource(text, s.edits, catalog, { validate: false }).text; } catch (_) { return null; }
+        const read = (src, format) => { try { return engine.parseSource(src, { format }); } catch (_) { return null; } };
+        const now = read(text, 'yaml'), then = read(s.text, s.format);
+        if (!now) return { text, applied: 0, skipped: s.edits };
+        const ops = [], skipped = [];
+        for (const op of s.edits) {
+            const cur = valueAt(now, op);
+            if (cur === op.value) continue;
+            // 元データ (JSON) だけの HTML は直した値がもう入っていて、直す前の値が分からない
+            const base = then && s.format === 'yaml' ? valueAt(then, op) : cur;
+            if (cur === undefined || cur !== base) skipped.push(op); else ops.push(op);
+        }
+        if (!ops.length) return { text, applied: 0, skipped };
+        try { return { text: engine.patchSource(text, ops, catalog, { validate: false }).text, applied: ops.length, skipped }; }
+        catch (_) { return { text, applied: 0, skipped: s.edits }; }
     });
-    return out == null ? { text, edits: 0 } : { text: out, edits: s.edits.length };
+}
+
+/** 書き出した HTML の元の文書がありそうな場所 (HTML と同じフォルダ)。書き出したときの名前を先に見る */
+export function jhdocPathsForHtml(htmlPath, html) {
+    const path = String(htmlPath || '').replace(/\\/g, '/');
+    const dir = path.replace(/[^/]*$/, ''), base = path.slice(dir.length).replace(/\.html?$/i, '');
+    const m = /<meta name="jhdoc-file" content="([^"]*)">/.exec(String(html || ''));
+    const own = m ? m[1].replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') : '';
+    const names = [own && !/[\\/]/.test(own) && DOC_NAME.test(own) ? own : '', `${base}.jhdoc`, `${base}.jhdoc.yaml`, `${base}.jhdoc.yml`];
+    return [...new Set(names.filter(Boolean))].map((n) => dir + n);
+}
+
+/** 文書の名前から、書き出す先の名前 (report.jhdoc → report.html) */
+export function exportPath(filePath, ext) {
+    return String(filePath).replace(DOC_NAME, '') + '.' + ext;
 }
 
 /**
- * 開いた HTML が JH Doc のものなら、タブの中身を埋めた原文にして印 (file.jhdocHtml) を付ける。
- * jhdocHtml.disk はディスクの HTML で、「ディスクで変わったか」はこれと比べる。
- * @returns {Promise<number|null>} 当てた、ブラウザでの直しの数。JH Doc の HTML でなければ null
+ * 人に渡す 1 ファイルの HTML にする。原文の YAML も埋める (ブラウザで文言を直し、エディタで取り込める)。
+ * 表示の仕組み (CSS・JS) は詰めて入れる
  */
-export async function adoptJhDocHtml(file, filePath = '') {
-    if (!file || typeof file.content !== 'string' || !/\.html?$/i.test(filePath || file.path || file.name || '')) return null;
-    if (!hasJhDocSource(file.content)) return null;
-    const own = await jhdocTextFromHtml(file.content, filePath || file.path || '');
-    if (!own) return null;
-    file.jhdocHtml = { disk: file.content };
-    file.content = own.text.replace(/\r\n?/g, '\n');
-    return own.edits;
+export function buildExport(text, filePath) {
+    const name = String(filePath || '').replace(/^.*[\\/]/, '');
+    return buildDoc(text, filePath, { sourceText: /\.json$/i.test(name) ? null : text, minify: true, sourceName: name });
 }
 
 /**
- * HTML を正にした JH Doc を保存するときの中身。描き直した HTML に原文を埋める。
- * 原文に誤りがあって描けなければ、前の HTML の原文だけを差し替える (見た目は前のまま、原文は失わない)
- * @returns {Promise<{ html: string, stale: boolean }>}
+ * 横にある書き出し済みの HTML と、今の原文の関係。
+ * @returns {{ stale: boolean, edits: number } | null} JH Doc の HTML でなければ null。edits はブラウザで直した文言の数
  */
-export async function jhdocHtmlForSave(text, filePath, prevHtml = '') {
-    // 本文をブラウザで描く HTML (draw: client) は、同じ描き方で書く。表示の仕組みはいつも HTML に埋める
-    // (エディタはファイルの横の jhdoc-engine/ を書けないため、engine: shared は保てない)
-    const { draw } = engineModeOf(prevHtml);
-    const r = await buildDoc(text, filePath, { sourceText: text, draw });
-    if (r.html) return { html: r.html, stale: false };
-    return { html: replaceSourceInHtml(prevHtml, text), stale: true };
+export function exportState(text, html) {
+    const s = sourceFromHtml(html);
+    if (!s) return null;
+    const lf = (x) => String(x).replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+    return { stale: s.format === 'yaml' ? lf(s.text) !== lf(text) : true, edits: s.edits.length };
 }
 
 /**
- * HTML に埋め込んだ元データを、.jhdoc.yaml の原文にする。元データがない・読めないときは null。
+ * HTML に埋め込んだ元データを、.jhdoc の原文にする。元データがない・読めないときは null。
  * 埋め込んであるのはデータだけなので、元の原文のコメントと書き方 (流れの [a, b] など) は戻らない。
  * 頼み (requests) は書き出すときに外しているので入らない
  */
@@ -102,17 +139,15 @@ export async function yamlFromHtml(html, name = '') {
     return head + ydoc.toString({ lineWidth: 0, flowCollectionPadding: false });
 }
 
-/** HTML の名前から、戻した文書の名前 (report.html → report.jhdoc.yaml) */
+/** HTML の名前から、戻した文書の名前 (report.html → report.jhdoc) */
 export function jhdocNameForHtml(name) {
     const base = String(name || 'document').replace(/^.*[\\/]/, '').replace(/\.html?$/i, '');
-    return `${base || 'document'}.jhdoc.yaml`;
+    return `${base || 'document'}.jhdoc`;
 }
 
-/** .jhdoc.yaml / .jhdoc.yml / .jhdoc.json か (名前で決める)。HTML を正にした JH Doc (開いたときに印を付ける) も */
+/** JH Doc か (名前で決める)。.jhdoc と、前の名前 .jhdoc.yaml / .yml / .json */
 export function isJhDocFile(file) {
-    if (file && file.jhdocHtml) return true;
-    const name = ((file && (file.path || file.name)) || '').toLowerCase();
-    return /\.jhdoc\.(ya?ml|json)$/.test(name);
+    return DOC_NAME.test((file && (file.path || file.name)) || '');
 }
 
 // ---------------------------------------------------------------------------
@@ -296,7 +331,7 @@ export function buildDoc(src, filePath, opts = {}) {
     return serial(() => buildDocNow(src, filePath, opts));
 }
 
-async function buildDocNow(src, filePath, { previous = null, sourceText = null, draw = 'server' } = {}) {
+async function buildDocNow(src, filePath, { previous = null, sourceText = null, minify = false, sourceName = '' } = {}) {
     const { engine, catalog, store } = await loadEngine();
     let doc;
     try {
@@ -308,7 +343,7 @@ async function buildDocNow(src, filePath, { previous = null, sourceText = null, 
     const baseDir = dirOf(filePath) || undefined;
     let compare = null;
     if (previous) {
-        // HTML を正にした文書の前の版は HTML なので、埋めた原文を比べる
+        // 比べる版が書き出した HTML なら、埋めた原文を比べる
         const own = isJhDocHtml(previous) ? sourceFromHtml(previous) : null;
         try { compare = own ? engine.parseSource(own.text, { format: own.format }) : engine.parseSource(previous); } catch (_) { compare = null; }
     }
@@ -320,7 +355,7 @@ async function buildDocNow(src, filePath, { previous = null, sourceText = null, 
         aliases = engine.customAliases(doc, full);
     } catch (_) { /* 自作部品の誤りは検証が知らせる */ }
     try {
-        const r = engine.render(doc, catalog, { baseDir, themeDirs, partDirs, compare: compare || undefined, ...(sourceText != null ? { sourceText } : {}), ...(draw === 'client' ? { draw } : {}) });
+        const r = engine.render(doc, catalog, { baseDir, themeDirs, partDirs, compare: compare || undefined, ...(sourceText != null ? { sourceText } : {}), minify, sourceName });
         return { doc, html: r.html, errors: [], warnings: r.warnings || [], diff: r.diff || null, catalog: full, aliases };
     } catch (e) {
         // 検証の誤り (render は描く前に検証する) と、描画の途中の誤り

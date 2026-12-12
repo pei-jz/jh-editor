@@ -39,13 +39,13 @@ export function initDefaultPlugins(context) {
         priority: 20
     });
 
-    // 3b. JH Doc (.jhdoc.yaml) rendered as the document it describes. Only
+    // 3b. JH Doc (.jhdoc) rendered as the document it describes. Only
     //     reached through viewMode 'jhdoc', which Editor.js sets by file name,
     //     or for an HTML file written by JH Doc with its source inside.
     pluginManager.register({
         id: 'jhdoc',
         viewClass: JhDocView,
-        extensions: ['yaml', 'yml', 'json', 'html', 'htm'],
+        extensions: ['jhdoc', 'yaml', 'yml', 'json'],
         modes: ['jhdoc'],
         priority: 20
     });

@@ -1,28 +1,29 @@
 #!/usr/bin/env node
 // JH Doc の CLI
 //
-//   jhdoc render <in.jhdoc.yaml> [-o <out.html>] [--no-source] [--brand <dir>] [--compare <前の版のファイル | git の版>] [--engine shared] [--draw client]
+//   jhdoc render <in.jhdoc> [-o <out.html>] [--no-source] [--brand <dir>] [--compare <前の版のファイル | git の版>] [--engine shared] [--draw client]
+//     --no-minify: 表示の仕組み (CSS・JS) の空白とコメントを残す (中を読みたいとき)
 //     --draw client: 本文を HTML に書かず、開いたときにブラウザで描く (HTML はデータと仕組みだけになる)
 //     --engine shared: 表示の仕組み (CSS・JS) を出力先の横の jhdoc-engine/ に別ファイルで置き、HTML はデータと本文だけにする
-//   jhdoc validate <in.jhdoc.yaml>
-//   jhdoc audit <in.jhdoc.yaml | out.html>                 ブラウザで開いて監査 (はみ出し・未記入など)
-//   jhdoc pdf <in.jhdoc.yaml | out.html> [-o <out.pdf>]    PDF (document は A4 縦、slides は 1 枚 1 ページ)
-//   jhdoc screenshot <in.jhdoc.yaml | out.html> [-o <dir>] [--pages 1,3] [--mobile]
+//   jhdoc validate <in.jhdoc>
+//   jhdoc audit <in.jhdoc | out.html>                 ブラウザで開いて監査 (はみ出し・未記入など)
+//   jhdoc pdf <in.jhdoc | out.html> [-o <out.pdf>]    PDF (document は A4 縦、slides は 1 枚 1 ページ)
+//   jhdoc screenshot <in.jhdoc | out.html> [-o <dir>] [--pages 1,3] [--mobile]
 //
 // audit / pdf / screenshot は Chrome / Edge (または playwright の同梱ブラウザ) を使う。
-// 入力が .jhdoc.yaml なら、一時ファイルに描画してから開く。
+// 入力が .jhdoc なら、一時ファイルに描画してから開く。
 // 終了コード: 0 = 成功、1 = 検証の誤り・監査の指摘、2 = 使い方の誤り・読めないファイル
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { renderFile, validateFile, loadBrand, loadPrevious, LoadError, ValidationError, writeEngineFiles } from '../src/index.js';
+import { DOC_NAME, renderFile, validateFile, loadBrand, loadPrevious, LoadError, ValidationError, writeEngineFiles } from '../src/index.js';
 
 const USAGE = `使い方:
-  jhdoc render <in.jhdoc.yaml> [-o <out.html>] [--no-source] [--brand <brand フォルダ>] [--compare <前の版 | HEAD~1:path>] [--engine inline|shared]
-  jhdoc validate <in.jhdoc.yaml>
-  jhdoc audit <in.jhdoc.yaml | out.html>
-  jhdoc pdf <in.jhdoc.yaml | out.html> [-o <out.pdf>]
-  jhdoc screenshot <in.jhdoc.yaml | out.html> [-o <出力フォルダ>] [--pages 1,3] [--mobile]`;
+  jhdoc render <in.jhdoc> [-o <out.html>] [--no-source] [--brand <brand フォルダ>] [--compare <前の版 | HEAD~1:path>] [--engine inline|shared]
+  jhdoc validate <in.jhdoc>
+  jhdoc audit <in.jhdoc | out.html>
+  jhdoc pdf <in.jhdoc | out.html> [-o <out.pdf>]
+  jhdoc screenshot <in.jhdoc | out.html> [-o <出力フォルダ>] [--pages 1,3] [--mobile]`;
 
 const COMMANDS = ['render', 'validate', 'audit', 'pdf', 'screenshot'];
 
@@ -36,7 +37,7 @@ function report(errors = [], warnings = []) {
   if (warnings.length) console.error(`注意 ${warnings.length} 件:\n${warnings.map(formatIssue).join('\n')}`);
 }
 
-const baseName = (input) => input.replace(/\.jhdoc\.(ya?ml|json)$/i, '').replace(/\.html?$/i, '');
+const baseName = (input) => input.replace(DOC_NAME, '').replace(/\.html?$/i, '');
 
 /** 入力が元データなら一時ファイルに描画して、その HTML のパスを返す */
 async function htmlFor(input, args) {
@@ -62,6 +63,7 @@ async function main(argv) {
     const a = rest[i];
     if (a === '-o' || a === '--out') args.out = rest[++i];
     else if (a === '--no-source') args.noSource = true;
+    else if (a === '--no-minify') args.noMinify = true;
     else if (a === '--brand') args.brand = rest[++i];
     else if (a === '--pages') args.pages = String(rest[++i] || '').split(',').map(Number).filter((n) => n > 0);
     else if (a === '--mobile') args.mobile = true;
@@ -90,7 +92,7 @@ async function main(argv) {
       const compare = args.compare ? loadPrevious(args.compare, { cwd: path.dirname(path.resolve(input)) }) : null;
       if (args.engine && !['inline', 'shared'].includes(args.engine)) { console.error(`--engine は inline か shared です: ${args.engine}`); return 2; }
       if (args.draw && !['server', 'client'].includes(args.draw)) { console.error(`--draw は server か client です: ${args.draw}`); return 2; }
-      const { html, warnings, diff, engineFiles } = await renderFile(input, { source: !args.noSource, brand, compare, engine: args.engine || 'inline', draw: args.draw || 'server' });
+      const { html, warnings, diff, engineFiles } = await renderFile(input, { source: !args.noSource, brand, compare, engine: args.engine || 'inline', draw: args.draw || 'server', minify: !args.noMinify });
       fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
       fs.writeFileSync(out, html);
       for (const f of writeEngineFiles(out, engineFiles)) console.log(`表示の仕組みを書きました: ${path.relative(process.cwd(), f)}`);

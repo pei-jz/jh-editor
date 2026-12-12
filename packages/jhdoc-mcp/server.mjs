@@ -3,7 +3,7 @@
 //
 //   node packages/jhdoc-mcp/server.mjs [--root <作業フォルダ>] [--root <ほかに使うフォルダ> ...]
 //
-// 作業フォルダ (既定はカレント) の中の .jhdoc.yaml だけを読み書きする。道具の中身は src/tools.mjs。
+// 作業フォルダ (既定はカレント) の中の .jhdoc だけを読み書きする。道具の中身は src/tools.mjs。
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

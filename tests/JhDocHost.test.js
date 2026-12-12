@@ -93,7 +93,9 @@ describe('engine in the editor (web build)', () => {
 
 describe('JhDocHost', () => {
     it('knows a JH Doc by its name', () => {
-        expect(isJhDocFile({ path: 'C:/a/b.jhdoc.yaml' })).toBe(true);
+        expect(isJhDocFile({ path: 'C:/a/b.jhdoc' })).toBe(true);
+        expect(isJhDocFile({ path: 'C:/a/b.jhdoc.yaml' })).toBe(true); // 前の名前
+        expect(isJhDocFile({ path: 'C:/a/jhdoc' })).toBe(false);
         expect(isJhDocFile({ name: 'x.JHDOC.yml' })).toBe(true);
         expect(isJhDocFile({ path: 'C:/a/b.yaml' })).toBe(false);
         expect(isJhDocName({ path: 'd.jhdoc.json' })).toBe(true);

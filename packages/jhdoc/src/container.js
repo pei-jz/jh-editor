@@ -10,6 +10,12 @@
 // それを戻すための「<\」だけを「<\/」「<\!」「<\\」にする (読むときに戻す)。行の形はそのまま残るので、
 // git の差分でも原文の変わったところが読める。
 
+/**
+ * JH Doc のファイル名か。正は .jhdoc (中身は YAML)。前の名前 (.jhdoc.yaml / .yml / .json) も読み書きできる。
+ * 名前から拡張子を外すのにも使う
+ */
+export const DOC_NAME = /\.jhdoc(?:\.(?:ya?ml|json))?$/i;
+
 const YAML_OPEN = '<script type="text/x-jhdoc-yaml" id="jhdoc-yaml">';
 const YAML_RE = /<script type="text\/x-jhdoc-yaml" id="jhdoc-yaml">\n?([\s\S]*?)<\/script>/;
 const JSON_RE = /<script type="application\/jhdoc\+json" id="jhdoc-source">([\s\S]*?)<\/script>/;

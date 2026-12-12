@@ -10,7 +10,7 @@ node packages/jhdoc-mcp/server.mjs --root C:\path\to\workspace
 ```
 
 作業フォルダは、MCP クライアントが roots を出していればその最初の `file:` フォルダ、出していなければ `--root` (省略するとカレントフォルダ、環境変数 `JHDOC_ROOT` でも指定できる)。
-その中の `.jhdoc.yaml` / `.jhdoc.json` と、`themes/` (自作テーマ)・`blueprints/` (ひな形) だけを読み書きする。
+その中の `.jhdoc` / `.jhdoc.json` と、`themes/` (自作テーマ)・`blueprints/` (ひな形) だけを読み書きする。
 
 Claude Code などの MCP クライアントの設定例 (`.mcp.json`):
 
