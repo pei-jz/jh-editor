@@ -476,6 +476,12 @@
     var data = readData(container);
     if (!data || !Array.isArray(data.nodes)) return;
     if (needsDrill(data) || container.hasAttribute('data-map')) return renderDrill(container, data);
+    // 入れ子もズームもない図は、番号と説明を添える形で描く (diagram-flow.js)
+    if (!data.zoom && !data.nodes.some(function (n) { return n.children && n.children.nodes && n.children.nodes.length; })) {
+      var made = window.JhFigures.flow(container, data, kit);
+      instances.push({ container: container, reset: made.reset });
+      return undefined;
+    }
     var uid = 'dg' + (++uidSeq);
     var dir = data.direction === 'TB' ? 'TB' : 'LR';
     var zoomMode = !!data.zoom;
@@ -1940,189 +1946,12 @@
   // ------------------------------------------------------------------
   // データチャート (.chart)
   // ------------------------------------------------------------------
-  var PALETTE = ['var(--accent)', 'var(--accent-2)', 'var(--accent-3)', 'var(--danger)', 'var(--success)', 'var(--muted)'];
-
-  function niceMax(v) {
-    if (v <= 0) return 1;
-    var p = Math.pow(10, Math.floor(Math.log10(v))), n = v / p;
-    var step = n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10;
-    return step * p;
-  }
+  /** charts.js・diagram-flow.js に渡す道具 */
+  var kit = { s: s, h: h, esc: esc, fmt: fmt, textWidth: textWidth, isPrint: IS_PRINT, addStepMarkers: addStepMarkers, onSlideState: onSlideState, Panel: Panel, autoLayout: autoLayout, bounds: bounds };
 
   function renderChart(container) {
     var data = readData(container);
-    if (!data || !Array.isArray(data.series)) return;
-    container.classList.add('dg', 'is-chart');
-    var type = data.type || 'bar';
-    var H = 820, ow = container.offsetWidth, oh = container.offsetHeight;
-    var W = ow && oh ? Math.round(Math.max(600, Math.min(2000, (H * ow) / oh))) : 1600;
-    if ((type === 'pie' || type === 'donut') && W < 1300) H = Math.max(H, 760 + ((data.labels || []).length) * 52);
-    var svgEl = s('svg', { class: 'dg-svg', viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'xMidYMid meet', role: 'img', 'aria-label': data.title || 'グラフ' }, null);
-    container.insertBefore(svgEl, container.firstChild);
-    var labels = data.labels || [];
-    var series = data.series.map(function (se, i) { return { name: se.name || ('系列' + (i + 1)), data: se.data || [], color: se.color || PALETTE[i % PALETTE.length], i: i }; });
-    var unit = data.unit || '';
-    var tip = h('div', 'chart-tip', container);
-    tip.hidden = true;
-
-    // 凡例 (クリックで系列の表示を切り替え)
-    var legend = s('g', { class: 'chart-legend' }, svgEl);
-    var lx = W - 20;
-    (type === 'pie' || type === 'donut' ? [] : series).slice().reverse().forEach(function (se) {
-      var tw = textWidth(se.name, 28) + 50;
-      lx -= tw;
-      var g = s('g', { class: 'chart-legend-item', 'data-s': se.i }, legend);
-      s('rect', { x: lx, y: 14, width: 24, height: 24, rx: 5, style: 'fill:' + se.color }, g);
-      var t = s('text', { x: lx + 34, y: 35 }, g);
-      t.textContent = se.name;
-      lx -= 20;
-    });
-
-    var plot = s('g', { class: 'chart-plot' }, svgEl);
-    if (type === 'pie' || type === 'donut') drawPie(plot, series[0], labels, type, W, H, tip, unit);
-    else drawAxes(plot, series, labels, type, W, H, tip, unit, data);
-
-    legend.addEventListener('click', function (ev) {
-      var g = ev.target.closest('.chart-legend-item');
-      if (!g) return;
-      var i = g.getAttribute('data-s');
-      g.classList.toggle('is-off');
-      plot.querySelectorAll('[data-s="' + i + '"]').forEach(function (e) { e.classList.toggle('is-off'); });
-    });
-
-    // ステップ: series = 系列を 1 つずつ、points = 項目を 1 つずつ
-    var mode = data.steps;
-    if (mode === 'series' || mode === 'points') {
-      var total = mode === 'series' ? series.length : labels.length;
-      var stepNow = addStepMarkers(container, Math.max(0, total - 1));
-      var apply = function () {
-        var n = stepNow() + 1;
-        plot.querySelectorAll(mode === 'series' ? '[data-s]' : '[data-p]').forEach(function (e) {
-          var k = Number(e.getAttribute(mode === 'series' ? 'data-s' : 'data-p'));
-          e.classList.toggle('is-pending', k >= n && !IS_PRINT);
-        });
-      };
-      onSlideState(container, apply);
-      apply();
-    }
-  }
-
-  function showTip(tip, container, ev, html) {
-    var r = container.getBoundingClientRect();
-    tip.innerHTML = html;
-    tip.hidden = false;
-    var k = r.width / container.offsetWidth || 1;
-    tip.style.left = ((ev.clientX - r.left) / k + 16) + 'px';
-    tip.style.top = ((ev.clientY - r.top) / k - 10) + 'px';
-  }
-
-  function drawAxes(plot, series, labels, type, W, H, tip, unit, data) {
-    var horizontal = type === 'hbar';
-    var x0 = horizontal ? 60 + Math.max.apply(null, labels.map(function (l) { return textWidth(l, 26); }).concat([60])) : 130;
-    var y0 = 70, pw = W - x0 - 50, ph = H - y0 - 90;
-    var stacked = !!data.stacked && type !== 'line';
-    var max = data.max || niceMax(Math.max.apply(null, labels.map(function (_, j) {
-      return stacked ? series.reduce(function (a, se) { return a + (se.data[j] || 0); }, 0) : Math.max.apply(null, series.map(function (se) { return se.data[j] || 0; }));
-    }).concat([0])));
-    var ticks = 5;
-    var axis = s('g', { class: 'chart-axis' }, plot);
-    for (var t = 0; t <= ticks; t++) {
-      var v = (max / ticks) * t;
-      if (horizontal) {
-        var gx = x0 + (pw * t) / ticks;
-        s('line', { class: 'chart-grid', x1: gx, y1: y0, x2: gx, y2: y0 + ph }, axis);
-        var tx = s('text', { x: gx, y: y0 + ph + 40, class: 'chart-tick is-x' }, axis);
-        tx.textContent = fmt(v);
-      } else {
-        var gy = y0 + ph - (ph * t) / ticks;
-        s('line', { class: 'chart-grid', x1: x0, y1: gy, x2: x0 + pw, y2: gy }, axis);
-        var ty = s('text', { x: x0 - 16, y: gy + 9, class: 'chart-tick is-y' }, axis);
-        ty.textContent = fmt(v);
-      }
-    }
-    if (unit) {
-      var u = s('text', { x: horizontal ? x0 + pw : x0 - 16, y: horizontal ? y0 + ph + 80 : y0 - 24, class: 'chart-unit' }, axis);
-      u.textContent = '(' + unit + ')';
-    }
-    var band = (horizontal ? ph : pw) / Math.max(1, labels.length);
-    labels.forEach(function (l, j) {
-      var c = (horizontal ? y0 : x0) + band * j + band / 2;
-      var lt = s('text', horizontal ? { x: x0 - 16, y: c + 9, class: 'chart-tick is-y' } : { x: c, y: y0 + ph + 42, class: 'chart-tick is-x' }, axis);
-      lt.textContent = l;
-    });
-
-    if (type === 'line') {
-      series.forEach(function (se) {
-        var pts = se.data.map(function (v, j) { return [x0 + band * j + band / 2, y0 + ph - (ph * (v || 0)) / max]; });
-        var g = s('g', { class: 'chart-series', 'data-s': se.i, style: '--c:' + se.color }, plot);
-        s('path', { class: 'chart-line', d: pts.map(function (p, j) { return (j ? 'L' : 'M') + p[0] + ' ' + p[1]; }).join(' '), pathLength: 1 }, g);
-        pts.forEach(function (p, j) {
-          var pg = s('g', { class: 'chart-point', 'data-p': j, style: '--i:' + j }, g);
-          var c = s('circle', { cx: p[0], cy: p[1], r: 9 }, pg);
-          if (labels.length <= 16) {
-            var vt = s('text', { x: p[0], y: p[1] - 20, class: 'chart-value' }, pg);
-            vt.textContent = fmt(se.data[j]);
-          }
-          c.addEventListener('mousemove', function (ev) { showTip(tip, plot.closest('.chart'), ev, '<b>' + esc(se.name) + '</b> ' + esc(labels[j]) + ': ' + fmt(se.data[j]) + esc(unit)); });
-          c.addEventListener('mouseleave', function () { tip.hidden = true; });
-        });
-      });
-      return;
-    }
-
-    var nSeries = stacked ? 1 : series.length;
-    var inner = band * 0.72, bw = inner / nSeries;
-    var acc = labels.map(function () { return 0; });
-    series.forEach(function (se, si) {
-      var g = s('g', { class: 'chart-series', 'data-s': se.i, style: '--c:' + se.color }, plot);
-      se.data.forEach(function (v, j) {
-        var len = ((horizontal ? pw : ph) * (v || 0)) / max;
-        var base = stacked ? ((horizontal ? pw : ph) * acc[j]) / max : 0;
-        var off = (horizontal ? y0 : x0) + band * j + (band - inner) / 2 + (stacked ? 0 : bw * si);
-        var bg = s('g', { class: 'chart-bar', 'data-p': j, style: '--i:' + (j + si * 0.5) }, g);
-        var r = horizontal
-          ? s('rect', { x: x0 + base, y: off + 2, width: Math.max(0, len), height: bw - 4, rx: 4 }, bg)
-          : s('rect', { x: off + 2, y: y0 + ph - base - len, width: bw - 4, height: Math.max(0, len), rx: 4 }, bg);
-        if (labels.length * nSeries <= 30 && v) {
-          var vt = s('text', horizontal
-            ? { x: x0 + base + len + 10, y: off + bw / 2 + 9, class: 'chart-value is-h' }
-            : { x: off + bw / 2, y: y0 + ph - base - len - 12, class: 'chart-value' }, bg);
-          vt.textContent = fmt(v);
-        }
-        r.addEventListener('mousemove', function (ev) { showTip(tip, plot.closest('.chart'), ev, '<b>' + esc(se.name) + '</b> ' + esc(labels[j]) + ': ' + fmt(v) + esc(unit)); });
-        r.addEventListener('mouseleave', function () { tip.hidden = true; });
-        acc[j] += v || 0;
-      });
-    });
-    plot.classList.add(horizontal ? 'is-h' : 'is-v');
-  }
-
-  function drawPie(plot, se, labels, type, W, H, tip, unit) {
-    if (!se) return;
-    var total = se.data.reduce(function (a, v) { return a + (v || 0); }, 0) || 1;
-    // 横長なら凡例を右、縦長 (狭い) なら下に置く
-    var wide = W >= 1300;
-    var r = wide ? 330 : Math.min(300, W / 2 - 60), ri = type === 'donut' ? r * 0.58 : 0;
-    var cx = wide ? W / 2 - 200 : W / 2, cy = wide ? H / 2 + 20 : r + 60;
-    var a0 = -Math.PI / 2;
-    se.data.forEach(function (v, j) {
-      var a1 = a0 + (Math.PI * 2 * (v || 0)) / total, large = a1 - a0 > Math.PI ? 1 : 0;
-      var p = function (rad, a) { return [cx + rad * Math.cos(a), cy + rad * Math.sin(a)]; };
-      var o1 = p(r, a0), o2 = p(r, a1), i1 = p(ri, a1), i2 = p(ri, a0);
-      var d = 'M' + o1 + ' A' + r + ' ' + r + ' 0 ' + large + ' 1 ' + o2 + (ri ? ' L' + i1 + ' A' + ri + ' ' + ri + ' 0 ' + large + ' 0 ' + i2 + ' Z' : ' L' + cx + ' ' + cy + ' Z');
-      var g = s('g', { class: 'chart-slice', 'data-p': j, style: '--i:' + j + ';--c:' + PALETTE[j % PALETTE.length] }, plot);
-      var path = s('path', { d: d }, g);
-      var pct = Math.round(((v || 0) / total) * 1000) / 10;
-      // 凡例 (右側)
-      var ly = wide ? cy - (labels.length * 56) / 2 + j * 56 : cy + r + 90 + j * 52;
-      var lx0 = wide ? cx + r + 120 : 80;
-      s('rect', { x: lx0, y: ly - 20, width: 26, height: 26, rx: 5, style: 'fill:var(--c)' }, g);
-      var lt = s('text', { x: lx0 + 40, y: ly + 2, class: 'chart-pie-label' }, g);
-      lt.textContent = (labels[j] || '') + '  ' + pct + '%';
-      path.addEventListener('mousemove', function (ev) { showTip(tip, plot.closest('.chart'), ev, '<b>' + esc(labels[j]) + '</b> ' + fmt(v) + esc(unit) + ' (' + pct + '%)'); });
-      path.addEventListener('mouseleave', function () { tip.hidden = true; });
-      a0 = a1;
-    });
+    if (data && (Array.isArray(data.series) || Array.isArray(data.tasks))) window.JhFigures.chart(container, data, kit);
   }
 
   // ------------------------------------------------------------------

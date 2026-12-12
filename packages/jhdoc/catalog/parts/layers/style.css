@@ -1,0 +1,16 @@
+/* layers 部品の見た目。色はテーマ変数だけを使う */
+.jh-layers { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.jh-layer { --k: var(--accent); display: grid; grid-template-columns: minmax(8em, 11em) 1fr; min-height: 4em; margin: 0; border-radius: min(var(--radius), 8px); overflow: hidden; background: color-mix(in srgb, var(--k) 9%, var(--bg)); break-inside: avoid; }
+.jh-layer:nth-child(3n+2) { --k: var(--accent-2); }
+.jh-layer:nth-child(3n+3) { --k: var(--accent-3); }
+/* 名前の地は、テーマの色を本文の色へ寄せて濃くする (明るい色でも文字が読めるように) */
+.jh-layer-name { display: flex; flex-direction: column; justify-content: center; padding: .5em .95em; line-height: 1.4; color: var(--bg); background: color-mix(in srgb, var(--k) 72%, var(--fg)); }
+.jh-layer-label { font-weight: 700; }
+.jh-layer-sub { font-size: .82em; }
+.jh-layer-body { display: flex; flex-direction: column; justify-content: center; gap: .35em; min-width: 0; padding: .6em .8em; }
+.jh-layer-items { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .5em; }
+.jh-layer-items > li { margin: 0; padding: .2em .8em; border-radius: 5px; font-size: .92em; background: var(--bg); }
+.jh-layer-detail { font-size: .88em; color: var(--muted); }
+.slide .jh-layers { gap: 12px; font-size: 32px; }
+@media (max-width: 560px) { .jh-layer { grid-template-columns: 6.5em 1fr; } }
+.slide .jh-layer { min-height: 5.2em; }

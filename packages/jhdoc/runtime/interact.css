@@ -2,51 +2,54 @@
  * 文書 (本文の大きさ) を基準にし、スライドでは em で大きくなる */
 
 /* ---- コマンド (command 部品・procedure の run) ---------------------------------- */
-.jh-cmd { display: flex; flex-direction: column; gap: .5em; }
-.jh-cmd-box { position: relative; border-radius: 8px; background: var(--code-bg); color: var(--code-fg); overflow: hidden; }
-.jh-cmd-head { display: flex; align-items: center; gap: .6em; padding: .45em .6em 0 .9em; font-size: .78em; color: var(--code-muted); }
-.jh-cmd-shell { font-family: var(--font-mono); letter-spacing: .02em; }
-.jh-cmd-title { color: var(--code-fg); opacity: .85; }
-.jh-copy {
-  margin-left: auto; padding: .25em .8em; border: 1px solid color-mix(in srgb, var(--code-fg) 30%, transparent); border-radius: 6px;
-  font: inherit; font-size: .95em; color: var(--code-fg); background: color-mix(in srgb, var(--code-fg) 8%, transparent); cursor: pointer;
-}
-.jh-copy:hover { background: color-mix(in srgb, var(--code-fg) 18%, transparent); }
-.jh-copy.is-done { border-color: var(--tok-s); color: var(--tok-s); }
-.jh-cmd-code {
-  margin: 0; padding: .35em .9em .8em; white-space: pre-wrap; overflow-wrap: anywhere; font: .92em/1.6 var(--font-mono); /* 長いコマンドは折り返す (コピーする文字は変わらない。印刷でも切れない) */
-  font-variant-ligatures: none; color: #fff; font-weight: 600;
-}
+.jh-cmd { display: grid; gap: .3em; }
+.jh-cmd-box { display: flex; align-items: center; gap: .4em; padding: .15em .25em .15em .7em; border-radius: 6px; background: var(--surface); }
+.jh-cmd-box > .jh-cmd-title { flex: none; max-width: 12em; padding-right: .7em; border-right: 1px solid var(--border); }
+.jh-cmd-title { color: var(--muted); font-size: .88em; }
+.jh-cmd-code { flex: 1; min-width: 0; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .9em/1.6 var(--font-mono); font-variant-ligatures: none; color: var(--fg); } /* 長いコマンドは折り返す (コピーする文字は変わらない。印刷でも切れない) */
 .jh-cmd-code code { padding: 0; background: none; color: inherit; font: inherit; }
-.jh-cmd-comment { color: var(--code-muted); font-weight: 400; }
+.jh-cmd-shell { flex: none; align-self: flex-start; padding-top: .3em; font-size: .76em; color: var(--muted); }
+.jh-copy { flex: none; align-self: flex-start; padding: .25em .7em; border: 0; border-radius: 5px; font: inherit; font-size: .84em; color: var(--accent); background: none; cursor: pointer; }
+.jh-copy:hover { background: var(--accent-soft); }
+.jh-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.jh-copy.is-done { color: var(--success); }
 
 /* 実行予測結果 */
-.jh-expect { border: 1px dashed var(--border); border-radius: 8px; background: color-mix(in srgb, var(--surface) 60%, transparent); font-size: .92em; }
-.jh-expect > summary { padding: .45em .8em; color: var(--muted); cursor: pointer; list-style: none; user-select: none; }
-.jh-expect > summary::-webkit-details-marker { display: none; }
-.jh-expect > summary::before { content: '▶'; display: inline-block; margin-right: .45em; font-size: .75em; transition: transform .2s; }
-.jh-expect[open] > summary::before { transform: rotate(90deg); }
-.jh-expect-out { margin: 0; padding: 0 .9em .6em; white-space: pre-wrap; word-break: break-all; font: .92em/1.55 var(--font-mono); font-variant-ligatures: none; color: var(--fg); }
-.jh-expect-note { padding: 0 .9em .6em; color: var(--muted); font-size: .9em; }
+.jh-expect { font-size: .92em; }
+.jh-expect > summary { width: fit-content; color: var(--muted); font-size: .94em; cursor: pointer; }
+.jh-expect > summary:hover { color: var(--accent); }
+.jh-expect-out { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .95em/1.55 var(--font-mono); font-variant-ligatures: none; color: var(--fg); }
+details.jh-expect > .jh-expect-out { padding: .35em .75em; }
+details.jh-expect > .jh-expect-note { padding: 0 .75em; }
+.jh-expect.is-short > div { min-width: 0; }
+.jh-expect-note { color: var(--muted); font-size: .92em; }
 
 /* 変数 */
 .jh-var { padding: 0 .15em; border-radius: 3px; background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--accent) 50%, transparent); }
-.jh-cmd-code .jh-var { color: #ffd479; background: rgba(255, 212, 121, .14); box-shadow: inset 0 -1px 0 rgba(255, 212, 121, .5); }
 .jh-var.is-changed { animation: jh-var-flash .6s ease-out; }
 @keyframes jh-var-flash { from { background: color-mix(in srgb, var(--accent) 45%, transparent); } }
 
-.jh-vars { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .8em 1.6em; padding: .9em 1.1em; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 8px; background: var(--surface); }
-.jh-vars-title { flex-basis: 100%; font-weight: 700; }
-.jh-var-item { display: flex; flex-direction: column; gap: .25em; min-width: 12em; }
-.jh-var-label { font-size: .88em; color: var(--muted); }
-.jh-var-item input {
-  padding: .35em .6em; border: 1px solid var(--border); border-radius: 6px; font: 1em var(--font-mono); color: var(--fg); background: var(--bg);
-}
-.jh-var-item input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 1px; }
-.jh-var-item input.is-invalid { border-color: #d1242f; }
-.jh-var-help { font-size: .82em; color: var(--muted); }
-.jh-var-msg { min-height: 1em; font-size: .82em; color: #d1242f; }
-.jh-vars-reset { align-self: center; margin-left: auto; padding: .3em .8em; border: 1px solid var(--border); border-radius: 6px; font: inherit; font-size: .85em; color: var(--muted); background: var(--bg); cursor: pointer; }
+/* 版の帯: 画面の上に付いてくる 1 行 */
+.jh-vars { position: sticky; top: calc(var(--bar-h, 0px) + 6px); z-index: 4; border-radius: 8px; color: var(--bg); background: var(--fg); }
+.jh-vars-row { font-size: .92em; display: flex; flex-wrap: wrap; align-items: center; gap: .2em 1.2em; padding: .35em .9em; }
+.jh-var-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .55em; }
+.jh-var-item input { max-width: 100%; padding: .05em .15em; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--bg) 55%, transparent); font: .96em var(--font-mono); color: inherit; background: none; }
+.jh-var-item input:focus { outline: 0; border-bottom: 2px solid var(--bg); margin-bottom: -1px; }
+.jh-var-item input.is-invalid { border-bottom: 2px dashed var(--bg); }
+.jh-var-msg:empty { display: none; }
+.jh-var-msg { font-weight: 700; }
+.jh-var-msg::before { content: '! '; }
+.jh-vars-progress { flex: 1; display: flex; align-items: center; gap: .9em; min-width: 14em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.jh-vars-progress[hidden] { display: none; }
+.jh-vars-meter { flex: 1; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--bg) 25%, transparent); overflow: hidden; }
+.jh-vars-meter > i { display: block; width: 0; height: 100%; background: var(--bg); transition: width .3s; }
+.jh-vars button { padding: .1em .2em; border: 0; font: inherit; color: inherit; background: none; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.jh-vars button[hidden] { display: none; }
+.jh-vars button:focus-visible { outline: 2px solid var(--bg); outline-offset: 1px; }
+.jh-vars-more { display: none; flex-wrap: wrap; gap: .1em 1.4em; padding: 0 1em .4em; font-size: .84em; }
+.jh-vars:focus-within .jh-vars-more { display: flex; }
+html.jh-host-edit .jh-vars .jh-vars-more, body.jh-editing .jh-vars .jh-vars-more { display: flex; }
+.slide .jh-vars { position: static; }
 
 /* ---- タブ (tabs 部品) --------------------------------------------------------- */
 .jh-tabs { display: flex; flex-direction: column; }
@@ -67,7 +70,8 @@
 .jh-table-filter-count { color: var(--muted); font-size: .88em; }
 
 @media print {
-  .jh-copy, .jh-vars-reset, .jh-table-tools, .jh-tab-bar { display: none !important; }
+  .jh-copy, .jh-vars-more, .jh-vars-progress, .jh-table-tools, .jh-tab-bar { display: none !important; }
+  .jh-vars { position: static; border: 1px solid var(--border); color: var(--fg); background: none; }
   .jh-tab-panel[hidden] { display: flex !important; }
   .jh-expect:not([open]) > :not(summary) { display: block; }
 }

@@ -1,13 +1,18 @@
 - id: sample-diagram
   part: diagram
-  caption: 構成
+  caption: 注文の流れ
   data:
     direction: LR
     nodes:
-      - { id: web, label: Web 画面 }
-      - { id: api, label: 注文 API, accent: true, detail: "注文を受け付ける\n<b>は文字のまま</b>" }
+      - { id: user, label: 利用者, sub: ブラウザ, icon: user }
+      - { id: web, label: Web 画面, sub: 注文フォーム, icon: screen }
+      - { id: api, label: 注文 API, sub: 受付と検査, icon: code, detail: "注文を受け付ける\n<b>は文字のまま</b>" }
+      - { id: db, label: 注文 DB, kind: db }
     edges:
-      - { from: web, to: api, label: POST /orders, flow: true }
+      - { from: user, to: web, label: 注文 }
+      - { from: web, to: api, label: 送信 }
+      - { from: api, to: db, label: 保存 }
     steps:
-      - { note: 全体 }
-      - { focus: [web, api], flow: [web->api], note: 注文を送る }
+      - { flow: [user->web], note: 利用者が注文を入れる }
+      - { flow: [web->api], note: 注文 API に送る }
+      - { flow: [api->db], note: 検査した注文を保存する }

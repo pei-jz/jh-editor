@@ -82,20 +82,26 @@ describe('procedure の run / expect / 完了', () => {
     const s1 = d.querySelector('[data-jh-item="s1"]');
     expect(s1.querySelector('.jh-copy-src').textContent).toBe('gh auth status');
     expect(s1.querySelector('.jh-expect-out').textContent).toBe('Logged in');
-    expect(s1.querySelector('.jh-proc-done').textContent).toBe('完了');
+    expect(s1.querySelector('input.jh-proc-check')).not.toBeNull(); // 左の丸が「完了」
+    expect(s1.querySelector('.jh-cmd-shell')).toBeNull(); // いつもの PowerShell なら名前を出さない
     expect(s1.getAttribute('data-step-key')).toBe('s1');
     const parent = d.querySelector('[data-jh-item="s2"]');
     expect(parent.hasAttribute('data-step-key')).toBe(false);
-    expect(parent.querySelector(':scope > .jh-proc-content > .jh-proc-done-row')).toBeNull();
+    expect(parent.querySelector(':scope > .jh-proc-check')).toBeNull();
     expect(d.querySelector('.jh-proc-count').textContent).toBe('0 / 3');
     expect(d.querySelector('[data-jh-item="s2b"] .jh-cmd-shell').textContent).toBe('コマンドプロンプト');
     expect(d.querySelector('[data-jh-item="s2b"] .jh-cmd-title').getAttribute('data-jh-field')).toBe('items.1.items.1.run.0.label');
   });
-  it('interactive でなければ今までと同じ形 (完了も進み具合もない)', () => {
+  it('長い実行予測結果だけを折りたたむ', () => {
+    const { d } = page({ id: 'p', part: 'procedure', items: [{ id: 'a', title: 'A', expect: '1\n2' }, { id: 'b', title: 'B', expect: '1\n2\n3\n4\n5' }] });
+    expect(d.querySelector('[data-jh-item="a"] details')).toBeNull();
+    expect(d.querySelector('[data-jh-item="b"] details summary').textContent).toBe('予測 (5 行)');
+  });
+  it('interactive でなければ、完了の丸も進み具合もない', () => {
     const { d } = page({ id: 'p', part: 'procedure', items: [{ id: 'a', title: 'A' }] });
     expect(d.querySelector('.jh-proc-bar')).toBeNull();
-    expect(d.querySelector('.jh-proc-head')).toBeNull();
-    expect(d.querySelector('[data-jh-item="a"] > .jh-proc-content > .jh-proc-title')).not.toBeNull();
+    expect(d.querySelector('.jh-proc-check')).toBeNull();
+    expect(d.querySelector('[data-jh-item="a"] .jh-proc-title').textContent).toBe('A');
   });
 });
 

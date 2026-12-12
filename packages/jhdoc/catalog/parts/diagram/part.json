@@ -128,6 +128,9 @@
             "items": {
               "$ref": "#/$defs/step"
             }
+          },
+          "numbered": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -231,6 +234,23 @@
           },
           "children": {
             "$ref": "#/$defs/graph"
+          },
+          "icon": {
+            "type": "string",
+            "enum": [
+              "user",
+              "screen",
+              "code",
+              "db",
+              "file",
+              "cloud",
+              "card",
+              "mail",
+              "lock",
+              "server",
+              "gear",
+              "queue"
+            ]
           }
         },
         "required": [
@@ -292,6 +312,9 @@
           },
           "bend": {
             "type": "number"
+          },
+          "note": {
+            "type": "string"
           }
         },
         "required": [
@@ -427,8 +450,8 @@
     }
   },
   "guide": {
-    "use": "関連図・ズームマップ・階層マップ・状態遷移図。矢印にラベルのある流れ、構成要素のつながり。steps で → キーごとに強調する",
-    "avoid": "順番だけの並び (flow)。1 枚に 12 個を超えるノード (children で入れ子にする)",
-    "limits": "1 つの階層のノードは 8〜12 個まで。detail は文字 (HTML は書けない)"
+    "use": "箱と矢印の図 (構成要素のつながり・処理の流れ)。流れの順番があるときは steps に { flow: [from->to], note } を順に書く (または edges に note を書く) と、矢印に番号が付き、図の下に番号順の説明が並ぶ。説明を押すとその流れだけが目立つ。icon で箱に小さな絵を付ける。入れ子の図 (children)・流れの選択 (flows)・状態遷移 (kind: state) は階層マップで描く",
+    "avoid": "順番だけの並び (flow)。箱の位置を自分で決めたい図・システム関連図 (system-map)。1 枚に 12 個を超えるノード (children で入れ子にする)",
+    "limits": "1 つの階層のノードは 8～12 個まで。矢印の label は 8 文字くらいまで (長い説明は note に書く)。detail は文字 (HTML は書けない)"
   }
 }

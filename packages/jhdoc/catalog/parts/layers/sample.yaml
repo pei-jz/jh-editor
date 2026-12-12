@@ -1,0 +1,6 @@
+- id: sample-layers
+  part: layers
+  layers:
+    - { label: 画面, sub: 入力と表示, items: [一覧, 入力フォーム, グラフ] }
+    - { label: アプリケーション, sub: 業務の処理, items: [検査, 保存, 通知] }
+    - { label: インフラ, sub: 保存先と外部, items: [データベース, ファイル, メール] }

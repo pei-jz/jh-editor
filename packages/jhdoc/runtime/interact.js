@@ -2,7 +2,7 @@
  * 読む人が操作する部品の実行部品 (catalog.json の runtimes.interact)
  *   - コピー:   .jh-copy を押すと、近くの .jh-copy-src の文字 (変数は入れた値) をクリップボードへ
  *   - 変数:     vars 部品の入力を、文書の中の .jh-var[data-var] に反映する。値はその人のブラウザにだけ残す
- *   - 手順:     procedure (interactive) の「完了」。チェック・進み具合・次の未完了へ。状態はブラウザにだけ残す
+ *   - 手順:     procedure (interactive) の完了の丸。完了した手順は 1 行に畳む。進み具合と「次へ」は版の帯 (vars) にまとめる。状態はブラウザにだけ残す
  *   - タブ:     tabs 部品。同じ group のタブは一緒に切り替わり、選んだものを覚える
  *   - 表の絞り込み: table (filter) の入力で行を絞る
  * 状態のキーは 文書番号 (なければ題) + 版。版が上がると消える (checklist と同じ考え方)
@@ -114,73 +114,78 @@
   });
 
   // ---- 手順の完了 ---------------------------------------------------------------
+  // 版の帯 (vars) があれば、文書全体の進み具合を帯に出し、手順ごとの進み具合の行は出さない
+  var strip = document.querySelector('.jh-vars .jh-vars-progress');
+  var procs = [];
+  function shown(el) { return !el.closest('.jh-tab-panel[hidden]'); } // 選んでいないタブの手順は数えない
+  function total() {
+    if (!strip) return;
+    var all = [], n = 0;
+    procs.forEach(function (p) { p.steps.forEach(function (st) { if (!shown(st)) return; all.push(st); if (p.isDone(st)) n++; }); });
+    strip.hidden = !all.length;
+    strip.closest('.jh-vars').querySelector('.jh-vars-clear').hidden = !all.length;
+    document.documentElement.classList.toggle('jh-has-progress', all.length > 0);
+    strip.querySelector('.jh-vars-count').textContent = n + ' / ' + all.length;
+    strip.querySelector('.jh-vars-meter > i').style.width = (all.length ? n / all.length * 100 : 0) + '%';
+    strip.querySelector('.jh-vars-next').disabled = n === all.length;
+  }
   document.querySelectorAll('.jh-procedure.is-interactive').forEach(function (proc) {
     var id = (proc.closest('[data-jh-id]') || proc).getAttribute('data-jh-id') || '';
     var key = KEY + 'proc:' + id;
     var done = readJson(key, {});
     var steps = Array.prototype.slice.call(proc.querySelectorAll('.jh-proc-step[data-step-key]'));
     var bar = proc.querySelector('.jh-proc-bar');
-    function save() { store.set(key, JSON.stringify(done)); }
+    function isDone(st) { return !!done[st.getAttribute('data-step-key')]; }
     function refresh() {
       var n = 0;
       steps.forEach(function (st) {
-        var on = !!done[st.getAttribute('data-step-key')];
-        if (on) n++;
+        var on = isDone(st);
+        if (on) n++; else st.classList.remove('is-open');
         st.classList.toggle('is-done', on);
-        var box = st.querySelector(':scope > .jh-proc-content > .jh-proc-head .jh-proc-check');
-        if (box) box.checked = on;
-        var b = st.querySelector(':scope > .jh-proc-content > .jh-proc-done-row .jh-proc-done');
-        if (b) b.textContent = on ? '完了を取り消す' : '完了';
+        st.querySelector(':scope > .jh-proc-check').checked = on;
       });
       // 下位の手順を持つ手順は、下位が全部終わったら完了の見た目にする
       proc.querySelectorAll('.jh-proc-step:not([data-step-key])').forEach(function (parent) {
         var kids = parent.querySelectorAll('.jh-proc-step[data-step-key]');
-        var all = kids.length > 0 && Array.prototype.every.call(kids, function (k) { return !!done[k.getAttribute('data-step-key')]; });
-        parent.classList.toggle('is-done', all);
+        parent.classList.toggle('is-done', kids.length > 0 && Array.prototype.every.call(kids, isDone));
       });
-      if (!bar) return;
       bar.querySelector('.jh-proc-count').textContent = n + ' / ' + steps.length;
       bar.querySelector('.jh-proc-meter > i').style.width = (steps.length ? n / steps.length * 100 : 0) + '%';
-      bar.classList.toggle('is-complete', n === steps.length && n > 0);
+      total();
     }
-    function next(from) {
-      var after = steps.indexOf(from);
-      var target = steps.filter(function (st, i) { return i > after && !done[st.getAttribute('data-step-key')]; })[0]
-        || steps.filter(function (st) { return !done[st.getAttribute('data-step-key')]; })[0];
-      if (target) {
-        target.classList.remove('is-collapsed');
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        target.classList.add('is-next');
-        setTimeout(function () { target.classList.remove('is-next'); }, 1400);
-      }
-    }
-    function set(st, on) {
-      var k = st.getAttribute('data-step-key');
-      if (on) done[k] = 1; else delete done[k];
-      save();
-      refresh();
-    }
+    function clear() { done = {}; store.remove(key); refresh(); }
     proc.addEventListener('change', function (ev) {
       var box = ev.target.closest('.jh-proc-check');
-      if (!box || editing()) return;
-      set(box.closest('.jh-proc-step'), box.checked);
+      if (!box) return;
+      if (editing()) { refresh(); return; }
+      var k = box.closest('.jh-proc-step').getAttribute('data-step-key');
+      if (box.checked) done[k] = 1; else delete done[k];
+      store.set(key, JSON.stringify(done));
+      refresh();
     });
     proc.addEventListener('click', function (ev) {
       if (editing()) return;
-      var b = ev.target.closest('.jh-proc-done');
-      if (b) {
-        var st = b.closest('.jh-proc-step'), on = !done[st.getAttribute('data-step-key')];
-        set(st, on);
-        if (on) { st.classList.add('is-collapsed'); next(st); }
-        return;
-      }
       var fold = ev.target.closest('.jh-proc-fold');
-      if (fold) { fold.closest('.jh-proc-step').classList.toggle('is-collapsed'); return; }
-      if (ev.target.closest('.jh-proc-next')) { next(null); return; }
-      if (ev.target.closest('.jh-proc-reset')) { done = {}; store.remove(key); steps.forEach(function (st) { st.classList.remove('is-collapsed'); }); refresh(); }
+      if (fold) {
+        var open = fold.closest('.jh-proc-step').classList.toggle('is-open');
+        fold.textContent = open ? '閉じる' : '中を見る';
+        fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+      } else if (ev.target.closest('.jh-proc-reset')) clear();
     });
+    procs.push({ steps: steps, isDone: isDone, clear: clear });
     refresh();
   });
+  if (strip) {
+    strip.querySelector('.jh-vars-next').addEventListener('click', function () {
+      var target = null;
+      procs.some(function (p) { target = p.steps.filter(function (st) { return shown(st) && !p.isDone(st); })[0]; return !!target; });
+      if (!target) return;
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      target.classList.add('is-next');
+      setTimeout(function () { target.classList.remove('is-next'); }, 1400);
+    });
+    strip.closest('.jh-vars').querySelector('.jh-vars-clear').addEventListener('click', function () { procs.forEach(function (p) { p.clear(); }); });
+  }
 
   // ---- タブ -------------------------------------------------------------------
   var tabKey = KEY + 'tabs';
@@ -191,6 +196,7 @@
       t.setAttribute('aria-selected', i === j ? 'true' : 'false');
     });
     tabs.querySelectorAll(':scope > .jh-tab-panel').forEach(function (p, j) { p.hidden = !isPrint && i !== j; });
+    total();
   }
   function choose(group, label) {
     document.querySelectorAll('.jh-tabs').forEach(function (tabs) {

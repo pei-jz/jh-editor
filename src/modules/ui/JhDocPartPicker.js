@@ -15,9 +15,9 @@ const STYLE_ID = 'jhdoc-part-picker-styles';
 /** 部品の分類 (並べる順)。ここにない部品は「その他」、自作部品 (x-) は「自作部品」 */
 const CATEGORIES = [
     ['text', ['text', 'heading', 'list', 'callout', 'quote', 'code', 'command']],
-    ['layout', ['columns', 'group', 'tabs', 'card', 'compare', 'stack3d']],
+    ['layout', ['columns', 'group', 'tabs', 'card', 'compare']],
     ['numbers', ['stat', 'stats', 'table', 'deflist', 'glossary', 'chart']],
-    ['figures', ['system-map', 'flow', 'timeline', 'diagram', 'er-diagram', 'seq-diagram', 'swimlane', 'terminal']],
+    ['figures', ['system-map', 'layers', 'flow', 'timeline', 'diagram', 'er-diagram', 'seq-diagram', 'swimlane', 'terminal']],
     ['work', ['procedure', 'vars', 'checklist', 'image']],
     ['frame', ['section', 'toc', 'revision-history', 'slide', 'placeholder']],
     ['free', ['markdown', 'html']],

@@ -303,7 +303,7 @@ describe('部品カタログの規則', () => {
   it('仕様 5.1〜5.4 と 5.6 の部品がそろっている', () => {
     expect([...catalog.parts.keys()].sort()).toEqual([
       'callout', 'card', 'chart', 'checklist', 'code', 'columns', 'command', 'compare', 'deflist', 'diagram', 'er-diagram', 'flow', 'glossary',
-      'group', 'heading', 'html', 'image', 'list', 'markdown', 'placeholder', 'procedure', 'quote', 'revision-history', 'section', 'seq-diagram',
+      'group', 'heading', 'html', 'image', 'layers', 'list', 'markdown', 'placeholder', 'procedure', 'quote', 'revision-history', 'section', 'seq-diagram',
       'slide', 'stack3d', 'stat', 'stats', 'swimlane', 'system-map', 'table', 'tabs', 'terminal', 'text', 'timeline', 'toc', 'vars',
     ]);
   });

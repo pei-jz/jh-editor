@@ -811,6 +811,12 @@
   }
 
   function parseColor(str) {
+    // color-mix で混ぜた色は color(srgb 0.1 0.2 0.3 / 1) の形で返る (値は 0〜1)
+    var c = /color\(srgb ([^)]+)\)/.exec(str || '');
+    if (c) {
+      var q = c[1].split(/[\s\/]+/).filter(Boolean).map(Number);
+      return { r: q[0] * 255, g: q[1] * 255, b: q[2] * 255, a: q.length > 3 ? q[3] : 1 };
+    }
     var m = /rgba?\(([^)]+)\)/.exec(str || '');
     if (!m) return null;
     var p = m[1].split(/[\s,\/]+/).filter(Boolean).map(Number);

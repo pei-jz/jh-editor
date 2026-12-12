@@ -24,9 +24,11 @@
         "runtime/diagrams.css"
       ],
       "js": [
+        "runtime/charts.js",
+        "runtime/diagram-flow.js",
         "runtime/diagrams.js"
       ],
-      "note": "図の部品 (diagram / er-diagram / seq-diagram / chart / stack3d / compare / terminal) が共有する描画"
+      "note": "図の部品 (diagram / er-diagram / seq-diagram / chart / stack3d / compare / terminal) が共有する描画。グラフは charts.js、番号と説明を添える図は diagram-flow.js が描き、diagrams.js から呼ぶ"
     },
     "swimlane": {
       "css": [
@@ -85,6 +87,7 @@
     "seq-diagram",
     "chart",
     "terminal",
+    "layers",
     "stack3d",
     "compare",
     "section",

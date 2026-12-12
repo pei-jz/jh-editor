@@ -1,55 +1,42 @@
-/* procedure 部品の見た目。色はテーマ変数だけを使う */
-.jh-proc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--jh-gap, 20px); }
-.jh-proc-step { display: grid; grid-template-columns: auto 1fr; gap: 0 .9em; padding: .9em 1em; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); break-inside: avoid; }
-.jh-proc-step .jh-proc-step { padding: .6em .8em; background: var(--bg); }
-.jh-proc-no { min-width: 2em; height: 2em; padding: 0 .4em; border-radius: 1em; display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--on-accent); background: var(--accent); }
-.jh-proc-content { display: flex; flex-direction: column; gap: .5em; min-width: 0; }
-.jh-proc-title { font-weight: 700; font-size: 1.05em; padding-top: .2em; }
+/* procedure 部品の見た目。色はテーマ変数だけを使う。コマンドの欄は runtime/interact.css */
+.jh-proc-list { list-style: none; margin: 0; padding: 0; }
+.jh-proc-step { display: flex; gap: .6em; padding: .6em 0; border-top: 1px solid var(--border); break-inside: avoid; scroll-margin-top: calc(var(--bar-h, 0px) + 64px); }
+.jh-proc-list .jh-proc-list { margin-top: .5em; }
+.jh-proc-list .jh-proc-list > .jh-proc-step { padding: .45em 0; }
+.jh-proc-no { flex: none; min-width: 1.2em; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.jh-proc-content { flex: 1; min-width: 0; }
+.jh-proc-head { display: flex; align-items: baseline; gap: .8em; }
+.jh-proc-title { flex: 1; min-width: 0; font-weight: 700; }
+.jh-proc-rest { display: grid; gap: .3em; margin-top: .2em; }
+.jh-proc-body { color: var(--muted); font-size: .94em; }
 .jh-proc-image { display: block; max-width: 100%; max-height: 320px; width: auto; height: auto; object-fit: contain; }
-.jh-proc-note { padding: .5em .8em; border-left-width: 6px; font-size: .95em; }
-.jh-proc-tag { margin-right: .6em; font-weight: 700; }
-.jh-proc-list .jh-proc-list { margin-top: .4em; }
-.slide .jh-procedure { font-size: 30px; }
-.slide .jh-proc-list { gap: 14px; }
-.slide .jh-proc-step { padding: 14px 20px; }
-
-/* コマンドと実行予測 (run / expect)。見た目の土台は runtime/interact.css */
-.jh-proc-content > .jh-cmd-box + .jh-cmd-box { margin-top: .1em; }
+.jh-proc-note, .jh-proc-rest .jh-expect.is-short { display: flex; gap: .6em; font-size: .92em; }
+.jh-proc-note.is-check { color: var(--muted); }
+.jh-proc-tag { flex: none; font-weight: 700; font-size: .92em; color: var(--muted); }
+.jh-proc-note.is-warn .jh-proc-tag { color: color-mix(in srgb, var(--accent-3) 68%, var(--fg)); }
+.jh-proc-note.is-check .jh-proc-tag { color: color-mix(in srgb, var(--success) 78%, var(--fg)); }
 
 /* 読む人が完了を付ける手順 (interactive) */
-.jh-proc-head { display: flex; align-items: flex-start; gap: .6em; }
-.jh-proc-head .jh-proc-title { flex: 1; min-width: 0; }
-.jh-proc-check { flex: none; width: 1.25em; height: 1.25em; margin: .3em 0 0; accent-color: var(--accent); cursor: pointer; }
-.jh-proc-fold { flex: none; width: 1.8em; height: 1.8em; font-size: 1.1em; border: 0; border-radius: 6px; color: var(--muted); background: none; cursor: pointer; }
-.jh-proc-fold::before { content: '▾'; display: inline-block; transition: transform .2s; }
-.jh-proc-fold:hover { background: var(--surface-2); }
-.jh-proc-step.is-collapsed > .jh-proc-content > :not(.jh-proc-head) { display: none; }
-.jh-proc-step.is-collapsed > .jh-proc-content > .jh-proc-head .jh-proc-fold::before { transform: rotate(-90deg); }
-.jh-proc-step { transition: opacity .3s, border-color .3s, box-shadow .3s; scroll-margin-top: calc(var(--bar-h, 0px) + 64px); }
-.jh-proc-step.is-done { opacity: .62; }
-.jh-proc-step.is-done > .jh-proc-no { background: var(--muted); }
-.jh-proc-step.is-done > .jh-proc-content > .jh-proc-head .jh-proc-title { text-decoration: line-through; text-decoration-color: var(--muted); }
-.jh-proc-step.is-next { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
-.jh-proc-done-row { display: flex; justify-content: flex-end; }
-.jh-proc-done {
-  padding: .4em 1.4em; border: 0; border-radius: 999px; font: inherit; font-weight: 700; color: var(--on-accent); background: var(--accent); cursor: pointer;
-  transition: transform .15s, filter .15s;
-}
-.jh-proc-done:hover { filter: brightness(1.08); transform: translateY(-1px); }
-.jh-proc-step.is-done .jh-proc-done { color: var(--muted); background: var(--surface-2); }
-.jh-proc-bar {
-  position: sticky; top: calc(var(--bar-h, 0px) + 8px); z-index: 3; display: flex; align-items: center; gap: .8em; margin-bottom: .8em;
-  padding: .5em .9em; border: 1px solid var(--border); border-radius: 999px; background: color-mix(in srgb, var(--bg) 92%, transparent);
-  backdrop-filter: blur(6px); font-size: .92em;
-}
-.jh-proc-bar-label { color: var(--muted); }
-.jh-proc-count { font-weight: 700; font-variant-numeric: tabular-nums; }
-.jh-proc-meter { flex: 1; height: .5em; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
-.jh-proc-meter > i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--accent); transition: width .4s ease-out; }
-.jh-proc-bar.is-complete .jh-proc-meter > i { background: var(--success); }
-.jh-proc-bar button { padding: .25em .8em; border: 1px solid var(--border); border-radius: 999px; font: inherit; font-size: .92em; color: var(--fg); background: var(--bg); cursor: pointer; }
+.jh-proc-check { appearance: none; flex: none; display: grid; place-items: center; width: 1.3em; height: 1.3em; margin: .2em 0 0; border: 1.5px solid var(--muted); border-radius: 50%; font: inherit; background: var(--bg); cursor: pointer; }
+.jh-proc-check:hover { border-color: var(--success); }
+.jh-proc-check:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.jh-proc-check:checked { border-color: var(--success); background: var(--success); }
+.jh-proc-check:checked::after { content: ''; width: .58em; height: .3em; border: solid var(--bg); border-width: 0 0 2px 2px; transform: translateY(-.06em) rotate(-45deg); }
+.jh-proc-check-none { flex: none; width: 1.3em; }
+.jh-proc-fold { display: none; border: 0; padding: 0 .3em; font: inherit; font-size: .85em; color: var(--accent); background: none; cursor: pointer; }
+.jh-proc-step.is-done > .jh-proc-content > .jh-proc-head .jh-proc-fold { display: block; }
+.jh-proc-step.is-done > .jh-proc-content > .jh-proc-head .jh-proc-title { font-weight: 400; color: var(--muted); }
+.jh-proc-step.is-done:not(.is-open) > .jh-proc-content > .jh-proc-rest { display: none; }
+.jh-proc-step.is-next { animation: jh-proc-next 1.4s ease-out; }
+@keyframes jh-proc-next { from { background: var(--accent-soft); } }
+.jh-proc-bar { display: flex; align-items: center; gap: .8em; padding-bottom: .3em; font-size: .88em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.jh-proc-meter { flex: 1; height: 3px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
+.jh-proc-meter > i { display: block; width: 0; height: 100%; background: var(--success); transition: width .3s; }
+.jh-proc-bar button { padding: 0; border: 0; font: inherit; color: var(--muted); background: none; cursor: pointer; }
+.jh-proc-bar button:hover { color: var(--accent); }
+.jh-has-progress .jh-proc-bar { display: none; }
+.slide .jh-procedure { font-size: 30px; }
 @media print {
-  .jh-proc-bar, .jh-proc-done-row, .jh-proc-fold, .jh-proc-check { display: none !important; }
-  .jh-proc-step.is-collapsed > .jh-proc-content > :not(.jh-proc-head) { display: revert; }
-  .jh-proc-step.is-done { opacity: 1; }
+  .jh-proc-bar, .jh-proc-fold { display: none !important; }
+  .jh-proc-step.is-done > .jh-proc-content > .jh-proc-rest { display: grid !important; }
 }

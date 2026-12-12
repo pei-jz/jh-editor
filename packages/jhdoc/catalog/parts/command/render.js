@@ -6,13 +6,11 @@ const SHELLS = { powershell: 'PowerShell', cmd: 'コマンドプロンプト', b
 export default function render(b, ctx) {
   const name = SHELLS[b.shell || 'powershell'];
   return ctx.el('div', { root: true, class: 'jh-cmd' }, [
+    b.title ? ctx.el('div', { class: 'jh-cmd-title', field: 'title' }, ctx.text(b.title)) : null,
     ctx.el('div', { class: ['jh-cmd-box', 'jh-copy-box'] }, [
-      ctx.el('div', { class: 'jh-cmd-head' }, [
-        name ? ctx.el('span', { class: 'jh-cmd-shell' }, name) : null,
-        b.title ? ctx.el('span', { class: 'jh-cmd-title', field: 'title' }, ctx.text(b.title)) : null,
-        ctx.el('button', { type: 'button', class: 'jh-copy' }, 'コピー'),
-      ]),
       ctx.el('pre', { class: 'jh-cmd-code' }, ctx.el('code', { class: 'jh-copy-src', field: 'code', 'data-jh-multi': '' }, ctx.plainWithVars(b.code.replace(/\n$/, '')))),
+      name ? ctx.el('span', { class: 'jh-cmd-shell' }, name) : null,
+      ctx.el('button', { type: 'button', class: 'jh-copy' }, 'コピー'),
     ]),
     b.expect ? ctx.el('details', { class: 'jh-expect', open: b.expectOpen !== false }, [
       ctx.el('summary', {}, '実行予測結果'),

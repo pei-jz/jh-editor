@@ -61,16 +61,15 @@ html[data-style-heading="numbered-box"] .jh-section:not([data-depth="0"]) > .jh-
 /* plain: 飾りなし (番号の色だけ) */
 
 /* ---- カード・コールアウト・手順の箱の表現 ---------------------------------- */
-html[data-style-card="flat"] :is(.card, .jh-proc-step, .jh-check-item) { border-color: transparent; background: var(--surface); box-shadow: none; }
-html[data-style-card="shadow"] :is(.card, .jh-proc-step, .jh-check-item) { border-color: transparent; background: var(--bg); box-shadow: 0 6px 22px color-mix(in srgb, var(--fg) 13%, transparent); }
-html[data-style-card="outline"] :is(.card, .jh-proc-step, .jh-check-item) { border-color: var(--border); border-style: solid; background: var(--bg); box-shadow: none; }
-html[data-style-card="tint"] :is(.card, .jh-proc-step, .jh-check-item) { border-color: color-mix(in srgb, var(--accent) 22%, transparent); background: var(--accent-soft); box-shadow: none; }
+html[data-style-card="flat"] :is(.card, .jh-check-item) { border-color: transparent; background: var(--surface); box-shadow: none; }
+html[data-style-card="shadow"] :is(.card, .jh-check-item) { border-color: transparent; background: var(--bg); box-shadow: 0 6px 22px color-mix(in srgb, var(--fg) 13%, transparent); }
+html[data-style-card="outline"] :is(.card, .jh-check-item) { border-color: var(--border); border-style: solid; background: var(--bg); box-shadow: none; }
+html[data-style-card="tint"] :is(.card, .jh-check-item) { border-color: color-mix(in srgb, var(--accent) 22%, transparent); background: var(--accent-soft); box-shadow: none; }
 html[data-style-card] .card.is-accent { border-color: var(--accent); }
 html[data-style-card="outline"] .card.is-accent { border-width: 2px; }
 html[data-style-card="flat"] .card.is-accent { background: var(--accent-soft); }
 html[data-style-card="shadow"] .callout { box-shadow: 0 4px 16px color-mix(in srgb, var(--fg) 10%, transparent); }
 html[data-style-card="outline"] .callout { background: var(--bg); box-shadow: inset 0 0 0 1px var(--border); }
-html[data-style-card="outline"] .jh-proc-step .jh-proc-step { background: var(--surface); }
 
 /* ---- 表の罫線 ---------------------------------------------------------------- */
 html[data-style-table="striped"] .table tbody tr:nth-child(even) td { background: var(--surface); }

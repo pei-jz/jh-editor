@@ -81,7 +81,7 @@ html[data-type="document"] {
 :is(.jh-doc-main, .jh-section, .jh-group, .jh-xpart) > :is(.jh-section, .jh-group, .jh-xpart, .jh-fig, .jh-revisions,
   [data-jh-part="table"], [data-jh-part="columns"], [data-jh-part="compare"], [data-jh-part="stats"],
   [data-jh-part="diagram"], [data-jh-part="swimlane"], [data-jh-part="er-diagram"], [data-jh-part="seq-diagram"],
-  [data-jh-part="chart"], [data-jh-part="timeline"], [data-jh-part="flow"], [data-jh-part="stack3d"],
+  [data-jh-part="chart"], [data-jh-part="layers"], [data-jh-part="timeline"], [data-jh-part="flow"], [data-jh-part="stack3d"],
   [data-jh-part="image"], [data-jh-part="code"], [data-jh-part="terminal"],
   [data-jh-part="system-map"], [data-jh-part="tabs"], [data-jh-part="command"]) { max-width: none; }
 .jh-doc-main > :not(.jh-cover) { scroll-margin-top: calc(var(--bar-h) + 12px); }
@@ -186,17 +186,23 @@ html[data-type="document"] ::-webkit-scrollbar-button { display: none; height: 0
 .jh-doc .dg-stack.is-exploded .layer3d.is-selected { transform: translateZ(calc(var(--z) * var(--gap-open) + 30px)); }
 .jh-doc .jh-caption { margin-top: .5em; font-size: .88em; }
 .jh-fig-full {
-  position: absolute; top: 8px; right: 8px; z-index: 3;
+  position: absolute; bottom: 100%; right: 0; z-index: 3; /* 図に重ならないよう、図の上のすき間に出す */
   font: inherit; font-size: .78em; padding: .2em .8em;
   border: 1px solid var(--border); border-radius: var(--radius);
-  background: var(--bg); color: var(--fg); cursor: pointer; opacity: .85;
+  background: var(--bg); color: var(--fg); cursor: pointer; opacity: 0; transition: opacity .15s;
 }
-.jh-fig-full:hover { opacity: 1; }
+.jh-fig:hover > .jh-fig-full, .jh-fig-full:focus-visible { opacity: 1; }
+@media (hover: none) { .jh-fig-full { opacity: 1; } }
+:is(.jh-fig:fullscreen, .jh-fig.is-full) > .jh-fig-full { top: 12px; bottom: auto; right: 12px; opacity: 1; }
+.jh-doc :is(.jh-fig:fullscreen, .jh-fig.is-full) > :is(.is-chart, .is-flowlist) { height: 100%; }
+.jh-doc :is(.jh-fig:fullscreen, .jh-fig.is-full) > :is(.is-chart, .is-flowlist) > .dg-svg { flex: 1; width: 100% !important; height: auto; min-height: 0; aspect-ratio: auto !important; }
+:is(.jh-fig:fullscreen, .jh-fig.is-full) > :is(.is-chart, .is-flowlist) > :is(.chart-head, .fl-list) { font-size: 20px; }
+:is(.jh-fig:fullscreen, .jh-fig.is-full) > .is-chart > .chart-head { padding-right: 5em; }
 .jh-fig:fullscreen, .jh-fig.is-full { position: fixed; inset: 0; z-index: 50; padding: 24px; background: var(--bg); overflow: auto; }
 .jh-fig:fullscreen > :is(.dg, .dg-stack, .compare, .swimlane, .terminal),
 .jh-fig.is-full > :is(.dg, .dg-stack, .compare, .swimlane, .terminal) { flex: 1 1 0; height: auto; min-height: 0; }
 /* 業務フローは図の縦横比のまま幅いっぱいに出す (高さを固定すると上下が空く) */
-.jh-doc .jh-fig > .swimlane { height: auto; }
+.jh-doc .jh-fig > :is(.swimlane, .is-chart, .is-flowlist) { height: auto; }
 .jh-doc .jh-fig > .terminal { height: auto; } /* 端末は中身の行数だけの高さにする */
 .jh-doc .jh-fig > .swimlane .sl-svg { flex: none; height: auto; max-height: 75vh; }
 .jh-fig:fullscreen > .swimlane .sl-svg, .jh-fig.is-full > .swimlane .sl-svg { flex: 1 1 0; height: auto; max-height: none; }

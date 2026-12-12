@@ -1,0 +1,57 @@
+{
+  "name": "layers",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": "figure",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "layers": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 8,
+        "items": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "x-jh-edit": "inline"
+            },
+            "sub": {
+              "type": "string",
+              "x-jh-edit": "inline"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "x-jh-edit": "inline"
+              }
+            },
+            "detail": {
+              "type": "string",
+              "x-jh-edit": "inline",
+              "x-jh-format": "inline-markup"
+            }
+          },
+          "required": [
+            "label"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "layers"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "層の構成 (画面・処理・保存先など)。上の層から順に書き、その層にある物を items に並べる。sub はその層の役割を短く、detail は補足の文",
+    "avoid": "層をまたぐ処理の順番 (seq-diagram・diagram)。上下の関係がない並び (card)",
+    "limits": "層は 3〜6。items は 1 層に 6 つまで"
+  }
+}
