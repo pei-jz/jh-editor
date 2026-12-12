@@ -5,6 +5,7 @@
   "variants": [],
   "caption": "figure",
   "runtime": [
+    "zoom",
     "figures"
   ],
   "schema": {
@@ -450,8 +451,8 @@
     }
   },
   "guide": {
-    "use": "箱と矢印の図 (構成要素のつながり・処理の流れ)。流れの順番があるときは steps に { flow: [from->to], note } を順に書く (または edges に note を書く) と、矢印に番号が付き、図の下に番号順の説明が並ぶ。説明を押すとその流れだけが目立つ。icon で箱に小さな絵を付ける。入れ子の図 (children)・流れの選択 (flows)・状態遷移 (kind: state) は階層マップで描く",
-    "avoid": "順番だけの並び (flow)。箱の位置を自分で決めたい図・システム関連図 (system-map)。1 枚に 12 個を超えるノード (children で入れ子にする)",
+    "use": "箱と矢印の図 (構成要素のつながり・処理の流れ)。流れの順番があるときは steps に { flow: [from->to], note } を順に書く (または edges に note を書く) と、矢印に番号が付き、図の下に番号順の説明が並ぶ。説明を押すとその流れだけが目立つ。icon で箱に小さな絵を付ける。中に図を持つ箱 (children) は、押すと中の図に替わる (steps の focus に中の箱の id を書けば、外の図ではそれを含む箱が光る)。流れの選択 (flows)・状態遷移 (kind: state)・表の関連 (relations) は階層マップで描く",
+    "avoid": "順番だけの並び (flow)。箱の位置を自分で決めたい図・システム関連図 (system-map)。1 枚に 12 個を超えるノード (children で入れ子にする)。zoom・pan を書くこと (読む人はいつでも図を拡大できる)",
     "limits": "1 つの階層のノードは 8～12 個まで。矢印の label は 8 文字くらいまで (長い説明は note に書く)。detail は文字 (HTML は書けない)"
   }
 }

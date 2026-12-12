@@ -61,14 +61,6 @@
 }
 .dg-detail-mark { fill: var(--accent); opacity: .7; }
 
-/* 入れ子の詳細図: 全体表示では隠し、ズームすると表示 */
-.dg-children { opacity: .45; pointer-events: none; transition: opacity .45s .2s; }
-.dg-node.is-open > .dg-children { opacity: 1; pointer-events: auto; }
-.dg-node.has-children.is-open > .dg-hint { opacity: 0; }
-.dg-node.has-children > .dg-shape { fill: var(--bg); stroke-width: 4; }
-.dg-node.has-children.is-open > .dg-shape { stroke: var(--accent); }
-.dg-hint { transition: opacity .3s; }
-
 /* ---- 矢印 ------------------------------------------------------------ */
 .dg-edge { transition: opacity .35s; }
 .dg-edge-line { fill: none; stroke: var(--muted); stroke-width: 3; }
@@ -94,7 +86,6 @@
 .dg-edge.is-flowing .dg-edge-hi, .dg-edge.is-focus .dg-edge-hi { opacity: 1; }
 
 /* 強調 (ステップの focus・クリック): それ以外を薄くする */
-/* 入れ子の詳細図の中のノードは対象外 (ズームしたときに薄くならないように) */
 .dg.has-focus .dg-svg > .dg-nodes > .dg-node:not(.is-focus),
 .dg.has-focus .dg-svg > .dg-edges > .dg-edge:not(.is-focus):not(.is-flowing) { opacity: .2; }
 .dg-node.is-focus > .dg-shape { stroke: var(--accent); stroke-width: 5; }
@@ -201,6 +192,30 @@
 @media (max-width: 560px) { .fl-list { grid-template-columns: 1fr; } }
 @media print { .fl-pulse { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { .fl-pulse { display: none !important; } }
+
+/* 中に図を持つ箱と、その中の図 (nested) */
+.fl-level { display: flex; flex-direction: column; flex: 1; min-height: 0; animation: dg-fade .25s both; }
+.jh-doc .fl-level.dg { height: auto; flex: none; }
+.fl-behind { fill: color-mix(in srgb, var(--accent) 14%, var(--bg)); stroke: color-mix(in srgb, var(--accent) 45%, var(--bg)); stroke-width: 1; }
+.is-flowlist .dg-node.has-inside[data-id] > .dg-shape { stroke: color-mix(in srgb, var(--accent) 60%, var(--bg)); }
+.fl-inside { fill: color-mix(in srgb, var(--accent) 14%, var(--bg)); stroke: var(--bg); stroke-width: 1.5; }
+.fl-inside-text { font-size: 11px; font-weight: 700; text-anchor: middle; fill: var(--accent); }
+.is-flowlist .dg-node.is-outside[data-id] > .dg-shape { fill: var(--surface); stroke-dasharray: 3 3; }
+.is-flowlist .dg-node.is-outside > .dg-label { font-weight: 400; fill: var(--muted); }
+.fl-crumbs { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1em .5em; margin-bottom: .7em; font-size: 26px; }
+.jh-doc .fl-crumbs { font-size: .92em; }
+.fl-crumbs[hidden] { display: none; }
+.fl-crumbs button { padding: 0; border: 0; font: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; background: none; cursor: pointer; }
+.fl-crumbs button[aria-current] { font-weight: 700; color: var(--fg); text-decoration: none; cursor: default; }
+.fl-crumb-sep { color: var(--muted); }
+.fl-about { flex-basis: 100%; color: var(--muted); }
+.fl-intro { margin: 0; padding-top: .7em; font-size: 28px; }
+.jh-doc .fl-intro { font-size: .92em; }
+/* 詳細の吹き出し: スライド用の大きさのままだと、文書では本文よりずっと大きい */
+.jh-doc .dg-panel { top: 8px; right: 8px; width: min(62%, 21em); max-height: calc(100% - 16px); padding: .7em 1em; border-width: 1px; border-radius: min(var(--radius), 8px); font-size: .92rem; box-shadow: 0 6px 20px rgba(0, 0, 0, .14); }
+.jh-doc .dg-panel-title { margin: 0 1.8em .2em 0; font-size: 1.05em; }
+.jh-doc .dg-panel-close { top: 6px; right: 6px; width: 26px; height: 26px; font-size: 18px; }
+.jh-doc .dg-crumbs { font-size: .92rem; }
 
 /* ---- 階層マップ (多段の入れ子) -------------------------------------------- */
 .dg-crumbs {

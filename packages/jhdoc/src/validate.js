@@ -304,6 +304,11 @@ export function validate(doc, catalog, { baseDir, themeDirs = [], partDirs = [] 
     });
   }
   if (doc.type === 'document') structureWarnings(doc, catalog, warn);
+  // 題には記法を使えない。参照だけは文字にして出すが、指す先がなければ消えるので知らせる
+  walkBlocks(doc, catalog, (b, { path: p }) => {
+    if ((b.part !== 'section' && b.part !== 'slide') || b.hidden || typeof b.title !== 'string') return;
+    for (const m of b.title.matchAll(/\[[^\]]*\]\(#([a-z0-9][a-z0-9-]*)\)/g)) warn('title', ids.has(m[1]) ? `題に参照が書かれています。参照は lead か本文に書いてください: ${m[0]}` : `題の参照の指す先がありません (描画では消えます): ${m[0]}`, { id: b.id, part: b.part, path: p });
+  });
   // 要点の根拠は、文書にあるブロックを指す。重みの崩れは、要点を決めた文書でだけ注意にする (前からある文書を注意だらけにしない)
   (doc.meta?.focus?.points || []).forEach((p, i) => { if (p?.at && !ids.has(p.at)) err('ref', `要点 ${i + 1} の根拠 (at) のブロックがありません: ${p.at}`, { path: `/meta/focus/points/${i}/at` }); });
   if (doc.meta?.focus && !errors.length) for (const x of skim(doc, catalog).issues) warn('focus', x.message, x.id ? { id: x.id } : { path: '/meta/focus' });

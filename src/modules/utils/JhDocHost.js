@@ -243,6 +243,9 @@ async function listDirCached(dir) {
     return names;
 }
 
+/** 読んだフォルダの一覧を忘れる (自作テーマのファイルを足した・消したすぐ後に、一覧を正しく出すため) */
+export function forgetDirs() { dirCache.clear(); }
+
 /** 文書のフォルダから上へたどったフォルダ (自作テーマ・ひな形を探す場所)。近いものが先 */
 export function ancestorDirs(filePath, max = 12) {
     const out = [];
@@ -682,7 +685,7 @@ export async function newBlockFor(name, doc, full = null) {
 
 /**
  * 選べるテーマ: 同梱のものと、文書から上へたどった themes/ の自作テーマ
- * @returns {Promise<{ builtin: string[], custom: Array<{ id: string, dir: string }>, styleValues: object, styleDefaults: object }>}
+ * @returns {Promise<{ builtin: string[], custom: Array<{ id: string, dir: string, file: string }>, styleValues: object, styleDefaults: object }>}
  */
 export async function themeChoices(filePath) {
     const { engine } = await loadEngine();
@@ -692,7 +695,7 @@ export async function themeChoices(filePath) {
             const names = await listDirCached(`${dir}/themes`);
             for (const n of names || []) {
                 const m = /^([a-z0-9][a-z0-9-]*)\.theme\.ya?ml$/.exec(n);
-                if (m && !custom.some((c) => c.id === m[1])) custom.push({ id: m[1], dir: `${dir}/themes` });
+                if (m && !custom.some((c) => c.id === m[1])) custom.push({ id: m[1], dir: `${dir}/themes`, file: `${dir}/themes/${n}` });
             }
         }
     }

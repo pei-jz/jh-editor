@@ -139,6 +139,7 @@
     }) : null;
     if (view) redraw = view.draw;
     var svg = view ? view.svg : s('svg', { class: 'smap-svg', viewBox: vb.join(' '), role: 'img', 'aria-label': container.closest('figure') ? (container.closest('figure').querySelector('figcaption') || {}).textContent || '' : '' }, stage);
+    if (!solid && window.JhZoom) window.JhZoom(svg, stage, { grow: true });
     if (data.height) svg.style.height = data.height + 'px';
     var note = h('div', 'smap-note', stage);
     var side = h('div', 'smap-side', stage);

@@ -3088,6 +3088,8 @@ body.jhdoc-resizing-x, body.jhdoc-resizing-x * { cursor: col-resize !important; 
 .jhdoc-look-part:last-child { border-bottom: 0; }
 .jhdoc-look-part-name { display: flex; align-items: baseline; gap: 10px; font-family: var(--editor-font-family, monospace); font-size: 12px; font-weight: 600; color: var(--text-color); }
 .jhdoc-look-part-use { font-family: var(--ui-font-family, sans-serif); font-weight: normal; font-size: 11px; color: var(--text-secondary); }
+.jhdoc-look-sub { margin-top: 14px; font-size: 12px; font-weight: 600; color: var(--text-color); }
+.jhdoc-look-theme { display: flex; align-items: center; gap: 4px; }
 .jhdoc-look-action { align-self: flex-start; margin-top: 4px; }
 /* 右に置いたとき (幅が狭い) は、名前の下に選択肢を置く */
 .jhdoc-view-look.is-side .jhdoc-look-row { flex-wrap: wrap; gap: 2px 8px; }

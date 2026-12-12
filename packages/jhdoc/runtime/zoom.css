@@ -1,0 +1,15 @@
+/* 図の拡大縮小 (runtime/zoom.js) の見た目。色はテーマ変数だけを使う */
+.jh-zoom { position: absolute; top: 6px; right: 6px; z-index: 4; display: flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; font-size: 13px; line-height: 1; background: var(--bg); opacity: 0; transition: opacity .15s; }
+.jh-zoom button { min-width: 28px; height: 28px; padding: 0 7px; border: 0; font: inherit; font-variant-numeric: tabular-nums; color: var(--fg); background: none; cursor: pointer; }
+.jh-zoom button + button { border-left: 1px solid var(--border); }
+.jh-zoom button:hover:not(:disabled) { background: var(--surface-2); }
+.jh-zoom button:disabled { color: var(--muted); cursor: default; }
+.jh-zoom button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* いつもボタンを出す図では、図に重ならないよう上を空ける (拡大したら重ねて、図を広く使う) */
+.has-zoom-bar:not(.is-zoomed) { padding-top: 38px; }
+/* 文字が小さい図と、拡大しているときは、いつも出す */
+.jh-zoom.is-needed, .is-zoomed > .jh-zoom, .jh-fig:hover .jh-zoom, .jh-zoom:focus-within { opacity: 1; }
+@media (hover: none) { .jh-zoom { opacity: 1; } }
+.is-zoomed > svg.jh-zoomable { cursor: grab; touch-action: none; overflow: hidden; }
+.is-zoomed > svg.jh-zoomable:active { cursor: grabbing; }
+@media print { .jh-zoom { display: none !important; } }

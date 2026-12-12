@@ -19,6 +19,15 @@
     }
   },
   "runtimes": {
+    "zoom": {
+      "css": [
+        "runtime/zoom.css"
+      ],
+      "js": [
+        "runtime/zoom.js"
+      ],
+      "note": "図の拡大縮小 (diagram・er-diagram・seq-diagram・system-map・swimlane)。文書だけで使う"
+    },
     "iso": {
       "css": [
         "runtime/iso.css"

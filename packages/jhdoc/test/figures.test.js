@@ -107,6 +107,77 @@ describe('番号と説明を添える図', () => {
   });
 });
 
+describe('中に図を持つ図 (children) と拡大', () => {
+  const data = {
+    direction: 'TB', zoom: true,
+    nodes: [
+      { id: 'user', label: '利用者' },
+      { id: 'app', label: 'アプリ', detail: '<b>中身</b>', children: { nodes: [{ id: 'ui', label: '画面' }, { id: 'core', label: '処理', children: { nodes: [{ id: 'deep', label: '奥' }] } }], edges: [{ from: 'ui', to: 'core', label: '呼ぶ', note: '中の説明' }] } },
+      { id: 'db', label: '保存先', kind: 'db' },
+    ],
+    edges: [{ from: 'user', to: 'ui', label: '操作' }, { from: 'deep', to: 'db', label: '書く' }],
+    steps: [{ note: '前置き' }, { focus: ['user', 'ui'], note: '入口' }, { focus: ['deep', 'db'], note: '出口' }],
+  };
+  const ids = (el) => [...el.querySelectorAll('.dg-node')].map((n) => n.getAttribute('data-id'));
+  const click = (el, sel) => el.querySelector(sel).dispatchEvent(new (el.ownerDocument.defaultView.MouseEvent)('click', { bubbles: true }));
+  it('外の図では、中の箱への線をそれを含む箱にまとめる', () => {
+    const el = run({ id: 'd', part: 'diagram', data });
+    expect(ids(el)).toEqual(['user', 'app', 'db']);
+    expect([...el.querySelectorAll('.dg-edge-label')].map((t) => t.textContent)).toEqual(['操作', '書く']);
+    expect(el.querySelector('.fl-intro').textContent).toBe('前置き'); // どこも指さない説明を捨てない
+    expect([...el.querySelectorAll('.fl-list > li > span:last-child')].map((x) => x.textContent)).toEqual(['入口', '出口']);
+    expect(el.innerHTML).not.toMatch(/NaN|Infinity|undefined/);
+  });
+  it('押すと中の図に替わり、外の箱は点線で出る。何段でも入れ、戻れる', () => {
+    const el = run({ id: 'd', part: 'diagram', data });
+    click(el, '.dg-node[data-id="app"]');
+    expect(ids(el)).toEqual(['ui', 'core', 'user', 'db']);
+    expect([...el.querySelectorAll('.is-outside')].map((n) => n.getAttribute('data-id'))).toEqual(['user', 'db']);
+    expect(el.querySelector('.fl-about').textContent).toBe('<b>中身</b>'); // 文字として出す
+    click(el, '.dg-node[data-id="core"]');
+    expect(ids(el)).toEqual(['deep', 'db']);
+    click(el, '.fl-crumbs button');
+    expect(ids(el)).toEqual(['user', 'app', 'db']);
+    expect(el.querySelector('.fl-crumbs').hidden).toBe(true);
+  });
+  it('拡大のボタンで図の範囲を狭め、全体に戻せる。グラフには付けない', () => {
+    const el = run({ id: 'd', part: 'diagram', data: { nodes: [{ id: 'a' }, { id: 'b' }], edges: [{ from: 'a', to: 'b' }] } });
+    const svg = el.querySelector('.dg-svg'), w = el.ownerDocument.defaultView, before = svg.getAttribute('viewBox');
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 200 });
+    Object.defineProperty(w, 'innerHeight', { value: 800 });
+    const [less, now, more] = el.querySelectorAll('.jh-zoom button');
+    expect(less.disabled).toBe(true);
+    more.click();
+    expect(now.textContent).toBe('135%');
+    expect(svg.getAttribute('viewBox')).not.toBe(before);
+    now.click();
+    expect(svg.getAttribute('viewBox')).toBe(before);
+    expect(run(chart({ labels: L, series: [{ data: [1, 2, 3] }] })).querySelector('.jh-zoom')).toBeNull();
+  });
+  it('状態遷移図は、前からの階層マップで描く', () => {
+    const el = run({ id: 'd', part: 'diagram', data: { nodes: [{ id: 'a', kind: 'state', initial: true }, { id: 'b', kind: 'state', final: true }], edges: [{ from: 'a', to: 'b' }] } });
+    expect(el.querySelector('.dg-state-start')).not.toBeNull();
+  });
+});
+
+describe('章の題の中の参照', () => {
+  it('題と目次では文字にし、指す先がなければ消して知らせる', () => {
+    const src = parseSource(`jhdoc: 1
+type: document
+catalog: 1
+meta: { title: T }
+body:
+  - { id: s, part: section, title: "保存先 ([](#f))", children: [{ id: f, part: layers, caption: 層, layers: [{ label: a }, { label: b }] }] }
+  - { id: u, part: section, title: "つながり ([](#nai))", children: [{ id: t, part: text, text: x }] }
+`);
+    const { html } = render(src, catalog, { source: false });
+    const d = new JSDOM(html).window.document;
+    expect([...d.querySelectorAll('.jh-section-text')].map((x) => x.textContent)).toEqual(['保存先 (図 1)', 'つながり']);
+    expect(d.querySelector('.jh-doc-nav').textContent).not.toContain('](#');
+    expect(validate(src, catalog).warnings.filter((w) => w.code === 'title')).toHaveLength(2);
+  });
+});
+
 describe('layers', () => {
   it('層を帯にし、中の物を並べる。どの文字にも直せる印が付く', () => {
     const el = run({ id: 'l', part: 'layers', layers: [{ label: '画面', sub: '入力', items: ['一覧', '表'] }, { label: '保存先', detail: '`db` に書く' }] });

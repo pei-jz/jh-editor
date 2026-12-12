@@ -7,7 +7,7 @@ export default function render(b, ctx) {
   return ctx.el('section', { root: true, class: ['jh-section', b.pageBreak && 'jh-page-break'], 'data-depth': String(depth) }, [
     ctx.el('h' + Math.min(depth + 2, 6), { class: 'jh-section-title' }, [
       n && n.label ? ctx.el('span', { class: 'jh-section-no' }, n.label) : null,
-      ctx.el('span', { class: 'jh-section-text', field: 'title' }, ctx.text(b.title)),
+      ctx.el('span', { class: 'jh-section-text', field: 'title' }, ctx.text(n?.title ?? b.title)),
       points.length ? ctx.el('span', { class: 'jh-point-mark' }, '要点 ' + points.join('・')) : null,
     ]),
     b.lead ? ctx.el('p', { class: 'jh-section-lead', field: 'lead' }, ctx.inline(b.lead)) : null,

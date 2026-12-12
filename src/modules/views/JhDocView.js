@@ -6,12 +6,21 @@ import { iconEl } from '../ui/Icons.js';
 import { isAtSavedState } from '../utils/DirtyState.js';
 import { recordDeckEdit, undoDeckEdit } from '../utils/DeckHost.js';
 import {
-    buildDoc, blockRanges, problemRange, problemText, findBlock, fieldValue, minimalChange, applyOps, headVersion, loadEngine, blockSlots, blockPlace, moveOp, partChoices, newBlockFor, themeChoices, partDefaultChoices, customThemeText, customPartText, localDate, buildExport, exportPath, exportState, mergeHtmlEdits,
+    forgetDirs, buildDoc, blockRanges, problemRange, problemText, findBlock, fieldValue, minimalChange, applyOps, headVersion, loadEngine, blockSlots, blockPlace, moveOp, partChoices, newBlockFor, themeChoices, partDefaultChoices, customThemeText, customPartText, localDate, buildExport, exportPath, exportState, mergeHtmlEdits,
 } from '../utils/JhDocHost.js';
 import { State } from '../core/Store.js';
 import { withBridge, BRIDGE_TAG } from '../utils/JhDocBridge.js';
 import { hasDataPanel, itemShapes, itemList, itemOp, figureLabel, freshCopy, remapAccentRows, emptyTextOps } from '../utils/JhDocData.js';
 import { renderDataPanel } from '../ui/JhDocDataPanel.js';
+
+/** テーマの見た目 (style・tokens・parts) に、文書で決めた値を重ねる。文書の値が勝つ */
+function mergeLook(theme, doc) {
+    const out = { ...theme };
+    for (const [k, v] of Object.entries(doc || {})) {
+        out[k] = v && typeof v === 'object' && !Array.isArray(v) && out[k] && typeof out[k] === 'object' ? mergeLook(out[k], v) : v;
+    }
+    return out;
+}
 
 /** 表のセル (rows.行.列) か */
 function isCell(block, field) {
@@ -990,6 +999,18 @@ export class JhDocView extends BaseView {
             const save = this._button(t('Save this look as a custom theme…'), 'file-plus', () => this._saveCustomTheme(choices));
             save.classList.add('jhdoc-look-action');
             page.append(save);
+            // 自作テーマの一覧。ファイルなので、開いて直すことも、ごみ箱へ移すこともできる
+            if (choices.custom.length) {
+                page.append(el('div', 'jhdoc-look-sub', t('Custom themes')));
+                for (const c of choices.custom) {
+                    const line = el('div', 'jhdoc-look-theme');
+                    const open = this._button(c.id, 'file-code', () => window.app && window.app.openFile && window.app.openFile(c.file), c.file);
+                    const del = this._button('', 'trash', () => this._deleteCustomTheme(c, base === c.id), t('Delete the custom theme {name}', { name: c.id }));
+                    del.classList.add('icon-only');
+                    line.append(open, del);
+                    page.append(line);
+                }
+            }
         } else if (cat === 'style') {
             title(t('Style options'), t('Not set: the theme decides.'));
             const defaults = choices.styleDefaults[choices.builtin.includes(base) ? base : 'default'] || {};
@@ -1084,6 +1105,35 @@ export class JhDocView extends BaseView {
             { op: 'set-doc', path: 'theme.parts', value: null },
         ]);
         if (window.showToast) window.showToast(t('Saved {name}. This document now uses it.', { name: `themes/${name}.theme.yaml` }));
+    }
+
+    /** 自作テーマのファイルをごみ箱へ移す。この文書が使っているときは、見た目が変わらないよう、テーマの中身を文書へ移してから消す */
+    async _deleteCustomTheme(theme, used) {
+        const { showConfirm } = await import('../ui/Dialog.js');
+        const ok = await showConfirm(t('Move {name} to the Recycle Bin? Other documents that use this theme will no longer find it.', { name: `${theme.id}.theme.yaml` })
+            + (used ? `\n${t('This document uses it, so its settings are written into the document first and the look stays the same.')}` : ''),
+        { title: t('Delete the custom theme {name}', { name: theme.id }), okLabel: t('Delete'), cancelLabel: t('Cancel') });
+        if (!ok) return;
+        try {
+            const { readFileText, trashPaths } = await import('../utils/FileSystem.js');
+            if (used) {
+                const { parse } = await import('yaml');
+                const text = await readFileText(theme.file);
+                if (text == null) throw new Error(t('Cannot read {name}.', { name: theme.file })); // 中身を移せないまま消さない
+                const own = parse(text) || {};
+                const doc = (this.result && this.result.doc && this.result.doc.theme) || {};
+                const ops = [{ op: 'set-doc', path: 'theme.base', value: own.base || null }];
+                for (const key of ['style', 'tokens', 'parts']) if (own[key]) ops.push({ op: 'set-doc', path: `theme.${key}`, value: mergeLook(own[key], doc[key]) });
+                if (!(await this._applyOps(ops))) return; // 書き写せなかったら消さない
+            }
+            await trashPaths([theme.file]);
+        } catch (err) {
+            if (window.showToast) window.showToast(String((err && err.message) || err));
+            return;
+        }
+        forgetDirs();
+        await this._renderLook();
+        if (window.showToast) window.showToast(t('Moved {name} to the Recycle Bin.', { name: `${theme.id}.theme.yaml` }));
     }
 
     async _createCustomPart() {

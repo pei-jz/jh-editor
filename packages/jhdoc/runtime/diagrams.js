@@ -1,6 +1,6 @@
 /*!
  * 図の部品 (依存なし)
- *   .diagram       関連図 / ズームマップ (ノードと矢印、データの流れ、クリックで詳細・ズーム、入れ子の詳細図)
+ *   .diagram       関連図 (ふつうの図と中に図を持つ図は diagram-flow.js、状態遷移図・表の関連・流れの選択は階層マップ)
  *   .er-diagram    ER 図 (テーブル・列・リレーションを自動配置、クリックで関連を強調)
  *   .seq-diagram   シーケンス図 (メッセージを 1 本ずつ再生)
  *   .chart         データチャート (棒・横棒・折れ線・円・ドーナツ)
@@ -458,13 +458,12 @@
   // ------------------------------------------------------------------
   // 関連図 / ズームマップ (.diagram)
   // ------------------------------------------------------------------
-  function normNode(n, isChild) {
-    var hasChildren = n.children && n.children.nodes && n.children.nodes.length;
-    var w = n.w || (hasChildren ? 600 : Math.max(isChild ? 220 : 260, textWidth(longestLine(n.label), 30) + 60));
+  function normNode(n) {
+    var w = n.w || Math.max(260, textWidth(longestLine(n.label), 30) + 60);
     return {
       id: String(n.id), label: n.label == null ? n.id : n.label, sub: n.sub || '', detail: n.detail || '',
-      kind: n.kind || '', accent: !!n.accent, w: w, h: n.h || (hasChildren ? 380 : (n.sub ? 130 : 110)),
-      x: n.x, y: n.y, _fixed: n.x != null && n.y != null, children: hasChildren ? n.children : null,
+      kind: n.kind || '', accent: !!n.accent, w: w, h: n.h || (n.sub ? 130 : 110),
+      x: n.x, y: n.y, _fixed: n.x != null && n.y != null,
     };
   }
   function longestLine(str) {
@@ -474,138 +473,11 @@
   function renderDiagram(container) {
     var data = readData(container);
     if (!data || !Array.isArray(data.nodes)) return;
-    if (needsDrill(data) || container.hasAttribute('data-map')) return renderDrill(container, data);
-    // 入れ子もズームもない図は、番号と説明を添える形で描く (diagram-flow.js)
-    if (!data.zoom && !data.nodes.some(function (n) { return n.children && n.children.nodes && n.children.nodes.length; })) {
-      var made = window.JhFigures.flow(container, data, kit);
-      instances.push({ container: container, reset: made.reset });
-      return undefined;
-    }
-    var uid = 'dg' + (++uidSeq);
-    var dir = data.direction === 'TB' ? 'TB' : 'LR';
-    var zoomMode = !!data.zoom;
-    container.classList.add('dg');
-
-    var svgEl = s('svg', { class: 'dg-svg', preserveAspectRatio: 'xMidYMid meet', role: 'img', 'aria-label': data.title || '図' });
-    container.insertBefore(svgEl, container.firstChild);
-    arrowDefs(svgEl, uid);
-    var layerGroups = s('g', { class: 'dg-groups' }, svgEl);
-    var layerEdges = s('g', { class: 'dg-edges' }, svgEl);
-    var layerNodes = s('g', { class: 'dg-nodes' }, svgEl);
-
-    var nodes = data.nodes.map(function (n) { return normNode(n, false); });
-    var edges = (data.edges || []).map(function (e, i) { return Object.assign({ key: e.from + '->' + e.to, idx: i }, e); });
-    // 矢印のラベルが段の間に収まるよう、左右に並べるときは段の間隔をいちばん長いラベルに合わせて広げる (jhdoc で追加)
-    var labelGap = dir === 'LR' ? edges.reduce(function (m, e) { return e.label ? Math.max(m, textWidth(String(e.label), 24) + 56) : m; }, 0) : 0;
-    if (nodes.some(function (n) { return !n._fixed; })) autoLayout(nodes, edges, dir, data.gap || Math.max(160, labelGap), data.gapCross || 70);
-    var byId = {};
-    nodes.forEach(function (n) { byId[n.id] = n; });
-
-    // グループ (枠で囲む)
-    (data.groups || []).forEach(function (g) {
-      var members = (g.nodes || []).map(function (id) { return byId[id]; }).filter(Boolean);
-      if (!members.length) return;
-      var b = bounds(members), pad = 40;
-      var gg = s('g', { class: 'dg-group' }, layerGroups);
-      s('rect', { x: b[0] - pad, y: b[1] - pad - 36, width: b[2] + pad * 2, height: b[3] + pad * 2 + 36, rx: 18 }, gg);
-      var t = s('text', { x: b[0] - pad + 20, y: b[1] - pad - 6, class: 'dg-group-label' }, gg);
-      t.textContent = g.label || '';
-      g._rect = [b[0] - pad, b[1] - pad - 36, b[2] + pad * 2, b[3] + pad * 2 + 36];
-    });
-
-    drawEdges(layerEdges, edges, byId, uid);
-    nodes.forEach(function (n) { drawNode(layerNodes, n, uid, dir); });
-
-    var all = nodes.slice();
-    (data.groups || []).forEach(function (g) { if (g._rect) all.push({ x: g._rect[0], y: g._rect[1], w: g._rect[2], h: g._rect[3] }); });
-    var b = bounds(all), pad = 50;
-    var cam = new Camera(svgEl, [b[0] - pad, b[1] - pad, b[2] + pad * 2, b[3] + pad * 2]);
-    var panel = Panel(container, function () { clearSelection(true); });
-    var caption = Caption(container);
-    var steps = Array.isArray(data.steps) ? data.steps : [];
-    var stepNow = steps.length > 1 ? addStepMarkers(container, steps.length - 1) : function () { return 0; };
-    var selected = null;
-
-    function nodeEls(id) { return layerNodes.querySelector('[data-id="' + CSS.escape(id) + '"]'); }
-
-    function setFocus(focusIds, flowKeys) {
-      var focus = focusIds && focusIds.length ? new Set(focusIds) : null;
-      var flow = flowKeys ? new Set(flowKeys) : null;
-      container.classList.toggle('has-focus', !!focus);
-      layerNodes.querySelectorAll(':scope > .dg-node').forEach(function (g) {
-        g.classList.toggle('is-focus', !!focus && focus.has(g.getAttribute('data-id')));
-      });
-      layerEdges.querySelectorAll(':scope > .dg-edge').forEach(function (g) {
-        var e = edges[Number(g.getAttribute('data-idx'))];
-        var on = !!focus && focus.has(e.from) && focus.has(e.to);
-        var flowing = flow ? flow.has(e.key) : !!e.flow;
-        g.classList.toggle('is-focus', on || (!!flow && flow.has(e.key)));
-        g.classList.toggle('is-flowing', flowing && !IS_PRINT);
-      });
-    }
-
-    function openNode(n, animate) {
-      layerNodes.querySelectorAll('.dg-node.is-open').forEach(function (g) { g.classList.remove('is-open'); });
-      if (!n) return cam.reset(animate);
-      var g = nodeEls(n.id);
-      if (n.children && g) g.classList.add('is-open');
-      return cam.fit([n.x, n.y, n.w, n.h], animate);
-    }
-
-    function applyStep(animate) {
-      selected = null;
-      panel.hide();
-      var st = steps[stepNow()] || {};
-      setFocus(st.focus, st.flow);
-      caption.set(st.note);
-      var z = st.zoom && byId[st.zoom];
-      openNode(z || null, animate);
-      if (st.select && byId[st.select]) showDetail(byId[st.select]);
-    }
-
-    function neighbors(id) {
-      var set = [id];
-      edges.forEach(function (e) { if (e.from === id) set.push(e.to); if (e.to === id) set.push(e.from); });
-      return set;
-    }
-
-    function showDetail(n) {
-      if (n.children && !n.detail) return; // 中身を持つノードの sub は「クリックで…」の案内なので出さない
-      if (n.detail || n.sub) panel.show(String(n.label).replace(/\n/g, ' '), n.detail || esc(n.sub));
-    }
-
-    function select(id) {
-      var n = byId[id];
-      if (!n) return;
-      if (selected === id) { clearSelection(true); return; }
-      selected = id;
-      setFocus(neighbors(id), edges.filter(function (e) { return e.from === id || e.to === id; }).map(function (e) { return e.key; }));
-      if (zoomMode || n.children) openNode(n, true);
-      showDetail(n);
-    }
-
-    function clearSelection(animate) {
-      if (!selected && panel && container.querySelector('.dg-panel').hidden) return false;
-      applyStep(animate);
-      return true;
-    }
-
-    layerNodes.addEventListener('click', function (ev) {
-      var g = ev.target.closest('.dg-node[data-id]');
-      if (!g) return;
-      ev.stopPropagation();
-      var kids = g.closest('.dg-children');
-      if (kids) { // 開いている詳細図の中のノード → その説明を表示
-        if (kids.closest('.dg-node.is-open') && g._node) showDetail(g._node);
-        return;
-      }
-      select(g.getAttribute('data-id'));
-    });
-    svgEl.addEventListener('click', function () { if (selected) clearSelection(true); });
-
-    instances.push({ container: container, reset: function () { return selected ? clearSelection(true) : false; } });
-    onSlideState(container, function () { applyStep(true); }, function () { selected = null; });
-    if (IS_PRINT) { setFocus(null, null); cam.reset(false); } else applyStep(false);
+    if (needsDrill(data) || container.hasAttribute('data-map')) { renderDrill(container, data); return; }
+    // そのほかは、番号と説明を添える形で描く (diagram-flow.js)
+    var inside = data.nodes.some(function (n) { return n.children && n.children.nodes && n.children.nodes.length; });
+    var made = window.JhFigures[inside ? 'nested' : 'flow'](container, data, kit);
+    instances.push({ container: container, reset: made.reset, back: made.back });
   }
 
   /** 線 p1→p2 (bend: 曲げる量。0 で直線) が、端以外のノードに何回かかるか */
@@ -764,28 +636,6 @@
     return g;
   }
 
-  function drawNode(layer, n, uid, dir) {
-    var g = s('g', { class: 'dg-node' + (n.kind ? ' is-' + n.kind : '') + (n.accent ? ' is-accent' : '') + (n.children ? ' has-children' : '') + (n.detail ? ' has-detail' : ''), 'data-id': n.id }, layer);
-    g._node = n;
-    drawShape(g, n);
-    var cx = n.x + n.w / 2;
-    if (n.children) {
-      var lt = s('text', { x: cx, y: n.y + 46, class: 'dg-label' }, g);
-      lt.textContent = String(n.label).replace(/\n/g, ' ');
-      var hint = s('text', { x: cx, y: n.y + n.h - 26, class: 'dg-hint' }, g);
-      hint.textContent = n.sub || 'クリックで詳細';
-      drawChildren(g, n, uid, dir);
-    } else {
-      var t = s('text', { x: cx, y: n.y + n.h / 2 + (n.sub ? -12 : 0), class: 'dg-label' }, g);
-      setLines(t, n.label, 36);
-      if (n.sub) {
-        var st = s('text', { x: cx, y: n.y + n.h / 2 + 30, class: 'dg-sub' }, g);
-        st.textContent = n.sub;
-      }
-    }
-    if (n.detail && !n.children) s('circle', { cx: n.x + n.w - 18, cy: n.y + 18, r: 7, class: 'dg-detail-mark' }, g);
-  }
-
   function drawShape(g, n) {
     if (n.kind === 'db') {
       var ry = 22;
@@ -798,25 +648,15 @@
 
   // ------------------------------------------------------------------
   // 多段の入れ子 (.diagram の階層マップ)
-  //   入れ子が 2 段以上・別の階層のノードを結ぶ矢印・"drill": true のときに使う。
+  //   状態遷移図 (kind: state)・表の関連 (relations)・流れの選択 (flows)・pan のときに使う。
   //   中身を持つノードをクリックすると、その階層の図を描き直す (深さに制限がなく、文字の大きさが変わらない)。
   //   矢印はどの階層のノード同士でも結べ、表示中の階層では「見えている祖先」同士の矢印に集約する。
   //   外とつながる部品は、外側のノードを画面の端 (境界ノード) に出して矢印を引く。
   // ------------------------------------------------------------------
   function needsDrill(data) {
-    if (data.drill || (Array.isArray(data.flows) && data.flows.length) || Array.isArray(data.relations)) return true;
+    if (data.pan || data.simulate || (Array.isArray(data.flows) && data.flows.length) || Array.isArray(data.relations)) return true;
     var json = JSON.stringify(data.nodes);
-    if (json.indexOf('"kind":"table"') >= 0 || json.indexOf('"kind":"state"') >= 0) return true; // テーブル (ER 図)・状態遷移図は階層マップで描く
-    var top = {}, nested = {};
-    data.nodes.forEach(function (n) { top[n.id] = true; });
-    var deep = false;
-    data.nodes.forEach(function (n) {
-      ((n.children && n.children.nodes) || []).forEach(function (c) {
-        nested[c.id] = true;
-        if (c.children && c.children.nodes && c.children.nodes.length) deep = true;
-      });
-    });
-    return deep || (data.edges || []).some(function (e) { return (!top[e.from] && nested[e.from]) || (!top[e.to] && nested[e.to]); });
+    return json.indexOf('"kind":"table"') >= 0 || json.indexOf('"kind":"state"') >= 0; // テーブル (ER 図)・状態遷移図
   }
 
   function renderDrill(container, data) {
@@ -925,7 +765,7 @@
 
     function drillNode(id, boundary) {
       var it = info[id], raw = it.raw, hasKids = it.kids.length > 0 && !boundary;
-      var n = normNode(Object.assign({}, raw, { children: null }), false);
+      var n = normNode(raw);
       n.hasKids = hasKids;
       n.boundary = !!boundary;
       if (boundary && it.parent) n.sub = info[it.parent].label; // どの中の部品かを示す
@@ -1664,25 +1504,6 @@
     if (IS_PRINT) { draw('', false); setFocus(null, null); } else applyStep(false);
   }
 
-  /** 入れ子の詳細図: 親ノードの中に縮小して描き、ズームすると見えるようにする */
-  function drawChildren(parentG, parent, uid, dir) {
-    var c = parent.children;
-    var kids = c.nodes.map(function (n) { return normNode(n, true); });
-    var kEdges = (c.edges || []).map(function (e, i) { return Object.assign({ key: e.from + '->' + e.to, idx: i }, e); });
-    if (kids.some(function (n) { return !n._fixed; })) autoLayout(kids, kEdges, c.direction === 'TB' ? 'TB' : dir, 120, 50);
-    var b = bounds(kids);
-    var inner = [parent.x + 30, parent.y + 80, parent.w - 60, parent.h - 140];
-    var k = Math.min(inner[2] / b[2], inner[3] / b[3], 1);
-    var tx = inner[0] + (inner[2] - b[2] * k) / 2 - b[0] * k, ty = inner[1] + (inner[3] - b[3] * k) / 2 - b[1] * k;
-    // 全体表示では薄く見せ、ズームすると読める大きさになる (縮小表示中の文字は検査の対象外)
-    var g = s('g', { class: 'dg-children allow-small', transform: 'translate(' + tx + ' ' + ty + ') scale(' + k + ')' }, parentG);
-    var byId = {};
-    kids.forEach(function (n) { byId[n.id] = n; });
-    drawEdges(s('g', { class: 'dg-edges' }, g), kEdges, byId, uid);
-    var ng = s('g', { class: 'dg-nodes' }, g);
-    kids.forEach(function (n) { drawNode(ng, n, uid, dir); });
-  }
-
   // ------------------------------------------------------------------
   // ER 図 (.er-diagram)
   // ------------------------------------------------------------------
@@ -2116,6 +1937,14 @@
   document.querySelectorAll('.chart').forEach(function (el) { safe(renderChart, el); });
   document.querySelectorAll('.compare').forEach(function (el) { safe(renderCompare, el); });
   document.querySelectorAll('.terminal').forEach(function (el) { safe(renderTerminal, el); });
+
+  // 文書では、どの図も拡大縮小できるようにする (流れの図は diagram-flow.js が付ける。グラフは数字を読むものなので付けない)
+  if (window.JhZoom) {
+    document.querySelectorAll('.diagram, .er-diagram, .seq-diagram').forEach(function (el) {
+      var svg = el.classList.contains('has-panzoom') ? null : el.querySelector(':scope > .dg-svg'), zoom = svg && window.JhZoom(svg, el);
+      if (zoom) el.addEventListener('dg:change', zoom.drop); // 階層を移ると、図の範囲が変わる
+    });
+  }
 
   /**
    * 図の監査。スライドと文書の両方から呼ぶ。{ type, container, message } の並びを返す

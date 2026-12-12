@@ -5,6 +5,7 @@
   "variants": [],
   "caption": "figure",
   "runtime": [
+    "zoom",
     "iso",
     "sysmap"
   ],

@@ -21,6 +21,12 @@ export function sectionLabel(number, depth, numbering) {
  *   map: id → 番号。label は見出しに出す番号、ref は [](#id) で置き換わる文字
  *   sections: 目次の木 { id, title, label, depth, children }
  */
+/** 題の中の参照 [文字](#id)・[](#id) を、ただの文字にする (題・目次・一覧ではリンクにしない)。指す先がなければ、空のかっこごと消す */
+export function plainTitle(title, refOf = () => null) {
+  return String(title ?? '').replace(/\[([^\]]*)\]\(#([a-z0-9][a-z0-9-]*)\)/g, (_, text, id) => text || refOf(id) || '')
+    .replace(/\s*[(（]\s*[)）]/g, '').trim();
+}
+
 export function computeNumbers(doc, catalog, { numbering = 'decimal' } = {}) {
   const map = new Map();
   const counters = { figure: 0, table: 0 };
@@ -76,5 +82,16 @@ export function computeNumbers(doc, catalog, { numbering = 'decimal' } = {}) {
       visit(b.items, '');
     }
   });
+  // 図表の番号が決まってから、章の題の中の参照を文字にする
+  const tidy = (list) => list.forEach((n) => {
+    if (n.title.includes('](#')) {
+      const title = plainTitle(n.title, (id) => map.get(id)?.ref ?? null);
+      const own = map.get(n.id);
+      map.set(n.id, { ...own, title, ref: own.ref === `「${n.title}」` ? `「${title}」` : own.ref });
+      n.title = title;
+    }
+    tidy(n.children);
+  });
+  tidy(sections);
   return { map, sections };
 }

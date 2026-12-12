@@ -1,6 +1,8 @@
 /*!
- * 関連図・流れの図 (.diagram で、入れ子・ズーム・階層マップを使わないもの) の描画。
- * diagrams.js が window.JhFigures.flow(container, data, kit) を呼ぶ
+ * 関連図・流れの図 (.diagram) の描画。状態遷移図・表の関連・流れの選択 (flows) だけは diagrams.js の階層マップで描く。
+ * diagrams.js が window.JhFigures.flow(container, data, kit) か nested(…) を呼ぶ
+ *   flow   1 枚の図
+ *   nested 中に図を持つ箱 (children) がある図。箱を押すと中の図に替わり、上のパンくずで戻る。1 つの階層を flow で描く
  *   - 箱は小さく、線は細い直角 (角を丸める)。種類の小さな絵 (icon / kind) を添える
  *   - 説明のある流れ (steps の note、または edges の note) には線に番号を付け、図の下に番号順の説明を並べる。
  *     順番のない関連図 (説明がないもの) には番号を付けず、線のラベルだけを出す
@@ -60,7 +62,12 @@
     return Math.min(3, Object.keys(n).reduce(function (m, k) { return Math.max(m, n[k]); }, 1));
   }
 
-  function flow(container, data, kit) {
+  function turn(data) { return Object.assign({}, data, { direction: data.direction === 'TB' ? 'LR' : 'TB' }); }
+  function more(opt, turned) { return Object.assign({}, opt, { turned: turned }); }
+
+  /** opt: { enter(id) 中の図を開く・外の箱へ行く、hold = true ならスライドのステップを呼ぶ側が進める } */
+  function flow(container, data, kit, opt) {
+    opt = opt || {};
     var s = kit.s, h = kit.h, tw = kit.textWidth, uid = 'fl' + (++seq);
     var dir = data.direction === 'TB' ? 'TB' : 'LR', tb = dir === 'TB';
     container.classList.add('dg', 'is-flowlist');
@@ -71,7 +78,7 @@
       var lines = String(n.label == null ? n.id : n.label).split('\n'), icon = ICONS[n.icon] ? n.icon : KIND_ICON[n.kind] || '';
       var w = Math.max.apply(null, lines.map(function (l) { return tw(l, 14); }).concat([tw(n.sub || '', 12)]));
       return {
-        id: String(n.id), lines: lines, sub: n.sub || '', detail: n.detail || '', kind: n.kind || '', accent: !!n.accent, icon: icon,
+        id: String(n.id), lines: lines, sub: n.sub || '', detail: n.detail || '', kind: n.kind || '', accent: !!n.accent, icon: icon, kids: n._kids || 0, out: !!n._out,
         w: Math.max(96, Math.ceil(w) + (icon ? 50 : 30)), h: 22 + lines.length * 18 + (n.sub ? 18 : 0),
         // 座標を書いた図は、前の大きさ (箱が 260×110 ほど) で書かれているので縮める
         x: n.x != null ? n.x * 0.5 : n.x, y: n.y != null ? n.y * 0.5 : n.y, _fixed: n.x != null && n.y != null,
@@ -82,17 +89,18 @@
     var edges = (data.edges || []).map(function (e, i) { return { e: e, idx: i, a: byId[e.from], b: byId[e.to], key: e.from + '->' + e.to, nos: [] }; }).filter(function (e) { return e.a && e.b && e.a !== e.b; });
 
     // ---- 番号と説明 -------------------------------------------------------------
-    var items = [];
+    var items = [], intro = [];
     (data.steps || []).forEach(function (st, i) {
-      var keys = Array.isArray(st.flow) ? st.flow : null, focus = st.focus || [];
-      if (!st.note || !(keys && keys.length || focus.length)) return;
+      var keys = Array.isArray(st.flow) ? st.flow : null, focus = st.focus || (st.zoom != null ? [String(st.zoom)] : []), field = st._field || 'data.steps.' + i + '.note', at = st._step != null ? st._step : i;
+      if (!st.note) return;
+      if (!(keys && keys.length || focus.length)) { intro.push({ text: st.note, field: field }); return; } // どこも指さない説明は、図の前置き
       var on = edges.filter(function (e) { return keys ? keys.indexOf(e.key) >= 0 : focus.indexOf(e.a.id) >= 0 && focus.indexOf(e.b.id) >= 0; });
-      items.push({ text: st.note, field: 'data.steps.' + i + '.note', edges: on, nodes: focus.slice(), step: i });
+      items.push({ text: st.note, field: field, edges: on, nodes: focus.slice(), step: at });
     });
     if (!items.length) {
       var noted = edges.filter(function (e) { return e.e.note; });
       (noted.length ? noted : data.numbered ? edges : []).forEach(function (e) {
-        items.push({ text: e.e.note || e.e.label || e.a.lines.join(' ') + ' → ' + e.b.lines.join(' '), field: e.e.note ? 'data.edges.' + e.idx + '.note' : null, edges: [e], nodes: [] });
+        items.push({ text: e.e.note || e.e.label || e.a.lines.join(' ') + ' → ' + e.b.lines.join(' '), field: e.e.note ? e.e._field || 'data.edges.' + e.idx + '.note' : null, edges: [e], nodes: [] });
       });
     }
     items.forEach(function (it, i) { it.edges.forEach(function (e) { e.nos.push(i + 1); }); });
@@ -100,8 +108,9 @@
     // ---- 配置 ----------------------------------------------------------------
     var label = function (e) { return e.e.label ? String(e.e.label).replace(/\n/g, ' ') : ''; };
     var widest = Math.max.apply(null, edges.map(function (e) { return label(e) ? tw(label(e), 12) : 0; }).concat([0]));
+    var ws = nodes.map(function (n) { return n.w; }), bulge = widest ? Math.min(40, (Math.max.apply(null, ws) - Math.min.apply(null, ws)) / 2) : 0; // 同じ列の幅の広い箱が、線の場所に食い込む分
     if (!fixed || nodes.some(function (n) { return !n._fixed; })) {
-      kit.autoLayout(nodes, forward(nodes, edges).map(function (e) { return e.e; }), dir, tb ? 68 : Math.max(GAP, widest + STUB * 2 + 14 + (fanOut(edges) - 1) * LANE), data.gapCross ? data.gapCross * 0.45 : CROSS);
+      kit.autoLayout(nodes, forward(nodes, edges).map(function (e) { return e.e; }), dir, tb ? 68 : Math.max(GAP, widest + bulge + STUB * 2 + 14 + (fanOut(edges) - 1) * LANE), data.gapCross ? data.gapCross * 0.45 : CROSS);
     }
 
     // ---- 線の道筋。進む向き (main) と横の向き (cross) で考え、最後に x・y へ直す -----------------
@@ -154,7 +163,31 @@
       }
       e.d = rounded(e.rev ? pts.slice().reverse() : pts);
       e.at = seg ? P((seg[0] + seg[1]) / 2, seg[2]) : [(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2];
+      e.seg = seg; e.pts = pts;
       e.flat = seg ? !tb : tb; // 番号とラベルを置く所で、線が横向きか
+    });
+
+    // ラベルと番号: 区間の真ん中で箱・ほかのラベル・ほかの線に重なるなら、区間に沿ってずらす (どこでも重なるなら、一番ましな所)
+    var taken = nodes.map(function (n) { return [n.x - 2, n.y - 2, n.x + n.w + 2, n.y + n.h + 2]; });
+    function spot(e, at, below) { // ラベルと番号を at に置いたときの外枠 (below: 横向きの線の下側に置く)
+      var w = label(e) ? tw(label(e), 12) : 0, no = e.nos.length ? 11 : 0;
+      return e.flat ? [at[0] - Math.max(w / 2, no), at[1] - (below ? no || 2 : no ? 25 : 19), at[0] + Math.max(w / 2, no), at[1] + (below ? (no ? 25 : 19) : no || 2)] : [at[0] - (no || 2), at[1] - 9, at[0] + no + 8 + w, at[1] + 9];
+    }
+    edges.forEach(function (e) {
+      if (!e.seg || e.rev || !label(e) && !e.nos.length) return;
+      var tries = [];
+      (e.flat ? [false, true] : [false]).forEach(function (below) { [0.5, 0.35, 0.65, 0.22, 0.78].forEach(function (t) { tries.push([P(e.seg[0] + (e.seg[1] - e.seg[0]) * t, e.seg[2]), below]); }); });
+      var least = Infinity;
+      tries.forEach(function (way) {
+        var b = spot(e, way[0], way[1]), bad = 0;
+        function over(x1, y1, x2, y2) { return b[0] < x2 && b[2] > x1 && b[1] < y2 && b[3] > y1; }
+        taken.forEach(function (q) { if (over(q[0], q[1], q[2], q[3])) bad += 10; });
+        edges.forEach(function (o) {
+          if (o !== e) for (var i = 1; i < o.pts.length; i++) { var p = o.pts[i - 1], q = o.pts[i]; if (over(Math.min(p[0], q[0]) - 1, Math.min(p[1], q[1]) - 1, Math.max(p[0], q[0]) + 1, Math.max(p[1], q[1]) + 1)) bad++; }
+        });
+        if (bad < least) { least = bad; e.at = way[0]; e.below = way[1]; }
+      });
+      taken.push(spot(e, e.at, e.below));
     });
 
     // ---- 大きさ ----------------------------------------------------------------
@@ -166,13 +199,17 @@
       var b = kit.bounds(m);
       return { label: g.label || '', x: b[0] - 14, y: b[1] - (g.label ? 30 : 14), w: b[2] + 28, h: b[3] + (g.label ? 44 : 28) };
     }).filter(Boolean);
-    nodes.forEach(function (n) { grow(n.x, n.y, n.x + n.w, n.y + n.h); });
+    nodes.forEach(function (n) { grow(n.x, n.y - (n.kids ? 9 : 0), n.x + n.w + (n.kids ? 7 : 0), n.y + n.h + (n.kids ? 4 : 0)); });
     groups.forEach(function (g) { grow(g.x, g.y, g.x + g.w, g.y + g.h); });
     edges.forEach(function (e) {
       var w = label(e) ? tw(label(e), 12) / 2 + 4 : 10;
-      if (e.flat) grow(e.at[0] - w, e.at[1] - 26, e.at[0] + w, e.at[1] + (e.rev ? 26 : 11)); else grow(e.at[0] - 11, e.at[1] - 11, e.at[0] + 18 + w * 2, e.at[1] + 11);
+      if (e.flat) grow(e.at[0] - w, e.at[1] - 26, e.at[0] + w, e.at[1] + (e.rev || e.below ? 26 : 11)); else grow(e.at[0] - 11, e.at[1] - 11, e.at[0] + 18 + w * 2, e.at[1] + 11);
     });
     var pad = 4, W = x2 - x1 + pad * 2, H = y2 - y1 + pad * 2;
+    // 収めると文字が小さくなる図は、並べる向きを替えて試し、大きく出せるほうにする。文書は幅だけ、スライドは 1 枚の残り (目安) に収める
+    var slide = !!container.closest('.slide'), room = fixed ? 0 : slide ? 1700 : container.clientWidth, fit = room ? Math.min(slide ? 2 : 1, room / W, slide ? 560 / H : 1) : 1;
+    if (!opt.turned && fit < (slide ? 1.3 : 0.85)) return flow(container, turn(data), kit, more(opt, { fit: fit, high: H }));
+    if (opt.turned && opt.turned !== 'back' && (fit < opt.turned.fit * 1.15 || !slide && H > Math.max(900, opt.turned.high * 1.5))) return flow(container, turn(data), kit, more(opt, 'back'));
     var svg = s('svg', { class: 'dg-svg', viewBox: [x1 - pad, y1 - pad, W, H].join(' '), preserveAspectRatio: 'xMidYMid meet', role: 'img', 'aria-label': data.title || '図' }, null);
     container.insertBefore(svg, container.firstChild);
     if (!container.closest('.slide')) svg.style.width = Math.ceil(W) + 'px';
@@ -189,7 +226,7 @@
     });
     var edgeLayer = s('g', { class: 'dg-edges' }, svg), nodeLayer = s('g', { class: 'dg-nodes' }, svg);
     edges.forEach(function (e) {
-      var g = e.g = s('g', { class: 'dg-edge' + (e.e.style === 'dashed' ? ' is-dashed' : ''), 'data-idx': e.idx }, edgeLayer);
+      var g = e.g = s('g', { class: 'dg-edge' + (e.e.style === 'dashed' ? ' is-dashed' : ''), 'data-idx': e.e._idx === undefined ? e.idx : e.e._idx }, edgeLayer);
       e.line = s('path', { class: 'dg-edge-line', d: e.d, 'marker-end': 'url(#' + uid + 'n)', 'marker-start': e.e.both ? 'url(#' + uid + 'n)' : null }, g);
       s('path', { class: 'fl-pulse', d: e.d, pathLength: 100 }, g);
       s('path', { class: 'dg-edge-hit', d: e.d }, g);
@@ -198,21 +235,29 @@
         s('rect', { class: 'fl-no', x: e.at[0] - bw / 2, y: e.at[1] - 9, width: bw, height: 18, rx: 9 }, g);
         s('text', { class: 'fl-no-text', x: e.at[0], y: e.at[1] + 4 }, g).textContent = no;
       }
-      if (label(e)) s('text', { class: 'dg-edge-label', x: e.flat ? e.at[0] : e.at[0] + (no ? bw / 2 + 6 : 8), y: !e.flat ? e.at[1] + 4 : e.rev ? e.at[1] + (no ? 22 : 16) : e.at[1] - (no ? 13 : 7), 'text-anchor': e.flat ? 'middle' : 'start' }, g).textContent = label(e);
+      if (label(e)) s('text', { class: 'dg-edge-label', x: e.flat ? e.at[0] : e.at[0] + (no ? bw / 2 + 6 : 8), y: !e.flat ? e.at[1] + 4 : e.rev || e.below ? e.at[1] + (no ? 22 : 16) : e.at[1] - (no ? 13 : 7), 'text-anchor': e.flat ? 'middle' : 'start' }, g).textContent = label(e);
     });
     nodes.forEach(function (n) {
-      var g = n.g = s('g', { class: 'dg-node' + (n.kind ? ' is-' + n.kind : '') + (n.accent ? ' is-accent' : '') + (n.detail ? ' has-detail' : ''), 'data-id': n.id, tabindex: 0, role: 'button' }, nodeLayer);
+      var g = n.g = s('g', { class: 'dg-node' + (n.kind ? ' is-' + n.kind : '') + (n.accent ? ' is-accent' : '') + (n.detail ? ' has-detail' : '') + (n.kids ? ' has-inside' : '') + (n.out ? ' is-outside' : ''), 'data-id': n.id, tabindex: 0, role: 'button' }, nodeLayer);
+      if (n.kids) s('rect', { class: 'fl-behind', x: n.x + 4, y: n.y + 4, width: n.w, height: n.h, rx: 8 }, g); // 重なった箱 = 中に図がある
       s('rect', { class: 'dg-shape', x: n.x, y: n.y, width: n.w, height: n.h, rx: 8 }, g);
       var tx = n.icon ? n.x + 37 : n.x + n.w / 2;
       if (n.icon) { var ic = s('g', { class: 'fl-icon', transform: 'translate(' + (n.x + 12) + ' ' + (n.y + n.h / 2 - 8) + ')' }, g); ic.innerHTML = ICONS[n.icon]; }
       var t = s('text', { class: 'dg-label' + (n.icon ? ' is-left' : ''), x: tx, y: n.y + 11 + 14 }, g);
       n.lines.forEach(function (l, i) { s('tspan', { x: tx, dy: i ? 18 : 0 }, t).textContent = l; });
       if (n.sub) s('text', { class: 'dg-sub' + (n.icon ? ' is-left' : ''), x: tx, y: n.y + 11 + n.lines.length * 18 + 12 }, g).textContent = n.sub;
-      if (n.detail) s('circle', { class: 'dg-detail-mark', cx: n.x + n.w - 9, cy: n.y + 9, r: 3 }, g);
+      if (n.kids) {
+        var tag = '中に ' + n.kids, gw = tw(tag, 11) + 14;
+        s('rect', { class: 'fl-inside', x: n.x + n.w - gw + 6, y: n.y - 9, width: gw, height: 18, rx: 9 }, g);
+        s('text', { class: 'fl-inside-text', x: n.x + n.w - gw / 2 + 6, y: n.y + 4 }, g).textContent = tag;
+      } else if (n.detail) s('circle', { class: 'dg-detail-mark', cx: n.x + n.w - 9, cy: n.y + 9, r: 3 }, g);
     });
 
     // ---- 説明の並び --------------------------------------------------------------
-    var list = null, hosted = window.top !== window;
+    var list = null, hosted = window.top !== window, owner = container.closest('[data-jh-id]');
+    // エディタの中では、説明の文をその場で直せるようにする (ブラウザだけのときは、図のデータを直せないので付けない)
+    function editable(el, field) { if (hosted && field && owner) { el.setAttribute('data-jh-id', owner.getAttribute('data-jh-id')); el.setAttribute('data-jh-field', field); } }
+    intro.forEach(function (it) { var p = h('p', 'fl-intro', container); p.textContent = it.text; editable(p, it.field); });
     if (items.length) {
       list = h('ol', 'fl-list' + (items.length < 4 || items.some(function (it) { return it.text.length > 34; }) ? ' is-one' : ''), container);
       items.forEach(function (it, i) {
@@ -222,9 +267,7 @@
         h('span', 'fl-list-no', li).textContent = i + 1;
         var tx = h('span', null, li);
         tx.textContent = it.text;
-        // エディタの中では、説明の文をその場で直せるようにする (ブラウザだけのときは、図のデータを直せないので付けない)
-        var owner = container.closest('[data-jh-id]');
-        if (hosted && it.field && owner) { tx.setAttribute('data-jh-id', owner.getAttribute('data-jh-id')); tx.setAttribute('data-jh-field', it.field); }
+        editable(tx, it.field);
       });
     }
     var panel = kit.Panel(container, function () { show(null); });
@@ -248,6 +291,7 @@
     }
     function pickItem(it) { if (chosen === it) show(null); else show(it, it.edges, it.nodes); }
     function pickNode(n) {
+      if (opt.enter && (n.kids || n.out)) { opt.enter(n.id); return; }
       if (chosen === n) { show(null); return; }
       show(n, edges.filter(function (e) { return e.a === n || e.b === n; }), [n.id]);
       if (n.detail) panel.show(n.lines.join(' '), n.detail);
@@ -269,17 +313,131 @@
 
     // ---- スライドのステップ (steps)。文書では最初から全体を見せる --------------------------------
     var steps = data.steps || [];
-    if (container.closest('.slide') && steps.length > 1 && !kit.isPrint) {
+    /** ステップ i (data.steps の番号) の説明と線を目立たせる */
+    function step(i) { var it = items.filter(function (x) { return x.step === i; })[0]; if (it) show(it, it.edges, it.nodes); else show(null); }
+    if (window.JhZoom) window.JhZoom(svg, container, { grow: true });
+    if (opt.hold) show(null);
+    else if (container.closest('.slide') && steps.length > 1 && !kit.isPrint) {
       var now = kit.addStepMarkers(container, steps.length - 1);
-      var apply = function () {
-        var i = now(), it = items.filter(function (x) { return x.step === i; })[0];
-        if (it) show(it, it.edges, it.nodes); else show(null);
-      };
+      var apply = function () { step(now()); };
       kit.onSlideState(container, apply, function () { show(null); });
       apply();
     } else show(null);
-    return { reset: function () { if (chosen == null) return false; show(null); return true; } };
+    return { step: step, reset: function () { if (chosen == null) return false; show(null); return true; } };
   }
 
-  (window.JhFigures = window.JhFigures || {}).flow = flow;
+  /** 中に図を持つ箱がある図。階層ごとに、そこから見える箱と線にまとめて flow で描く */
+  function nested(container, data, kit) {
+    var h = kit.h, info = { '': { kids: [], box: data, parent: null } }, edges = [];
+    (function read(box, parent, path) {
+      box.nodes.forEach(function (n, i) {
+        var id = String(n.id), inner = n.children && n.children.nodes && n.children.nodes.length ? n.children : null;
+        info[id] = { raw: n, parent: parent, kids: [], box: inner };
+        info[parent].kids.push(id);
+        if (inner) read(inner, id, path + '.nodes.' + i + '.children');
+      });
+      (box.edges || []).forEach(function (e, i) { edges.push({ raw: e, from: String(e.from), to: String(e.to), field: path + '.edges.' + i + '.note', idx: parent === '' ? i : null }); });
+    })(data, '', 'data');
+    edges = edges.filter(function (e) { return info[e.from] && info[e.to]; });
+
+    /** id とその外側の箱 (一番外は '') */
+    function chain(id) { var out = []; for (var x = id; x != null; x = info[x].parent) out.push(x); return out; }
+    /** 階層 p で id を表す箱: 中にあればそれを含む箱、外なら、p を含まない一番大きい箱。p 自身を含む箱なら null */
+    function shown(id, p) {
+      if (!info[id]) return null;
+      var up = chain(p);
+      for (var x = id; x != null && x !== ''; x = info[x].parent) if (up.indexOf(info[x].parent) >= 0) return up.indexOf(x) >= 0 ? null : x;
+      return null;
+    }
+    function inside(id, p) { return info[id] && id !== p && chain(id).indexOf(p) >= 0; }
+
+    function level(p) {
+      var box = info[p].box, ids = info[p].kids.slice(), out = {}, pairs = {}, order = [];
+      edges.forEach(function (e) {
+        if (!inside(e.from, p) && !inside(e.to, p)) return; // この階層の外の話
+        var a = shown(e.from, p), b = shown(e.to, p);
+        if (!a || !b || a === b) return;
+        [a, b].forEach(function (x) { if (ids.indexOf(x) < 0) { ids.push(x); out[x] = true; } });
+        var k = a + '->' + b;
+        if (!pairs[k]) { pairs[k] = { from: a, to: b, list: [] }; order.push(k); }
+        pairs[k].list.push(e);
+      });
+      var lines = order.map(function (k) {
+        var g = pairs[k], one = g.list.length === 1 ? g.list[0] : null, names = [];
+        g.list.forEach(function (e) { var l = e.raw.label; if (l && names.indexOf(String(l)) < 0) names.push(String(l)); });
+        return {
+          from: g.from, to: g.to, label: names.length > 2 ? names[0] + ' ほか' : names.join('・'), note: one ? one.raw.note : undefined, both: one ? one.raw.both : undefined,
+          style: g.list.every(function (e) { return e.raw.style === 'dashed'; }) ? 'dashed' : undefined, _field: one ? one.field : null, _idx: one ? one.idx : null,
+        };
+      });
+      var steps = (data.steps || []).map(function (st, i) {
+        var focus = st.focus || (st.zoom != null ? [st.zoom] : null), keys = Array.isArray(st.flow) ? st.flow : null;
+        var touched = (focus || []).concat([].concat.apply([], (keys || []).map(function (k) { return String(k).split('->'); }))).map(String);
+        if (p !== '' && !touched.some(function (id) { return inside(id, p); })) return null; // 中の図では、中の話だけを並べる
+        var uniq = function (list) { return list.filter(function (x, j) { return x && list.indexOf(x) === j; }); };
+        return {
+          note: st.note, _step: i, _field: 'data.steps.' + i + '.note',
+          focus: focus ? uniq(focus.map(function (id) { return shown(String(id), p); })) : undefined,
+          flow: keys ? uniq(keys.map(function (k) { var q = String(k).split('->'), a = shown(q[0], p), b = shown(q[1], p); return a && b && a !== b ? a + '->' + b : null; })) : undefined,
+        };
+      }).filter(Boolean);
+      return {
+        title: data.title, direction: box.direction || data.direction, groups: box.groups, gapCross: data.gapCross, numbered: p === '' ? data.numbered : undefined, edges: lines, steps: steps,
+        nodes: ids.map(function (id) {
+          var n = info[id].raw, o = {};
+          ['id', 'label', 'sub', 'detail', 'kind', 'icon', 'accent'].forEach(function (k) { o[k] = n[k]; });
+          if (!out[id] && !Object.keys(out).length) { o.x = n.x; o.y = n.y; } // 外の箱が加わる階層は、並べ直す
+          o._out = !!out[id];
+          o._kids = out[id] ? 0 : info[id].kids.length;
+          return o;
+        }),
+      };
+    }
+
+    container.classList.add('dg', 'is-flowlist', 'is-nested');
+    var crumbs = h('nav', 'fl-crumbs', container), cur = null, view = null, stage = null;
+    crumbs.setAttribute('aria-label', '図の階層');
+    function name(id) { return id === '' ? '全体' : String(info[id].raw.label == null ? id : info[id].raw.label).replace(/\n/g, ' '); }
+    function open(p) {
+      if (p === cur) return;
+      cur = p;
+      if (stage) stage.remove();
+      stage = h('div', 'fl-level', container);
+      view = flow(stage, level(p), kit, { hold: true, enter: function (id) { open(info[id].kids.length && inside(id, cur) ? id : info[id].parent); } });
+      crumbs.textContent = '';
+      crumbs.hidden = p === '';
+      chain(p).reverse().forEach(function (id, i, all) {
+        if (i) h('span', 'fl-crumb-sep', crumbs).textContent = '›';
+        var b = h('button', null, crumbs);
+        b.type = 'button';
+        b.textContent = name(id);
+        if (i === all.length - 1) b.setAttribute('aria-current', 'location');
+        else b.addEventListener('click', function (ev) { ev.stopPropagation(); open(id); });
+      });
+      var about = p !== '' && info[p].raw.detail;
+      if (about) { var d = h('span', 'fl-about', crumbs); d.innerHTML = about; } // detail は描画のときにエスケープ済み
+    }
+    open('');
+
+    // スライド: → キーで進み、at・zoom を書いたステップでは中の図へ移る
+    var steps = data.steps || [];
+    if (container.closest('.slide') && steps.length > 1 && !kit.isPrint) {
+      var now = kit.addStepMarkers(container, steps.length - 1);
+      var apply = function () {
+        var i = now(), at = steps[i].at != null ? steps[i].at : steps[i].zoom;
+        open(at != null && info[at] ? (info[at].kids.length ? String(at) : info[at].parent) : '');
+        view.step(i);
+      };
+      kit.onSlideState(container, apply, function () { open(''); });
+      apply();
+    }
+    return {
+      reset: function () { return view.reset(); },
+      back: function () { if (cur === '') return false; open(info[cur].parent); return true; },
+    };
+  }
+
+  window.JhFigures = window.JhFigures || {};
+  window.JhFigures.flow = flow;
+  window.JhFigures.nested = nested;
 })();

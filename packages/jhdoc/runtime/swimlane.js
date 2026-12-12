@@ -304,6 +304,6 @@
   }
 
   document.querySelectorAll('.swimlane').forEach(function (el) {
-    try { render(el); } catch (e) { console.error('[swimlane] 描画できません', e); }
+    try { render(el); if (window.JhZoom) window.JhZoom(el.querySelector('.sl-svg'), el, { grow: true }); } catch (e) { console.error('[swimlane] 描画できません', e); }
   });
 })();

@@ -143,7 +143,7 @@ css.textContent = [
   '#jh-host-ask:hover{background:#374151}',
   // 図の文字 (ノード・矢印のラベル) はクリックで直す。上に入力の枠を重ねる
   'html.jh-host-edit [data-jh-part] .dg-node text,html.jh-host-edit [data-jh-part] .dg-edge text{cursor:text}',
-  'html.jh-host-edit [data-jh-part] .dg-node:hover text,html.jh-host-edit [data-jh-part] .dg-edge:hover text{text-decoration:underline;text-decoration-color:rgba(37,99,235,.6)}',
+  'html.jh-host-edit [data-jh-part] .dg-node:hover text,html.jh-host-edit [data-jh-part] .dg-edge:hover text{fill:#2563eb}',
   '#jh-host-fedit{position:fixed;z-index:2147483647;display:none;box-sizing:border-box;min-width:120px;padding:3px 7px;border:2px solid #2563eb;border-radius:5px;background:#fff;color:#111;font:14px/1.4 system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.2);outline:none;text-align:center}',
   // 右クリックのメニュー
   '#jh-host-menu{position:fixed;z-index:2147483647;display:none;min-width:200px;padding:4px;border-radius:8px;background:#1f2937;color:#e5e7eb;box-shadow:0 8px 24px rgba(0,0,0,.3);font:13px/1.3 system-ui,sans-serif}',
