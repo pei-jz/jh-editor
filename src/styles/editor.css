@@ -2570,7 +2570,7 @@ body.theme-solarized-light .md-view-mode-toggle {
     align-items: center;
     gap: 8px;
     /* 右上に浮かぶ .cm-view-toolbar と重ならないよう、操作は左に寄せる */
-    padding: 5px 220px 5px 12px;
+    padding: 0 220px 0 6px;
     font-size: 12px;
     color: var(--text-secondary);
     background: var(--header-bg);
@@ -2604,6 +2604,22 @@ body.theme-solarized-light .md-view-mode-toggle {
     border-color: var(--primary-color);
 }
 .deck-view-btn.icon-only { padding: 3px 8px; font-size: 14px; line-height: 1; }
+/* 操作バーの中: 枠も地もない平らなボタンを詰めて並べ、選んでいるものは下の線で示す (枠の中のボタンは上の形のまま) */
+.deck-view-head { align-items: stretch; gap: 0; min-height: 32px; }
+.deck-view-head > :not(button) { align-self: center; }
+.deck-view-head > .deck-view-btn {
+    padding: 0 10px;
+    color: var(--text-secondary);
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: inset 0 0 0 transparent;
+}
+.deck-view-head > .deck-view-btn:hover:not(:disabled) { color: var(--text-color); background: var(--hover-color); }
+.deck-view-head > .deck-view-btn:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+.deck-view-head > .deck-view-btn.active { color: var(--primary-color); box-shadow: inset 0 -2px 0 var(--primary-color); }
+.deck-view-head > .deck-view-btn.primary { color: var(--primary-color); font-weight: 600; }
+.deck-view-head > .deck-view-sep { align-self: center; width: 1px; height: 16px; margin: 0 6px; background: var(--border-color); }
 .deck-view-body { flex: 1; min-height: 0; display: flex; }
 .deck-view-film {
     flex: 0 0 200px;
@@ -2880,8 +2896,8 @@ body.theme-solarized-light .md-view-mode-toggle {
     background: var(--bg-color-secondary, var(--bg-color));
 }
 .jhdoc-view-status { font-variant-numeric: tabular-nums; }
-.jhdoc-view-status.has-errors { color: var(--danger-color, #c0392b); border-color: var(--danger-color, #c0392b); }
-.jhdoc-view-status.has-warnings { color: var(--warning-color, #b7791f); }
+.deck-view-head > .jhdoc-view-status.has-errors { color: var(--danger-color, #c0392b); font-weight: 600; }
+.deck-view-head > .jhdoc-view-status.has-warnings { color: var(--warning-color, #b7791f); }
 .jhdoc-view-banner {
     padding: 5px 12px;
     font-size: 12px;
@@ -2956,7 +2972,7 @@ body.jhdoc-resizing-x, body.jhdoc-resizing-x * { cursor: col-resize !important; 
 /* 頼み (requests) の一覧: 残っているものは注意の色、済んだものは薄く */
 /* 書き出した HTML が古い */
 .jhdoc-view-head .is-stale::after { content: ''; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--warning-color, #b7791f); }
-.jhdoc-view-head .has-warnings { color: var(--warning-color, #b7791f); }
+.jhdoc-view-head > .deck-view-btn.has-warnings { color: var(--warning-color, #b7791f); }
 .jhdoc-request.is-open svg { color: var(--warning-color, #b7791f); }
 .jhdoc-request.is-done { opacity: 0.6; }
 .jhdoc-request-acts { flex: none; display: flex; gap: 4px; align-items: center; }

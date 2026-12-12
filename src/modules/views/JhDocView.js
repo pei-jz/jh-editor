@@ -117,7 +117,14 @@ export class JhDocView extends BaseView {
         this.lookBtn = this._button(t('Look'), 'settings', () => this._openLook(this.lookPanel.hidden),
             t('Theme, style options, part defaults and custom parts'));
 
-        head.append(this.statusBtn, undoBtn, redoBtn, this.editBtn, this.requestsBtn, this.lookBtn, this.compareBtn, this.exportBtn, sourceBtn);
+        // 状態 | 元に戻す | 直す・頼む・見る | 出す
+        const sep = () => {
+            const s = document.createElement('span');
+            s.className = 'deck-view-sep';
+            s.setAttribute('aria-hidden', 'true');
+            return s;
+        };
+        head.append(this.statusBtn, sep(), undoBtn, redoBtn, sep(), this.editBtn, this.requestsBtn, this.lookBtn, this.compareBtn, sep(), this.exportBtn, sourceBtn);
 
         this.banner = document.createElement('div');
         this.banner.className = 'jhdoc-view-banner';
