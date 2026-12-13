@@ -3,14 +3,11 @@
  *
  * Ctrl+Shift+E flips a tab between its text and another view of the same file:
  * Markdown blocks, the CSV table, the XML / JSON / HTML structure tree, a
- * jh-presentation deck's slides. The key was the only way there, and a key
+ * JH Doc's rendered document. The key was the only way there, and a key
  * nobody tells you about is a feature nobody has. The toolbar button, the
  * status bar and the key itself all ask this module, so they cannot disagree
  * about which files have a second view — the key's own extension list had
  * already drifted from a hand-copied twin once (see App.js).
- *
- * Pure: whether the file is a deck is passed in, so this stays free of the
- * deck library and can be tested on its own.
  */
 
 /** Files with a structure view besides their text. Markdown is decided by isMarkdownFile. */
@@ -25,7 +22,6 @@ export const VIEWS = {
     markdown: { label: 'Markdown View' },
     table: { label: 'Table View' },
     structure: { label: 'Structure View' },
-    deck: { label: 'Deck View' },
     jhdoc: { label: 'JH Doc View' },
 };
 
@@ -62,22 +58,18 @@ export function hasStructureView(file) {
  * the destination, never "toggle", so it says what a click will show.
  *
  * Null when there is nowhere to go — an Office or PDF preview has one view, a
- * plain .txt / .js has only its text, and Deck View already carries its own
- * "Source" button, which does more than flip (it lands on the slide's line).
+ * plain .txt / .js has only its text, and JH Doc View already carries its own
+ * "Source" button.
  *
  * @param {object} file   the tab
- * @param {object} [opts]
- * @param {boolean} [opts.isDeck]  the file is a jh-presentation deck
- * @returns {{ to: 'text'|'structure'|'deck'|'jhdoc', label: string } | null}
+ * @returns {{ to: 'text'|'structure'|'jhdoc', label: string } | null}
  */
-export function viewSwitchTarget(file, { isDeck = false } = {}) {
+export function viewSwitchTarget(file) {
     if (!file) return null;
     if (file.type === 'office' || file.type === 'pdf') return null;
-    if (file.viewMode === 'deck') return null;
     // JH Doc: text <-> the rendered document. JH Doc View has its own "Source"
-    // button, like Deck View, so it offers no way back from there.
+    // button, so it offers no way back from there.
     if (isJhDocName(file)) return file.viewMode === 'jhdoc' ? null : { to: 'jhdoc', label: VIEWS.jhdoc.label };
-    if (isDeck) return { to: 'deck', label: VIEWS.deck.label };
     if (!hasStructureView(file)) return null;
     if (file.viewMode === 'structure') return { to: 'text', label: VIEWS.text.label };
     return { to: 'structure', label: structureViewOf(file).label };
@@ -93,7 +85,6 @@ function structureViewOf(file) {
 /** The name of the view a tab is showing now, for the status bar. */
 export function currentViewLabel(file) {
     if (!file) return '';
-    if (file.viewMode === 'deck') return VIEWS.deck.label;
     if (file.viewMode === 'jhdoc') return VIEWS.jhdoc.label;
     if (file.viewMode !== 'structure') return VIEWS.text.label;
     return structureViewOf(file).label;

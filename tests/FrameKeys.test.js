@@ -63,9 +63,7 @@ describe('エディタの側', () => {
         expect(msg('Escape')).toBe(true);
         expect(isEditorFullScreen()).toBe(false);
     });
-    it('画面にある枠からでなければ受けない。スライドの発表中も受けない', () => {
+    it('画面にある枠からでなければ受けない', () => {
         expect(msg('F11', window)).toBe(false);
-        document.body.insertAdjacentHTML('beforeend', '<div class="deck-view presenting"></div>');
-        expect(msg('F11')).toBe(false);
     });
 });

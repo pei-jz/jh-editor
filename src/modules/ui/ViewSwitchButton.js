@@ -1,6 +1,5 @@
 import { t } from '../utils/I18n.js';
 import { icon } from './Icons.js';
-import { isDeckFile } from '../utils/DeckHost.js';
 import { viewSwitchTarget } from '../utils/ViewSwitch.js';
 
 /**
@@ -24,7 +23,7 @@ import { viewSwitchTarget } from '../utils/ViewSwitch.js';
  * @param {string} [opts.cls]  extra class names
  */
 export function createViewSwitchButton(file, { cls = '' } = {}) {
-    const target = viewSwitchTarget(file, { isDeck: file && file.viewMode === 'text' && isDeckFile(file) });
+    const target = viewSwitchTarget(file);
     if (!target) return null;
     const btn = document.createElement('button');
     btn.type = 'button';

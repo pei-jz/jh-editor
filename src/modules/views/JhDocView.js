@@ -4,7 +4,7 @@ import { BaseView } from './BaseView.js';
 import { t } from '../utils/I18n.js';
 import { iconEl } from '../ui/Icons.js';
 import { isAtSavedState } from '../utils/DirtyState.js';
-import { recordDeckEdit, undoDeckEdit } from '../utils/DeckHost.js';
+import { recordSourceEdit, undoSourceEdit } from '../utils/SourceHistory.js';
 import {
     forgetDirs, buildDoc, blockRanges, problemRange, problemText, findBlock, fieldValue, minimalChange, applyOps, headVersion, loadEngine, blockSlots, blockPlace, moveOp, partChoices, newBlockFor, themeChoices, partDefaultChoices, customThemeText, customPartText, localDate, buildExport, exportPath, exportState, mergeHtmlEdits,
 } from '../utils/JhDocHost.js';
@@ -57,7 +57,7 @@ function isCell(block, field) {
  * JhDocView — JH Doc (.jhdoc) を描いて表示し、その場で文字を直すビュー。
  *
  * 描画は packages/jhdoc のエンジン (utils/JhDocHost.js)。出力はエンジンが部品から作る HTML なので、
- * Deck View のような実行の許可は求めない (データには HTML / CSS / JS を書けない)。
+ * HTML プレビューのような実行の許可は求めない (データには HTML / CSS / JS を書けない)。
  * iframe は allow-scripts だけの sandbox で、やり取りは postMessage だけ (utils/JhDocBridge.js)。
  *
  * 画面: 上に操作バー、中央にプレビュー、下に誤り・注意の一覧。
@@ -1353,7 +1353,7 @@ export class JhDocView extends BaseView {
     /** 原文の書き換えを Undo 履歴に積み、バッファともう一方のペインに反映して描き直す */
     _commit(change) {
         if (!change) { this._rebuild(); return; }
-        this.file.content = recordDeckEdit(this.file, this.pane, change);
+        this.file.content = recordSourceEdit(this.file, this.pane, change);
         if (this.options.onDocChanged) this.options.onDocChanged(this.file, change, this);
         this._markDirty();
         this._rebuild();
@@ -1365,7 +1365,7 @@ export class JhDocView extends BaseView {
 
     _undo(redoIt) {
         const before = this.file.content || '';
-        const r = undoDeckEdit(this.file, this.pane, redoIt);
+        const r = undoSourceEdit(this.file, this.pane, redoIt);
         if (!r) return;
         this.file.content = r.source;
         const change = minimalChange(before, r.source);

@@ -2,7 +2,7 @@
  * JhDocBridge.js — JH Doc のプレビュー (iframe) に足す、エディタとの連携のスクリプト。
  *
  * 書き出す HTML には入れない。エディタの中で表示するときだけ </body> の前に足す。
- * iframe は allow-scripts だけの sandbox で、やり取りは postMessage だけ (DeckView と同じ考え方)。
+ * iframe は allow-scripts だけの sandbox で、やり取りは postMessage だけ。
  *
  * プレビュー → エディタ:
  *   ready        { kind: 'document' | 'slides' }

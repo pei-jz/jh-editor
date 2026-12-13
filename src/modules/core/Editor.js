@@ -55,7 +55,6 @@ import { pluginManager } from './PluginManager.js';
 import { initDefaultPlugins } from './ViewPlugins.js';
 import { showAlert, showConfirm, showDialog } from '../ui/Dialog.js';
 import { largeFileThresholdBytes } from '../utils/LargeFileSetting.js';
-import { isDeckFile, slideIndexAt } from '../utils/DeckHost.js';
 import { isMarkdownFile, hasStructureView, viewSwitchTarget, currentViewLabel, isJhDocName } from '../utils/ViewSwitch.js';
 import { blockRanges, hasJhDocSource, jhdocPathsForHtml, jhdocTextFromHtml, jhdocNameForHtml, mergeHtmlEdits } from '../utils/JhDocHost.js';
 
@@ -592,25 +591,6 @@ const editorActions = {
             return;
         }
 
-        // jh-presentation のデッキはソースとスライド表示 (Deck View) を行き来する
-        if (file.viewMode === 'deck' || (file.viewMode === 'text' && isDeckFile(file))) {
-            const current = getCurrentView();
-            // Deck View の「ソース」ボタンと同じく、今のスライドの行へ移る
-            if (file.viewMode === 'deck' && current && typeof current._showSource === 'function') {
-                current._showSource();
-                return;
-            }
-            // ソース → スライド: カーソルのあるスライドを、全ステップ表示で開く
-            const cm = current && current.editorView;
-            if (file.viewMode === 'text' && cm) {
-                file._deckState = { index: slideIndexAt(file.content, cm.state.selection.main.head), step: Infinity };
-            }
-            file.viewMode = file.viewMode === 'deck' ? 'text' : 'deck';
-            renderEditor();
-            renderTabs();
-            return;
-        }
-
         // The same list the toolbar button asks (utils/ViewSwitch.js).
         if (hasStructureView(file)) {
             if (file.viewMode === 'text') {
@@ -866,7 +846,7 @@ export function renderEditor(targetPane = null) {
         // inset by the Markdown page margin, and the same diff opened after a
         // .txt was not. Same view, two layouts, decided by what you happened to
         // be looking at before.
-        container.classList.remove('plain-mode', 'csv-mode', 'markdown-mode', 'deck-mode');
+        container.classList.remove('plain-mode', 'csv-mode', 'markdown-mode');
 
         // Special Case: Diff View
         if (file.type === 'diff' || file.viewMode === 'diff') {
@@ -1032,18 +1012,17 @@ export function renderEditor(targetPane = null) {
             // the MarkdownView (block) view with its book/scroll mode remembered
             // in State.markdownViewMode. Every other type (html, json, …)
             // defaults to plain text. The choice sticks for that tab and can be
-            // flipped with Ctrl+Shift+E. A jh-presentation deck opens as slides
-            // (Deck View); the first time, the view asks before running its scripts.
+            // flipped with Ctrl+Shift+E.
             // A JH Doc (.jhdoc) opens as the document it describes.
             if (isJhDocName(file)) file.viewMode = 'jhdoc';
             else if (isCsv || isMarkdown) file.viewMode = 'structure';
-            else if (isHtml && isDeckFile(file)) file.viewMode = 'deck';
             else file.viewMode = 'text';
         }
 
-        if (file.viewMode === 'deck') {
-            container.classList.add('deck-mode');
-        } else if (file.viewMode === 'text') {
+        // Deck View (jh-presentation) was removed; a tab restored in that mode opens as text.
+        if (file.viewMode === 'deck') file.viewMode = 'text';
+
+        if (file.viewMode === 'text') {
             container.classList.add('plain-mode');
         } else if (file.viewMode === 'structure') {
             if (isMarkdown) {
@@ -1208,19 +1187,6 @@ export function addViewUsageHint(container, file, options = {}) {
             ['Ctrl+S', 'save'],
             ['Ctrl+Shift+E', 'switch to source']
         ];
-    } else if (file.viewMode === 'deck') {
-        title = 'Deck View';
-        lines = [
-            ['← / →', 'previous / next'],
-            ['Double-click', 'edit the text in a box'],
-            ['E', 'edit mode on / off'],
-            ['Ctrl+S', 'save (ends edit mode)'],
-            ['Ctrl+Z / Ctrl+Y', 'undo / redo'],
-            ['Alt+↑ / ↓', 'move slide (in the list)'],
-            ['Ctrl+D / Delete', 'duplicate / delete slide'],
-            ['F5 / Esc', 'present / stop'],
-            ['Ctrl+Shift+E', 'switch to source']
-        ];
     } else if (isCsv) {
         title = 'Table View';
         // The insert / delete pair is Excel's, and this panel is where anyone
@@ -1249,7 +1215,7 @@ export function addViewUsageHint(container, file, options = {}) {
 
     const storageKey = (mdVi || cmVi)
         ? 'view-usage-hint-min-vi'
-        : `view-usage-hint-min-${file.viewMode === 'deck' ? 'deck' : file.viewMode === 'jhdoc' ? 'jhdoc' : isMd ? 'md' : isCsv ? 'csv' : 'struct'}`;
+        : `view-usage-hint-min-${file.viewMode === 'jhdoc' ? 'jhdoc' : isMd ? 'md' : isCsv ? 'csv' : 'struct'}`;
     const wasMin = localStorage.getItem(storageKey) === '1';
 
     const panel = document.createElement('div');
@@ -4505,7 +4471,7 @@ function updateViewModeHint(file) {
     const modeHint = document.getElementById('status-view-mode');
     if (modeHint) {
         const label = t(currentViewLabel(file));
-        const target = viewSwitchTarget(file, { isDeck: file.viewMode === 'text' && isDeckFile(file) });
+        const target = viewSwitchTarget(file);
         // No Ctrl+Shift+E on an Office tab — there is no second view to go to,
         // and offering the key would be advertising a dead end.
         if (isPreview) {
@@ -4513,7 +4479,7 @@ function updateViewModeHint(file) {
             modeHint.title = file.type === 'pdf'
                 ? t('Read-only PDF preview — forms and annotations are not editable.')
                 : t('Read-only preview — the layout is approximate, and charts are not shown.');
-        } else if (target || file.viewMode === 'deck' || file.viewMode === 'jhdoc') {
+        } else if (target || file.viewMode === 'jhdoc') {
             modeHint.textContent = `${label} · Ctrl+Shift+E`;
             modeHint.title = target
                 ? `${t('Switch to {view}', { view: t(target.label) })} — Ctrl+Shift+E`

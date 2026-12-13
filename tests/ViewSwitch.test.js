@@ -36,11 +36,6 @@ describe('where the switch goes', () => {
         expect(viewSwitchTarget(null)).toBeNull();
     });
 
-    it('sends a deck to its slides, and leaves Deck View to its own Source button', () => {
-        expect(viewSwitchTarget(tab('C:/a/deck.html', 'text'), { isDeck: true })).toEqual({ to: 'deck', label: 'Deck View' });
-        expect(viewSwitchTarget(tab('C:/a/deck.html', 'deck'), { isDeck: true })).toBeNull();
-    });
-
     it('agrees with the key on which files have a structure view', () => {
         // Editor.js's Ctrl+Shift+E asks hasStructureView; the plugin that draws
         // the view must exist for every one of them.
@@ -59,7 +54,6 @@ describe('the status bar', () => {
         expect(currentViewLabel(tab('C:/a/data.csv', 'structure'))).toBe('Table View');
         expect(currentViewLabel(tab('C:/a/conf.json', 'structure'))).toBe('Structure View');
         expect(currentViewLabel(tab('C:/a/notes.md', 'text'))).toBe('Text View');
-        expect(currentViewLabel(tab('C:/a/deck.html', 'deck'))).toBe('Deck View');
     });
 });
 

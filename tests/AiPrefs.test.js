@@ -56,7 +56,6 @@ describe('the switch', () => {
         expect(document.documentElement.classList.contains('ai-off')).toBe(false);
         expect(read('src/styles/layout.css')).toContain('.ai-off .ai-only { display: none !important; }');
         expect(read('src/modules/ui/GitPanel.js')).toContain('id="git-commit-ai-btn" class="ai-only"');
-        expect(read('src/modules/views/DeckView.js')).toContain("this.aiBtn.classList.add('ai-only');");
     });
 
     it('announces a change, for anything showing AI', () => {

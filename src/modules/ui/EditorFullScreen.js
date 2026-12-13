@@ -115,13 +115,12 @@ function readFlag(key) {
 
 /**
  * プレビューの枠 (JH Doc・スライド・HTML) の中で押された F11 / Esc (utils/FrameKeys.js)。
- * 送り主が、いま画面にある枠のときだけ受ける。スライドの発表中は、発表の操作を優先する。
+ * 送り主が、いま画面にある枠のときだけ受ける。
  */
 export function onFrameKey(ev) {
     const d = ev && ev.data;
     if (!d || d[FRAME_KEYS_TAG] !== true || !ev.source) return false;
     if (![...document.querySelectorAll('iframe')].some((f) => f.contentWindow === ev.source)) return false;
-    if (document.querySelector('.deck-view.presenting')) return false;
     if (d.key !== 'F11' && !(d.key === 'Escape' && isEditorFullScreen())) return false;
     toggleEditorFullScreen();
     return true;

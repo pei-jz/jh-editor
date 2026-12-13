@@ -58,10 +58,9 @@ export default defineConfig({
     build: {
         outDir: 'dist',
         rollupOptions: {
-            // 2 つ目のページ: Deck View の発表用ウィンドウ (src/deck-audience.js)
+            // 2 つ目のページ: フォルダージャンプ (src/folder-jump.js)
             input: {
                 main: 'index.html',
-                'deck-audience': 'deck-audience.html',
                 'folder-jump': 'folder-jump.html',
             },
             output: {

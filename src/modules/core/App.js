@@ -744,14 +744,6 @@ async function bootstrap() {
         'app:find-prev': findPrev,
         'app:replace-next': replaceNext,
         'app:refresh-explorer': (...args) => {
-            // Deck View を操作しているときの F5 は「発表」(スライドを全画面で表示)
-            const v = getCurrentView();
-            const focus = document.activeElement;
-            if (v && typeof v.present === 'function' && v.root
-                && (v.root.contains(focus) || focus === document.body)) {
-                v.present();
-                return;
-            }
             // ファイル検索の一覧も作り直す(新しく増えたファイルが Ctrl+P で見つかるように)
             FileSearchModal.invalidateCache();
             // フォルダー一覧のタブも読み直す
