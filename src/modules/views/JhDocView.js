@@ -711,7 +711,7 @@ export class JhDocView extends BaseView {
             const { stringify } = await import('yaml');
             const r = await buildDoc(stringify(doc, { lineWidth: 0 }), this.file.path || this.file.name || null, {});
             if (r && r.html) {
-                const css = '<style>.jh-doc-bar,.jh-doc-nav,.jh-cover,.jh-change-toggle,.jh-fig-full{display:none!important}'
+                const css = '<style>.jh-doc-bar,.jh-doc-nav,.jh-nav-resizer,.jh-cover,.jh-change-toggle,.jh-fig-full{display:none!important}'
                     + '.jh-doc-layout{display:block!important;padding:14px 18px!important;max-width:none!important}.jh-doc-main{padding:0!important;max-width:none!important}'
                     + 'html{zoom:.72;overflow-x:hidden}</style>';
                 html = /<\/head>/i.test(r.html) ? r.html.replace(/<\/head>/i, `${css}</head>`) : css + r.html;

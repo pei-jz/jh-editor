@@ -16,7 +16,7 @@
 export const DIFF_TAG = 'jhdocDiff';
 
 const CSS = `
-.jh-change-toggle,.jh-change-panel,#jh-edit-bar,.jh-doc-nav,.jh-doc-bar,.jh-fig-full{display:none!important}
+.jh-change-toggle,.jh-change-panel,#jh-edit-bar,.jh-doc-nav,.jh-nav-resizer,.jh-doc-bar,.jh-fig-full{display:none!important}
 html[data-type="document"]{--bar-h:0px!important}
 .jh-doc-layout{display:block!important;max-width:none!important;padding:0 18px 45vh 44px!important}
 .jh-doc-main{max-width:none!important}

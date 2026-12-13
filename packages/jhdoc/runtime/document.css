@@ -55,7 +55,22 @@ html[data-type="document"] {
   max-width: calc(var(--nav-width) + 28px + var(--wide-width) + var(--sheet-pad) * 2 + 48px);
   margin: 0 auto;
   padding: 0 24px;
+  position: relative;
 }
+/* 目次と本文の境目: つまんで左右に動かすと目次の幅が変わる (jhdoc-doc.js が置く。ダブルクリックで元の幅) */
+.jh-nav-resizer {
+  position: absolute; top: 0; bottom: 0; z-index: 5;
+  left: calc(24px + var(--nav-width) + 14px - 5px); width: 10px;
+  cursor: col-resize; touch-action: none;
+}
+.jh-nav-resizer::after {
+  content: ""; position: sticky; top: var(--bar-h); display: block;
+  width: 2px; height: calc(100vh - var(--bar-h)); margin: 0 auto;
+  background: transparent; transition: background .15s;
+}
+.jh-nav-resizer:is(:hover, :focus-visible)::after, .jh-nav-resizing .jh-nav-resizer::after { background: color-mix(in srgb, var(--page-muted) 55%, transparent); }
+.jh-nav-resizer:focus-visible { outline: none; }
+.jh-nav-resizing, .jh-nav-resizing * { cursor: col-resize !important; user-select: none !important; }
 .jh-doc-nav {
   position: sticky; top: calc(var(--bar-h) + 16px);
   align-self: start;
@@ -220,6 +235,7 @@ html[data-type="document"] ::-webkit-scrollbar-button { display: none; height: 0
     transition: transform .2s ease;
   }
   .jh-doc-nav.is-open { transform: none; }
+  .jh-nav-resizer { display: none; }
   .jh-doc-main { max-width: none; padding: 0 0 96px; box-shadow: none; }
   .jh-cover { padding-top: 28px; }
   .jh-cover-title { font-size: 1.6em; }
@@ -234,7 +250,7 @@ html[data-type="document"] ::-webkit-scrollbar-button { display: none; height: 0
 @media print {
   html[data-type="document"] { --doc-fs: 10.5pt; --doc-line: 1.65; --jh-gap: 10pt; --fig-h: 105mm; }
   .jh-doc { background: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .jh-doc-bar, .jh-doc-nav, .jh-fig-full, .fl-picks, .jh-copy { display: none !important; }
+  .jh-doc-bar, .jh-doc-nav, .jh-nav-resizer, .jh-fig-full, .fl-picks, .jh-copy { display: none !important; }
   .jh-doc-layout { display: block; max-width: none; padding: 0; }
   .jh-doc-main { display: block; max-width: none; min-height: 0; padding: 0; box-shadow: none; background: none; }
   .jh-doc-main > *, .jh-section > *, .jh-group > *, .jh-xpart > * { max-width: none; }

@@ -1,7 +1,7 @@
 /*!
  * JH Doc の文書型 (document) の動き
  *   - 埋め込み画像 (data-asset) を表示する
- *   - 目次: 今読んでいる章を光らせる。狭い画面ではボタンで開く。見出しと本文の絞り込み
+ *   - 目次: 今読んでいる章を光らせる。狭い画面ではボタンで開く。見出しと本文の絞り込み。境目をつまんで幅を変える
  *   - 文の中の #ブロックid へのリンクと目次のリンクで、その場所へ移る
  *   - 図に「全画面」ボタンを付ける
  *   - JhDoc.audit(): 文書の監査 (未記入・壊れた参照・はみ出し・長すぎる文・章の組み立て)
@@ -69,6 +69,68 @@
     if (ev.target.closest('.jh-doc-nav, .jh-nav-toggle')) return;
     setNav(false);
   });
+
+  // ---- 目次の幅 (境目をつまんで変える。ダブルクリックで元の幅。決めた幅はこのブラウザに覚える) ----
+  var NAV_KEY = 'jhdoc:nav-width', NAV_MIN = 160;
+  var layout = nav && nav.parentElement;
+  if (layout && layout.classList.contains('jh-doc-layout')) {
+    var handle = document.createElement('div');
+    handle.className = 'jh-nav-resizer';
+    handle.setAttribute('role', 'separator');
+    handle.setAttribute('aria-orientation', 'vertical');
+    handle.setAttribute('aria-controls', 'jh-doc-nav');
+    handle.setAttribute('aria-label', '目次の幅');
+    handle.title = 'ドラッグで目次の幅を変える (ダブルクリックで元に戻す)';
+    handle.tabIndex = 0;
+    layout.appendChild(handle);
+    var navMax = function () { return Math.max(NAV_MIN, Math.min(640, Math.round(window.innerWidth * 0.5))); };
+    var setNavWidth = function (w, keep) {
+      w = Math.round(Math.min(navMax(), Math.max(NAV_MIN, w)));
+      root.style.setProperty('--nav-width', w + 'px');
+      handle.setAttribute('aria-valuenow', String(w));
+      handle.setAttribute('aria-valuemin', String(NAV_MIN));
+      handle.setAttribute('aria-valuemax', String(navMax()));
+      if (keep) { try { localStorage.setItem(NAV_KEY, String(w)); } catch (e) { /* file:// など、覚えられなくても動く */ } }
+    };
+    var resetNavWidth = function () {
+      root.style.removeProperty('--nav-width');
+      try { localStorage.removeItem(NAV_KEY); } catch (e) { /* 同上 */ }
+      handle.setAttribute('aria-valuenow', String(Math.round(nav.getBoundingClientRect().width)));
+    };
+    var saved = null;
+    try { saved = Number(localStorage.getItem(NAV_KEY)); } catch (e) { saved = null; }
+    if (saved > 0) setNavWidth(saved, false);
+    else handle.setAttribute('aria-valuenow', String(Math.round(nav.getBoundingClientRect().width)));
+    // 本文の欄は真ん中に寄せてあるので、目次を広げると全体が左へずれる。取っ手が指の下に来るよう、ずれた分も足して直す
+    var dragging = false;
+    handle.addEventListener('pointerdown', function (ev) {
+      if (ev.button !== 0) return;
+      dragging = true;
+      handle.setPointerCapture(ev.pointerId);
+      root.classList.add('jh-nav-resizing');
+      ev.preventDefault();
+    });
+    handle.addEventListener('pointermove', function (ev) {
+      if (!dragging) return;
+      var hb = handle.getBoundingClientRect();
+      var miss = ev.clientX - (hb.left + hb.width / 2);
+      var centered = layout.getBoundingClientRect().left > 0.5; // 横に余白があり、広げると両側へ伸びる
+      setNavWidth(nav.getBoundingClientRect().width + miss * (centered ? 2 : 1), true);
+    });
+    var endDrag = function () { if (!dragging) return; dragging = false; root.classList.remove('jh-nav-resizing'); };
+    handle.addEventListener('pointerup', endDrag);
+    handle.addEventListener('pointercancel', endDrag);
+    handle.addEventListener('lostpointercapture', endDrag);
+    handle.addEventListener('dblclick', resetNavWidth);
+    handle.addEventListener('keydown', function (ev) {
+      var step = ev.shiftKey ? 64 : 16, w = nav.getBoundingClientRect().width;
+      if (ev.key === 'ArrowLeft') setNavWidth(w - step, true);
+      else if (ev.key === 'ArrowRight') setNavWidth(w + step, true);
+      else if (ev.key === 'Home') resetNavWidth();
+      else return;
+      ev.preventDefault();
+    });
+  }
 
   // ---- 今読んでいる章 -------------------------------------------------------
   var links = nav ? Array.prototype.slice.call(nav.querySelectorAll('.jh-nav-link')) : [];

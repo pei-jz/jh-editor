@@ -213,11 +213,48 @@ describe('文書型の出力 (仕様 14 章)', () => {
     expect(out).not.toContain('JH Deck Engine');
     const plain = html(doc([sec('a', '章')]));
     expect(plain).not.toContain('[swimlane]');
-    expect(plain).not.toContain('localStorage');
+    expect(plain).not.toContain('jh-check-copy'); // チェックリストの実行部品は入らない
   });
 
   it('同じ入力からは同じ HTML', () => {
     expect(html(sample())).toBe(html(sample()));
+  });
+});
+
+describe('目次の幅 (境目をつまんで変える)', () => {
+  const open = () => {
+    const w = new JSDOM(html(doc([sec('a', '目的'), sec('b', '手順')])), { runScripts: 'dangerously', url: 'http://localhost/' }).window;
+    const nav = w.document.getElementById('jh-doc-nav');
+    // jsdom は大きさを測らないので、目次の幅は今の --nav-width (なければ既定の 270px) とする
+    nav.getBoundingClientRect = () => { const v = parseInt(w.document.documentElement.style.getPropertyValue('--nav-width'), 10) || 270; return { left: 0, width: v, top: 0, height: 0, right: v, bottom: 0 }; };
+    return { w, d: w.document, handle: w.document.querySelector('.jh-doc-layout > .jh-nav-resizer') };
+  };
+  const key = (w, el, k) => el.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true }));
+
+  it('目次と本文の境目に取っ手を置き、キーでも幅を変えられて、決めた幅を覚える', () => {
+    const { w, d, handle } = open();
+    expect(handle.getAttribute('role')).toBe('separator');
+    expect(handle.getAttribute('aria-controls')).toBe('jh-doc-nav');
+    key(w, handle, 'ArrowRight');
+    expect(d.documentElement.style.getPropertyValue('--nav-width')).toBe('286px');
+    expect(w.localStorage.getItem('jhdoc:nav-width')).toBe('286');
+  });
+
+  it('狭すぎ・広すぎにはならず、ダブルクリックで元の幅に戻る', () => {
+    const { w, d, handle } = open();
+    for (let i = 0; i < 40; i++) key(w, handle, 'ArrowLeft');
+    expect(d.documentElement.style.getPropertyValue('--nav-width')).toBe('160px');
+    for (let i = 0; i < 40; i++) key(w, handle, 'ArrowRight');
+    expect(d.documentElement.style.getPropertyValue('--nav-width')).toBe(`${Math.min(640, w.innerWidth / 2)}px`); // 画面の半分まで
+    handle.dispatchEvent(new w.MouseEvent('dblclick', { bubbles: true }));
+    expect(d.documentElement.style.getPropertyValue('--nav-width')).toBe('');
+    expect(w.localStorage.getItem('jhdoc:nav-width')).toBeNull();
+  });
+
+  it('印刷と狭い画面では取っ手を出さない', () => {
+    const css = html(doc([sec('a', '目的')]));
+    expect(css).toMatch(/max-width: 999px\)[\s\S]*\.jh-nav-resizer \{ display: none; \}/);
+    expect(css).toMatch(/@media print[\s\S]*\.jh-nav-resizer/);
   });
 });
 
