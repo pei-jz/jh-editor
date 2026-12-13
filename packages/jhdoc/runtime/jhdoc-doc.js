@@ -101,7 +101,6 @@
     try { saved = Number(localStorage.getItem(NAV_KEY)); } catch (e) { saved = null; }
     if (saved > 0) setNavWidth(saved, false);
     else handle.setAttribute('aria-valuenow', String(Math.round(nav.getBoundingClientRect().width)));
-    // 本文の欄は真ん中に寄せてあるので、目次を広げると全体が左へずれる。取っ手が指の下に来るよう、ずれた分も足して直す
     var dragging = false;
     handle.addEventListener('pointerdown', function (ev) {
       if (ev.button !== 0) return;
@@ -113,9 +112,7 @@
     handle.addEventListener('pointermove', function (ev) {
       if (!dragging) return;
       var hb = handle.getBoundingClientRect();
-      var miss = ev.clientX - (hb.left + hb.width / 2);
-      var centered = layout.getBoundingClientRect().left > 0.5; // 横に余白があり、広げると両側へ伸びる
-      setNavWidth(nav.getBoundingClientRect().width + miss * (centered ? 2 : 1), true);
+      setNavWidth(nav.getBoundingClientRect().width + ev.clientX - (hb.left + hb.width / 2), true);
     });
     var endDrag = function () { if (!dragging) return; dragging = false; root.classList.remove('jh-nav-resizing'); };
     handle.addEventListener('pointerup', endDrag);
