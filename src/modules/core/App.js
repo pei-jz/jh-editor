@@ -727,13 +727,18 @@ async function bootstrap() {
             const v = getCurrentView();
             if (v && typeof v.toggleBookMode === 'function') v.toggleBookMode();
         },
-        // Preview toggle (Ctrl+Shift+P): opens the HTML preview pane for .html
+        // Preview toggle (Ctrl+Alt+P): opens the HTML preview pane for .html
         // files (CodeMirrorView.toggleHtmlPreview), and the markdown preview for
         // .md files (MarkdownView has no toggle — the block editor previews live,
         // so this is a no-op there).
         'app:toggle-preview': () => {
             const v = getCurrentView();
             if (v && typeof v.toggleHtmlPreview === 'function') v.toggleHtmlPreview();
+        },
+        // The same preview over the whole editor area (Ctrl+Alt+Shift+P).
+        'app:toggle-preview-full': () => {
+            const v = getCurrentView();
+            if (v && typeof v.toggleHtmlPreview === 'function') v.toggleHtmlPreview('full');
         },
         'app:find-next': findNext,
         'app:find-prev': findPrev,

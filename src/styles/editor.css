@@ -2549,11 +2549,46 @@ body.theme-solarized-light .md-view-mode-toggle {
     user-select: none;
 }
 .html-preview-frame { flex: 1; min-height: 0; }
-.cm-toolbar-btn.cm-html-preview-btn.active {
-    background: color-mix(in srgb, var(--primary-color) 16%, transparent);
-    color: var(--primary-color);
-    border-color: var(--primary-color);
+/* Full: the preview lies over the source. The source is hidden but keeps its
+   size, so CodeMirror goes on measuring and its scroll position survives. */
+.cm-html-split { position: relative; }
+.cm-html-split.is-full > .cm-html-source-pane { position: absolute; inset: 0; visibility: hidden; }
+.cm-html-split.is-full > .cm-html-splitbar { display: none; }
+.cm-html-split.is-full > .cm-html-preview-pane { border-left: 0 !important; }
+/* Tall enough for the floating toolbar, which would otherwise cover the page;
+   too narrow for both, the header's controls go below it (CodeMirrorView). */
+.cm-html-preview-pane > .cm-html-preview-head { min-height: 48px; box-sizing: border-box; }
+.cm-html-preview-pane > .cm-html-preview-head.is-crowded { padding-top: 48px; padding-right: 10px; }
+.cm-html-preview-pane:focus { outline: none; }
+
+/* Source / Split view / Full screen: one flat control, no borders. The
+   `.cm-view-toolbar` in front outranks the themes' `body.theme-* button`. */
+.cm-view-toolbar .cm-html-modes {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--text-color) 8%, var(--bg-color));
 }
+.cm-view-toolbar .cm-html-modes > .cm-html-mode-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+    padding: 0 12px;
+    font-size: 12px;
+    line-height: 1;
+    color: var(--text-secondary);
+    background: none;
+    border: 0;
+    border-radius: 6px;
+    box-shadow: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.cm-view-toolbar .cm-html-modes > .cm-html-mode-btn:hover { color: var(--text-color); background: color-mix(in srgb, var(--text-color) 10%, transparent); }
+.cm-view-toolbar .cm-html-modes > .cm-html-mode-btn.active { color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 18%, transparent); }
+.cm-view-toolbar .cm-html-modes > .cm-html-mode-btn:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
 
 /* ============================================================
    Deck View (jh-presentation のデッキをスライドとして表示)

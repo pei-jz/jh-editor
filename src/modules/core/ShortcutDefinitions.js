@@ -54,6 +54,7 @@ export const SHORTCUTS = {
         { key: 't', ctrl: true, cmd: 'app:tab-search', description: 'Tab Search' },
         { key: 'e', ctrl: true, shift: true, cmd: 'app:toggle-view-mode', description: 'Toggle View Mode' },
         { key: 'p', ctrl: true, alt: true, cmd: 'app:toggle-preview', description: 'Toggle Preview' },
+        { key: 'p', ctrl: true, alt: true, shift: true, cmd: 'app:toggle-preview-full', description: 'Toggle Full Screen Preview' },
         // F2 anywhere opens the edit modal for the selected markdown block
         // (MarkdownView guards itself, so this is a no-op in other views).
         { key: 'F2', cmd: 'md-block:edit', description: 'Edit Block (Markdown)' },

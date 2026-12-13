@@ -4181,7 +4181,9 @@ export function focusEditor(options = {}) {
             if (currentView.textarea) {
                 currentView.textarea.setSelectionRange(0, 0);
                 currentView.textarea.scrollTop = 0;
-            } else if (typeof currentView.jumpToLine === 'function') {
+            } else if (typeof currentView.jumpToLine === 'function'
+                // HTML プレビューの全画面表示では、ソースへ戻さずプレビューに入力先を移すだけにする
+                && !(typeof currentView.isSourceHidden === 'function' && currentView.isSourceHidden())) {
                 currentView.jumpToLine(0);
             }
         }
