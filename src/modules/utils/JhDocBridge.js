@@ -62,6 +62,9 @@ const BRIDGE_SCRIPT = `<script>(function(){
 if (window.parent === window) return;
 var TAG = '${BRIDGE_TAG}';
 function tell(m){ m[TAG] = 1; try { window.parent.postMessage(m, '*'); } catch (e) {} }
+// The frame is sandboxed, so the browser refuses clipboard access here. Copy buttons of the
+// document (code, checklist results) hand the text to the editor, which writes the clipboard.
+window.JhDocHostCopy = function(text){ tell({ type: 'copy-text', text: String(text) }); return Promise.resolve(); };
 var root = document.documentElement;
 var kind = document.querySelector('.deck') ? 'slides' : 'document';
 var editOn = false, cur = null, pending = null, hoverEl = null, lastCell = null, barKind = '';

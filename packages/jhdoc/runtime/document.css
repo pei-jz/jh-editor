@@ -10,7 +10,7 @@ html[data-type="document"] {
   --jh-gap: 20px;
   --doc-width: 46em;   /* 文章の幅 (1 行およそ 46 字) */
   --wide-width: 64em;  /* 表・図・段組みの幅 (本文の欄の幅) */
-  --nav-width: 270px;
+  --nav-width: 300px;
   --sheet-pad: 48px;   /* 本文の紙の左右の余白 */
   --bar-h: 48px;
   --fig-h: 480px;
@@ -48,19 +48,18 @@ html[data-type="document"] {
 .jh-status.is-final { color: var(--success); }
 
 /* ---- 本文 1 段 + 左の目次 ------------------------------------------------- */
-/* 目次は画面の左端に留め、本文の紙は残りの幅の真ん中に置く。
-   目次の幅を変えても目次は動かず、境目と本文だけが動く (全体を真ん中に寄せると、目次を狭めたとき目次が右へずれる) */
+/* 目次は画面の左端から境目まで、本文の紙は境目から右端まで。中身は紙の中で真ん中に置く。
+   境目をつまんで動かすと、目次と紙の境がそのまま動く */
 .jh-doc-layout {
   display: grid;
   grid-template-columns: var(--nav-width) minmax(0, 1fr);
-  gap: 28px;
-  padding: 0 24px;
+  padding-left: 24px;
   position: relative;
 }
 /* 目次と本文の境目: つまんで左右に動かすと目次の幅が変わる (jhdoc-doc.js が置く。ダブルクリックで元の幅) */
 .jh-nav-resizer {
   position: absolute; top: 0; bottom: 0; z-index: 5;
-  left: calc(24px + var(--nav-width) + 14px - 5px); width: 10px;
+  left: calc(24px + var(--nav-width) - 5px); width: 10px;
   cursor: col-resize; touch-action: none;
 }
 .jh-nav-resizer::after {
@@ -76,7 +75,7 @@ html[data-type="document"] {
   align-self: start;
   max-height: calc(100vh - var(--bar-h) - 32px);
   overflow: auto;
-  padding: 20px 4px 20px 0;
+  padding: 20px 24px 20px 0;
   font-size: .86em;
   line-height: 1.5;
 }
@@ -91,7 +90,7 @@ html[data-type="document"] {
 .jh-nav-no { flex: none; font-variant-numeric: tabular-nums; }
 .is-filtered { display: none !important; }
 
-.jh-doc-main { display: flex; flex-direction: column; gap: var(--jh-gap); justify-self: center; width: 100%; min-width: 0; max-width: calc(var(--wide-width) + var(--sheet-pad) * 2); min-height: calc(100vh - var(--bar-h)); padding: 0 var(--sheet-pad) 96px; background: var(--bg); box-shadow: 0 0 0 1px color-mix(in srgb, var(--border) 70%, transparent); }
+.jh-doc-main { display: flex; flex-direction: column; gap: var(--jh-gap); min-width: 0; min-height: calc(100vh - var(--bar-h)); padding: 0 max(var(--sheet-pad), (100% - var(--wide-width)) / 2) 96px; background: var(--bg); box-shadow: 0 0 0 1px color-mix(in srgb, var(--border) 70%, transparent); }
 /* 文章は読みやすい幅に留め、表・図・段組みなど横に広がる部品だけが欄の幅いっぱいを使う */
 .jh-doc-main > *, .jh-section > *, .jh-group > *, .jh-xpart > * { max-width: var(--doc-width); }
 .jh-doc-main > :is(.jh-cover, .jh-section, .jh-group, .jh-xpart),

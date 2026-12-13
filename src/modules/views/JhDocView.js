@@ -14,6 +14,16 @@ import { withBridge, BRIDGE_TAG } from '../utils/JhDocBridge.js';
 import { hasDataPanel, itemShapes, itemList, itemOp, figureLabel, freshCopy, remapAccentRows, emptyTextOps } from '../utils/JhDocData.js';
 import { renderDataPanel } from '../ui/JhDocDataPanel.js';
 
+/** クリップボードへ (Tauri の WebView で navigator.clipboard が使えないときはプラグインで) */
+async function copyToClipboard(text) {
+    try {
+        await navigator.clipboard.writeText(text);
+    } catch (_) {
+        const { writeText } = await import('@tauri-apps/plugin-clipboard-manager');
+        await writeText(text);
+    }
+}
+
 /** テーマの見た目 (style・tokens・parts) に、文書で決めた値を重ねる。文書の値が勝つ */
 function mergeLook(theme, doc) {
     const out = { ...theme };
@@ -518,6 +528,11 @@ export class JhDocView extends BaseView {
             case 'figure-commit':
                 this._figureCommit(d);
                 break;
+            case 'copy-text':
+                if (typeof d.text === 'string') {
+                    copyToClipboard(d.text).catch(() => { if (window.showToast) window.showToast(t('Could not copy to the clipboard.')); });
+                }
+                break;
             default:
                 break;
         }
@@ -743,7 +758,7 @@ export class JhDocView extends BaseView {
         JhDocView._clip = JSON.parse(JSON.stringify(block));
         try {
             const { stringify } = await import('yaml');
-            await navigator.clipboard.writeText(stringify(block, { lineWidth: 0 }));
+            await copyToClipboard(stringify(block, { lineWidth: 0 }));
         } catch { /* クリップボードに書けなくても、エディタの中では貼れる */ }
         if (window.showToast) window.showToast(t('Copied {id}. Paste it from the right-click menu of another block.', { id: block.id }));
     }

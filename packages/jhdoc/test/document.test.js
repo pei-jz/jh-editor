@@ -251,6 +251,18 @@ describe('目次の幅 (境目をつまんで変える)', () => {
     expect(w.localStorage.getItem('jhdoc:nav-width')).toBeNull();
   });
 
+  it('コピーのボタンは、エディタの中ではエディタに文字を渡す (閉じた枠はクリップボードに触れないため)', async () => {
+    const w = new JSDOM(html(doc([sec('a', '手順', [{ id: 'c', part: 'code', lang: 'powershell', code: 'npm run build' }])])), { runScripts: 'dangerously', url: 'http://localhost/' }).window;
+    Object.defineProperty(w.HTMLElement.prototype, 'innerText', { get() { return this.textContent; } }); // jsdom には innerText がない
+    const got = [];
+    w.JhDocHostCopy = (text) => { got.push(text); return Promise.resolve(); };
+    const btn = w.document.querySelector('.jh-copy');
+    btn.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(got).toEqual(['npm run build']);
+    expect(btn.textContent).toBe('コピーしました');
+  });
+
   it('印刷と狭い画面では取っ手を出さない', () => {
     const css = html(doc([sec('a', '目的')]));
     expect(css).toMatch(/max-width: 999px\)[\s\S]*\.jh-nav-resizer \{ display: none; \}/);

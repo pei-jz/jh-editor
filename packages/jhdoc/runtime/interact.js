@@ -24,7 +24,13 @@
   var isPrint = /[?&]print\b/.test(location.search) || (window.Deck && window.Deck.mode === 'print');
 
   function copyText(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+    // エディタの中の表示は閉じた枠なのでクリップボードに触れない。エディタに渡して書いてもらう
+    if (window.JhDocHostCopy) return window.JhDocHostCopy(text);
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).catch(function () { return oldCopy(text); });
+    return oldCopy(text);
+  }
+  // 古いやり方 (選んでコピー)。クリップボードの API が断られたときにも使う
+  function oldCopy(text) {
     return new Promise(function (resolve, reject) {
       var ta = document.createElement('textarea');
       ta.value = text;
