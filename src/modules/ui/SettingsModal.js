@@ -14,6 +14,7 @@ import { showConfirm } from './Dialog.js';
 import { SCOPES, getScope, setScope } from '../ai/ContextScope.js';
 import { isLocalSuggestEnabled, setLocalSuggestEnabled } from './InlineCompletion.js';
 import { aiEnabled, setAiEnabled } from '../utils/AiPrefs.js';
+import { renderJhDocMcpSettings } from './JhDocMcpSettings.js';
 import { explorerListsFolders, explorerOpensOn, folderTabOpensPinned, setExplorerListsFolders, setExplorerOpensOn, setFolderTabOpensPinned } from '../utils/ExplorerPrefs.js';
 import {
     getLargeFileThresholdMB, setLargeFileThresholdMB,
@@ -682,7 +683,13 @@ export function initSettingsModal() {
                 arrives after the cursor has moved is thrown away. For AI help on a specific piece of
                 text, select it and use <strong>Inline AI</strong>, where you ask and it is worth the wait.
             </div>
+
+            <div id="jhdoc-mcp-settings"></div>
         `;
+        // Not tied to the AI switch above: this is for Claude, not J.H AI Agent.
+        // Drawing it only looks at local files and runs `node --version`; the
+        // config is written only when the user presses Register.
+        renderJhDocMcpSettings(container.querySelector('#jhdoc-mcp-settings'));
 
         // Every other setting takes effect as it is changed, and this one now does
         // too. It was what the dialog's whole "Save & Apply" button came down to.

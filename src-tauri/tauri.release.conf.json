@@ -1,0 +1,9 @@
+{
+  "bundle": {
+    "resources": {
+      "../LICENSE": "_up_/LICENSE",
+      "../THIRD-PARTY-NOTICES.md": "_up_/THIRD-PARTY-NOTICES.md",
+      "../target/jhdoc-mcp/": "jhdoc-mcp/"
+    }
+  }
+}

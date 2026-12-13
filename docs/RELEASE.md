@@ -33,7 +33,7 @@ npm test                 # unit suite
 cargo test --manifest-path src-tauri/Cargo.toml --lib   # Rust unit tests (tauri build does not compile them)
 npm run test:coverage    # coverage gate on the logic layer
 npx playwright test      # browser-level UI wiring
-npm run tauri build      # the actual artefact
+npm run tauri:release    # the actual artefact, with the JH Doc MCP server inside
 ```
 
 Then, by hand:
@@ -45,6 +45,20 @@ Then, by hand:
   fresh clone is the only honest test that they are committed.
 
 ---
+
+## The JH Doc MCP server in the artefacts
+
+`npm run tauri:release` first runs `scripts/build-jhdoc-mcp.mjs`, which
+bundles `packages/jhdoc-mcp` and the JH Doc engine into
+`target/jhdoc-mcp/` (one `server.mjs`, the engine's catalog / runtime /
+themes / blueprints / schema, prebuilt client bundles and minified assets,
+and `playwright-core`). `src-tauri/tauri.release.conf.json` adds that folder
+to the installer as `jhdoc-mcp/`; `build-release.ps1` copies the same folder
+into the portable zip next to the exe.
+
+It runs on the user's own Node (20 or later); no Node is shipped. Plain
+`npm run tauri build` and `tauri dev` leave it out, so a dev build and
+`cargo test` never depend on the bundle existing.
 
 ## Code signing — deliberately not done
 

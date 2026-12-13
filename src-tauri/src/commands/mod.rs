@@ -13,4 +13,5 @@ pub mod file_drag;
 pub mod office;
 pub mod office_shapes;
 pub mod jhdoc;
+pub mod jhdoc_mcp;
 pub mod pdf;

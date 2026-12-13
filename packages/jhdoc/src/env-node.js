@@ -6,7 +6,12 @@ import { createRequire } from 'node:module';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { partDataSchema, AJV_OPTIONS, AJV_KEYWORDS } from './schema-util.js';
 
-export const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// 配布版の MCP サーバー (scripts/build-jhdoc-mcp.mjs) は 1 ファイルにまとめてあり、import.meta.url は
+// その束を指す。束の頭で globalThis.__JHDOC_PKG_ROOT__ に、横に置いたパッケージのフォルダを入れてある
+export const PKG_ROOT = globalThis.__JHDOC_PKG_ROOT__
+  || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// 配布版は esbuild を持たない。詰めた CSS・JS とブラウザで描く束は、ビルドのときに dist/ へ作っておく
+const PREBUILT = path.join(PKG_ROOT, 'dist');
 // 改行は LF にそろえる (git の autocrlf で CRLF になっても、出力のバイトが変わらないように)
 const readText = (file) => fs.readFileSync(file, 'utf8').split('\r\n').join('\n');
 
@@ -57,7 +62,12 @@ export function minifyText(text, loader) {
   return esbuild.transformSync(text, { loader, minify: true, charset: 'utf8', legalComments: 'none', target: 'es2019', ...(loader === 'css' ? { target: 'chrome111' } : {}) }).code.trim();
 }
 function minified(rel) {
-  if (!minText.has(rel)) minText.set(rel, minifyText(readText(path.join(PKG_ROOT, rel)), rel.endsWith('.css') ? 'css' : 'js'));
+  if (!minText.has(rel)) {
+    const pre = path.join(PREBUILT, 'min', rel);
+    minText.set(rel, fs.existsSync(pre)
+      ? readText(pre)
+      : minifyText(readText(path.join(PKG_ROOT, rel)), rel.endsWith('.css') ? 'css' : 'js'));
+  }
   return minText.get(rel);
 }
 
@@ -69,6 +79,8 @@ function minified(rel) {
  * 1 プロセスで種類ごとに 1 回だけ作る。esbuild は開発用の依存なので、無ければ分かる言葉で止める
  */
 export function buildClientBundle({ kind = 'json' } = {}) {
+  const pre = path.join(PREBUILT, `client-${kind}.js`);
+  if (fs.existsSync(pre)) return readText(pre);
   let esbuild;
   try { esbuild = createRequire(import.meta.url)('esbuild'); } catch (e) {
     throw new Error('本文をブラウザで描く (draw: client) には esbuild が要ります (npm install で入ります)');

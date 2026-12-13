@@ -9,6 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "tauri": "set TMP=%CD%\\target\\temp_build&& set TEMP=%CD%\\target\\temp_build&& tauri",
+    "build:mcp": "node scripts/build-jhdoc-mcp.mjs",
+    "tauri:release": "npm run build:mcp && npm run tauri build -- --config src-tauri/tauri.release.conf.json",
     "test": "vitest run --exclude tests/e2e/**",
     "release:manifest": "node scripts/make-latest-json.mjs",
     "test:coverage": "vitest run --coverage"

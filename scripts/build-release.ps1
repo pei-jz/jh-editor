@@ -175,8 +175,10 @@ try {
             Write-Warn 'テストを飛ばした'
         }
 
+        # JH Doc の MCP サーバーを target/jhdoc-mcp に組み立ててから、それを
+        # 同梱する設定 (tauri.release.conf.json) でビルドする。
         Write-Step 'ビルド (数分かかる)'
-        npm run tauri build
+        npm run tauri:release
         if ($LASTEXITCODE -ne 0) { Fail 'ビルドが落ちた' }
         Write-Ok '完了'
 
@@ -243,6 +245,12 @@ if (-not $portableExe) {
         Copy-Item $src (Join-Path $stage $f)
     }
 
+    # JH Doc の MCP サーバー。インストーラ版と同じく exe の隣の jhdoc-mcp に
+    # 置く (エディタはそこを探して Claude に登録する)。
+    $mcp = Join-Path $repo 'target\jhdoc-mcp'
+    if (-not (Test-Path (Join-Path $mcp 'server.mjs'))) { Fail 'target\jhdoc-mcp が無い。ポータブル版に同梱できない' }
+    Copy-Item $mcp (Join-Path $stage 'jhdoc-mcp') -Recurse
+
     # インストーラと違い、ここには自動更新も WebView2 の導入も無い。
     # 中に書いておかないと伝わらない。
     $readme = @"
@@ -265,6 +273,13 @@ Windows 10 には最初から入っています。起動しない場合は Micro
 持ち歩いても設定は付いてきません。
 
   %LOCALAPPDATA%\io.github.pei-jz.jheditor
+
+## JH Doc の MCP サーバー (jhdoc-mcp フォルダー)
+
+Claude などの AI から JH Doc の資料を作る・直すための道具です。
+使うには Node.js 20 以降が要ります。エディタの 設定 → エージェント から
+Claude に登録できます。exe と jhdoc-mcp フォルダーは同じ場所に置いたまま
+にしてください。
 
 ## ライセンス
 

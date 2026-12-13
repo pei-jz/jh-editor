@@ -13,8 +13,9 @@
  *
  *   node scripts/make-third-party-notices.mjs
  *
- * 対象は 2 つある。どちらも成果物に入る。
+ * 対象は 3 つある。どれも成果物に入る。
  *   - npm の依存      … Vite が dist へバンドルする
+ *   - JH Doc の MCP   … jhdoc-mcp/ に同梱する (scripts/build-jhdoc-mcp.mjs が束ねたもの)
  *   - Rust のクレート … exe にリンクされる
  *
  * `public/lib/` に直接置いてあるものは node_modules に無いので、手で
@@ -160,6 +161,36 @@ function collectNpm() {
     return [...seen.values()];
 }
 
+// ------------------------------------------------------- jhdoc-mcp
+
+/**
+ * jhdoc-mcp/ に入るもの。依存を package.json からたどると、MCP の SDK が
+ * 持っている HTTP のサーバー部品 (使っていない) まで並ぶので、esbuild が
+ * 実際に束ねたパッケージ (metafile) と、そのまま置く playwright-core を取る。
+ */
+async function collectMcp() {
+    const { bundleServer, bundledPackageDirs } = await import('./build-jhdoc-mcp.mjs');
+    const { metafile } = await bundleServer({ write: false });
+    const dirs = [...bundledPackageDirs(metafile), 'node_modules/playwright-core'];
+    const seen = new Map();
+    for (const rel of dirs) {
+        const dir = join(repo, rel);
+        let pkg;
+        try { pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')); }
+        catch { die(`${rel}/package.json を読めない`); }
+        const key = `${pkg.name}@${pkg.version}`;
+        if (seen.has(key)) continue;
+        seen.set(key, {
+            name: pkg.name,
+            version: pkg.version,
+            license: pkg.license || pkg.licenses?.[0]?.type || null,
+            homepage: pkg.homepage || pkg.repository?.url || pkg.repository || null,
+            text: licenseTextFrom(dir),
+        });
+    }
+    return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 // --------------------------------------------------------------- cargo
 
 /**
@@ -259,6 +290,7 @@ function section(title, items) {
 }
 
 const npm = collectNpm();
+const mcp = await collectMcp();
 const cargo = collectCargo();
 const vendored = VENDORED.map((v) => {
     if (!existsSync(join(repo, v.file))) die(`${v.file} が無い。VENDORED の記述が古い`);
@@ -288,6 +320,7 @@ const body = [
     header,
     section('npm パッケージ', npm),
     section('直接同梱しているライブラリ', vendored),
+    section('JH Doc の MCP サーバー (jhdoc-mcp/)', mcp),
     section(`Rust クレート (${TARGET})`, cargo),
 ].join('\n');
 
@@ -299,4 +332,5 @@ console.log('  ' + out);
 console.log('');
 console.log(`  npm パッケージ   ${npm.length} 件 (本文あり ${npm.filter((x) => x.text).length})`);
 console.log(`  直接同梱         ${vendored.length} 件`);
+console.log(`  jhdoc-mcp        ${mcp.length} 件 (本文あり ${mcp.filter((x) => x.text).length})`);
 console.log(`  Rust クレート    ${cargo.length} 件 (本文あり ${cargo.filter((x) => x.text).length}) [${TARGET}]`);
