@@ -70,7 +70,7 @@ export const THEMES = [
     // Hanging Scroll is deliberately NOT dark: its mounting is indigo, but the
     // sheet you actually read is moon-white silk, so code, diagrams and
     // Markdown all want light palettes.
-    { id: 'kakejiku', family: 'kakejiku', dark: false, bootBg: '#e8edf1' },
+    { id: 'kakejiku', family: 'kakejiku', dark: false, bootBg: '#efebe1' },
     // 夜の掛軸: the same hanging scroll at night — deep indigo silk with a
     // gold-damask mount and a vermillion seal brightened for the dark ground.
     { id: 'kakejiku-dark', family: 'kakejiku', dark: true, bootBg: '#232c3f' },

@@ -143,17 +143,67 @@ body.theme-bamboo-ancient {
 /* ---- Kakejiku (light) ----
    Its chrome was the dark indigo mount, with pale ink on it. Now that the
    chrome takes the sheet colour, the ink follows the sheet, and the brocade
-   weave gives way to the silk. */
+   weave gives way to the silk.
+
+   What is left of the mounting is its two ends: the ten (天) above the
+   titlebar and the chi (地) under the status bar, indigo with small gold
+   irekobishi (入子菱), each edged by a gold ichimonji (一文字) on the sheet
+   side. They are background layers plus padding, so no bar changes its own
+   layout, and no text ever sits on the pattern. */
 body.theme-kakejiku {
     --titlebar-text: var(--text-color);
     --titlebar-text-dim: var(--text-secondary);
     --tab-inactive-color: var(--text-secondary);
+    --kj-ten: 12px;
+    --kj-chi: 10px;
+    --kj-ichimonji: 2px;
+    --kj-gold: #c9a24e;
+    --kj-mon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cg fill='none' stroke='%23d6b25e' stroke-opacity='.6'%3E%3Cpath d='M6 1L11 6L6 11L1 6Z'/%3E%3Cpath d='M6 3.5L8.5 6L6 8.5L3.5 6Z'/%3E%3C/g%3E%3C/svg%3E");
 }
 
 body.theme-kakejiku :is(#tab-bar, #tab-bar-right, #custom-titlebar, #status-bar, .explorer-tabs) {
     background-image: var(--silk) !important;
     color: var(--text-color) !important;
 }
+
+body.theme-kakejiku #custom-titlebar {
+    height: calc(40px + var(--kj-ten) + var(--kj-ichimonji));
+    padding-top: calc(var(--kj-ten) + var(--kj-ichimonji));
+    background-image:
+        linear-gradient(var(--kj-gold), var(--kj-gold)),
+        var(--kj-mon),
+        linear-gradient(var(--mount-bg), var(--mount-bg)),
+        var(--silk) !important;
+    background-size: 100% var(--kj-ichimonji), auto var(--kj-ten), 100% var(--kj-ten), auto !important;
+    background-position: 0 var(--kj-ten), 0 0, 0 0, 0 0 !important;
+    background-repeat: no-repeat, repeat-x, no-repeat, repeat !important;
+}
+
+/* #app is sized by the bars' fixed heights (explorer.css: 100vh - 63px), so
+   the room the two ends take has to come off it too, or the status bar is
+   pushed below the window. Full screen hides both bars and keeps its own. */
+body.theme-kakejiku:not(.editor-fullscreen) #app {
+    height: calc(100vh - 63px - var(--kj-ten) - var(--kj-chi) - 2 * var(--kj-ichimonji)) !important;
+}
+/* The AI chat panel is placed by the same fixed heights (features.css). */
+body.theme-kakejiku .ai-chat-panel {
+    top: calc(80px + var(--kj-ten) + var(--kj-ichimonji));
+    bottom: calc(22px + var(--kj-chi) + var(--kj-ichimonji));
+}
+
+body.theme-kakejiku #status-bar {
+    height: calc(22px + var(--kj-chi) + var(--kj-ichimonji));
+    padding-bottom: calc(var(--kj-chi) + var(--kj-ichimonji));
+    background-image:
+        linear-gradient(var(--kj-gold), var(--kj-gold)),
+        var(--kj-mon),
+        linear-gradient(var(--mount-bg), var(--mount-bg)),
+        var(--silk) !important;
+    background-size: 100% var(--kj-ichimonji), auto var(--kj-chi), 100% var(--kj-chi), auto !important;
+    background-position: 0 calc(100% - var(--kj-chi)), 0 100%, 0 100%, 0 0 !important;
+    background-repeat: no-repeat, repeat-x, no-repeat, repeat !important;
+}
+
 
 /* The Git panel's repository row and toolbar, and the outline header, were
    mount too. */

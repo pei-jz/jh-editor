@@ -1267,7 +1267,7 @@ body.theme-nord option { background-color: #3b4252; color: #eceff4; }
 /* ============================================================================
    🖼 Kakejiku — 掛軸（画軸）
    From docs/design/editor-theme-material-proposal.html. A hanging scroll:
-   the honji (本紙, the picture/sheet you write on) is a pale moon-white silk;
+   the honji (本紙, the picture/sheet you write on) is a kinari (unbleached) silk;
    the hyousou (表装, the mount) is deep indigo brocade (緞子); a silver
    ichimonji and an ebony roller cap the top and bottom; a vermillion seal
    (朱印) is the single accent. The explorer keeps the honji colour for
@@ -1281,12 +1281,12 @@ body.theme-nord option { background-color: #3b4252; color: #eceff4; }
    ========================================================================== */
 body.theme-kakejiku {
     /* Empty pane: the scroll itself, hung to the side with a moon and a plum branch on its sheet. */
-    --empty-pane-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='860' viewBox='0 0 260 860'%3E%3Cg opacity='0.28'%3E%3Cpath fill='none' stroke='%232c3a5c' stroke-width='2' d='M130 8L58 58M130 8L202 58'/%3E%3Ccircle cx='130' cy='8' r='6' fill='%23735410'/%3E%3Crect x='44' y='56' width='172' height='10' rx='5' fill='%23735410'/%3E%3Crect x='52' y='66' width='156' height='736' fill='%232c3a5c'/%3E%3Crect x='52' y='128' width='156' height='7' fill='%23735410'/%3E%3Crect x='52' y='706' width='156' height='7' fill='%23735410'/%3E%3Crect x='72' y='150' width='116' height='540' fill='%23e8edf1'/%3E%3Ccircle cx='150' cy='232' r='34' fill='none' stroke='%23735410' stroke-width='2.5'/%3E%3Cpath fill='none' stroke='%232b2f36' stroke-width='5' stroke-linecap='round' d='M84 620C100 540 104 500 146 476C170 462 178 436 176 410M112 520C104 490 106 456 112 432M146 476C152 430 142 396 150 366C154 350 162 342 168 330'/%3E%3Ccircle cx='150' cy='366' r='7' fill='%23a63a34'/%3E%3Ccircle cx='176' cy='410' r='7' fill='%23a63a34'/%3E%3Ccircle cx='112' cy='432' r='7' fill='%23a63a34'/%3E%3Ccircle cx='146' cy='476' r='7' fill='%23a63a34'/%3E%3Ccircle cx='96' cy='500' r='7' fill='%23a63a34'/%3E%3Ccircle cx='168' cy='330' r='7' fill='%23a63a34'/%3E%3Crect x='94' y='648' width='20' height='20' fill='%23a63a34'/%3E%3Crect x='36' y='802' width='188' height='16' rx='8' fill='%23735410'/%3E%3C/g%3E%3C/svg%3E");
+    --empty-pane-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='860' viewBox='0 0 260 860'%3E%3Cg opacity='0.28'%3E%3Cpath fill='none' stroke='%232c3a5c' stroke-width='2' d='M130 8L58 58M130 8L202 58'/%3E%3Ccircle cx='130' cy='8' r='6' fill='%23735410'/%3E%3Crect x='44' y='56' width='172' height='10' rx='5' fill='%23735410'/%3E%3Crect x='52' y='66' width='156' height='736' fill='%232c3a5c'/%3E%3Crect x='52' y='128' width='156' height='7' fill='%23735410'/%3E%3Crect x='52' y='706' width='156' height='7' fill='%23735410'/%3E%3Crect x='72' y='150' width='116' height='540' fill='%23efebe1'/%3E%3Ccircle cx='150' cy='232' r='34' fill='none' stroke='%23735410' stroke-width='2.5'/%3E%3Cpath fill='none' stroke='%232b2f36' stroke-width='5' stroke-linecap='round' d='M84 620C100 540 104 500 146 476C170 462 178 436 176 410M112 520C104 490 106 456 112 432M146 476C152 430 142 396 150 366C154 350 162 342 168 330'/%3E%3Ccircle cx='150' cy='366' r='7' fill='%23a63a34'/%3E%3Ccircle cx='176' cy='410' r='7' fill='%23a63a34'/%3E%3Ccircle cx='112' cy='432' r='7' fill='%23a63a34'/%3E%3Ccircle cx='146' cy='476' r='7' fill='%23a63a34'/%3E%3Ccircle cx='96' cy='500' r='7' fill='%23a63a34'/%3E%3Ccircle cx='168' cy='330' r='7' fill='%23a63a34'/%3E%3Crect x='94' y='648' width='20' height='20' fill='%23a63a34'/%3E%3Crect x='36' y='802' width='188' height='16' rx='8' fill='%23735410'/%3E%3C/g%3E%3C/svg%3E");
     --empty-pane-art-position: right 6% top 0;
     --empty-pane-art-size: auto 94%;
 
-    /* Honji — moon-white silk (the editor surface) */
-    --bg-color: #e8edf1;
+    /* Honji — kinari (unbleached) silk, the editor surface */
+    --bg-color: #efebe1;
     /* Hyousou — indigo brocade. Held in its OWN tokens: the faces that are
        really mounting ask for --mount-*, while the generic chrome tokens below
        stay light so a surface nobody thought about is never dark-on-dark. */
@@ -1298,11 +1298,11 @@ body.theme-kakejiku {
     --titlebar-text: var(--mount-ink);
     --titlebar-text-dim: #c3cddf;
     /* Generic chrome: pale silk, a shade off the honji so panels read apart. */
-    --sidebar-bg: #dfe5ec;
-    --header-bg: #e4e9ef;
-    --border-color: #b9c3d2;
+    --sidebar-bg: #e8e3d6;
+    --header-bg: #ebe6da;
+    --border-color: #c8c0ad;
     /* Ink on the honji (dark, for the light sheet) */
-    --text-color: #25282e;
+    --text-color: #2a2722;
     /* 金茶 — the gold of the damask, deepened to hold 4.5:1 on every light
        chrome face. Was the seal's vermillion, shared with Paper and Ink
        Brush. The active tab sits on the indigo mount, where this is too
@@ -1310,17 +1310,17 @@ body.theme-kakejiku {
     --primary-color: #735410;
     --active-tab-bg: #4a5a82;
     --active-tab-border: #d6b25e;
-    --hover-color: #d5dde7;
-    --bg-color-secondary: #eef1f4;
-    --bg-active: #cbd5e2;
+    --hover-color: #e3dccb;
+    --bg-color-secondary: #f4f1e9;
+    --bg-active: #ddd5c2;
     --radius: 6px;
-    --table-header-bg: #e2e7ec;
+    --table-header-bg: #e6e0d2;
 
     --shadow-sm: 0 1px 2px rgba(30, 35, 50, 0.14);
     --shadow-md: 0 3px 10px rgba(30, 35, 50, 0.20);
     --shadow-lg: 0 8px 26px rgba(30, 35, 50, 0.30);
 
-    /* Syntax — ink on moon-white silk */
+    /* Syntax — ink on kinari silk */
     --hl-keyword: #2f5f8a;          /* indigo ink */
     --hl-control-flow: #7a4a7a;
     --hl-built-in: #347065;
@@ -1332,14 +1332,14 @@ body.theme-kakejiku {
     --hl-number: #6a6a2f;
     --hl-operator: #2b2f36;
 
-    --gutter-color: #5a6577;        /* line numbers on the honji */
+    --gutter-color: #645e53;        /* line numbers on the honji */
     --tab-inactive-color: #dbe0ea;  /* pale ink on the indigo mount */
-    --tree-item-color: #2b2f36;     /* the explorer sits on the honji */
+    --tree-item-color: #2a2722;     /* the explorer sits on the honji */
     --tree-item-active-bg: rgba(115, 84, 16, 0.10);
     /* Secondary ink. #6a7078 read 3.4:1 on the darkest chrome face
        (--bg-active), so it is darkened to clear 4.5:1 everywhere while staying
        clearly subordinate to the body ink. */
-    --text-secondary: #525861;
+    --text-secondary: #565046;
 
     --code-color: #735410;          /* 金茶, with the accent */
     --code-bg: rgba(115, 84, 16, 0.08);
@@ -1359,8 +1359,8 @@ body.theme-kakejiku {
     --kakejiku-chrome-font: var(--font-textbook);
 
     /* Fine silk weave on the honji (thread-like crosshatch, fainter than paper). */
-    --silk: repeating-linear-gradient(0deg, rgba(90,105,120,0.035) 0 1px, rgba(255,255,255,0.05) 1px 2px, transparent 2px 4px),
-            repeating-linear-gradient(90deg, rgba(90,105,120,0.035) 0 1px, rgba(255,255,255,0.05) 1px 2px, transparent 2px 4px);
+    --silk: repeating-linear-gradient(0deg, rgba(110,95,70,0.04) 0 1px, rgba(255,255,255,0.06) 1px 2px, transparent 2px 4px),
+            repeating-linear-gradient(90deg, rgba(110,95,70,0.04) 0 1px, rgba(255,255,255,0.06) 1px 2px, transparent 2px 4px);
 
     /* The mount's brocade weave (緞子・菱文) — silver damask on the indigo
        brocade faces (tabs / titlebar / status bar / explorer tab strip). */
@@ -1368,7 +1368,7 @@ body.theme-kakejiku {
     --accent-spark: #23806a;   /* 差し色: 青磁 */
 }
 
-/* The desk: pale moon-white silk with a soft sheen. */
+/* The desk: kinari silk with a soft sheen. */
 body.theme-kakejiku {
     background: var(--silk),
         var(--bg-color);
@@ -1536,8 +1536,8 @@ body.theme-kakejiku #status-bar #status-vim-mode {
 
 /* Dropdown options on the pale silk. */
 body.theme-kakejiku option {
-    background-color: #e8edf1;
-    color: #2b2f36;
+    background-color: var(--bg-color);
+    color: var(--text-color);
 }
 
 /* ============================================================================
