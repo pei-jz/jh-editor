@@ -33,7 +33,6 @@ import { vim, getCM } from '@replit/codemirror-vim';
 
 // Monochrome line icons (inherit the button's text color via currentColor) so
 // toolbar icons share one visual tone instead of mixed colorful emoji.
-const ICON_PREVIEW = `<svg class="cm-tb-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>`;
 const ICON_BOOK = `<svg class="cm-tb-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/></svg>`;
 const ICON_KEYBOARD = `<svg class="cm-tb-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h0M10 10h0M14 10h0M18 10h0M7 14h10"/></svg>`;
 import { sql } from '@codemirror/lang-sql';
@@ -613,15 +612,9 @@ export class CodeMirrorView {
         toggleBtn.onclick = (e) => { e.stopPropagation(); this.toggleBookMode(); };
         toolbar.appendChild(toggleBtn);
 
-        // HTML files get a live preview beside the source.
+        // HTML files get a live preview: beside the source, or on its own.
         if (this._isHtmlFile()) {
-            const pvBtn = document.createElement('button');
-            pvBtn.className = 'cm-toolbar-btn cm-html-preview-btn' + (this._htmlPreviewOn ? ' active' : '');
-            pvBtn.innerHTML = `${ICON_PREVIEW}<span>Preview</span>`;
-            pvBtn.title = tr('Toggle the HTML preview pane');
-            pvBtn.onclick = (e) => { e.stopPropagation(); this.toggleHtmlPreview(); };
-            toolbar.appendChild(pvBtn);
-            this._htmlPreviewBtn = pvBtn;
+            toolbar.appendChild(this._createHtmlModeSwitch());
         }
 
         // Markdown / CSV / JSON / XML / HTML: the way to the other view, last so
@@ -655,13 +648,114 @@ export class CodeMirrorView {
         return p.endsWith('.html') || p.endsWith('.htm');
     }
 
-    /** Show / hide the HTML preview pane (persisted per session). */
-    toggleHtmlPreview() {
-        this._htmlPreviewOn = !this._htmlPreviewOn;
-        if (this.file) this.file._htmlPreviewOn = this._htmlPreviewOn;
-        if (this._htmlPreviewBtn) this._htmlPreviewBtn.classList.toggle('active', this._htmlPreviewOn);
-        // Rebuild so the split (or its absence) is laid out from scratch.
-        this.render(this.editorView ? this.editorView.state.doc.toString() : (this.file?.content || ''), this.file);
+    /**
+     * How an HTML file is shown: 'source', 'split' (source and preview side by
+     * side) or 'full' (the preview over the whole editor area). Kept on the
+     * file, so it lasts for the session and each tab has its own.
+     */
+    get htmlPreviewMode() {
+        return (this.file && this.file._htmlPreviewMode) || 'source';
+    }
+
+    /** True while the preview covers the source (which stays mounted under it). */
+    isSourceHidden() {
+        return !!this._htmlSplit && this.htmlPreviewMode === 'full';
+    }
+
+    /** Source / Split view / Full screen, as one control in the toolbar. */
+    _createHtmlModeSwitch() {
+        const group = document.createElement('div');
+        group.className = 'cm-html-modes';
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', tr('HTML display'));
+        const add = (mode, iconName, label, title) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'cm-html-mode-btn';
+            btn.dataset.mode = mode;
+            btn.innerHTML = svgIcon(iconName, { size: 15, cls: 'cm-tb-icon' });
+            const text = document.createElement('span');
+            text.textContent = label;
+            btn.appendChild(text);
+            btn.title = title;
+            btn.onclick = (e) => { e.stopPropagation(); this.toggleHtmlPreview(mode); };
+            group.appendChild(btn);
+        };
+        add('source', 'file-code', tr('Source'), tr('Source only'));
+        add('split', 'layout-columns', tr('Split view'), `${tr('Source and preview side by side')} — Ctrl+Alt+P`);
+        add('full', 'eye', tr('Full screen'), `${tr('Preview over the whole editor area')} — Ctrl+Alt+Shift+P`);
+        this._htmlModeSwitch = group;
+        this._syncHtmlModeSwitch();
+        return group;
+    }
+
+    _syncHtmlModeSwitch() {
+        if (!this._htmlModeSwitch) return;
+        // Book mode draws neither the source editor nor the preview.
+        const current = State.plainTextViewMode === 'book' ? null : this.htmlPreviewMode;
+        for (const btn of this._htmlModeSwitch.children) {
+            const on = btn.dataset.mode === current;
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-pressed', String(on));
+        }
+    }
+
+    /** Show the preview as `mode`; asked for the mode already on, go back to the source. */
+    toggleHtmlPreview(mode = 'split') {
+        const inBook = State.plainTextViewMode === 'book';
+        this.setHtmlPreviewMode(!inBook && this.htmlPreviewMode === mode ? 'source' : mode);
+    }
+
+    /**
+     * @param {'source'|'split'|'full'} mode
+     * @param {object} [opts]
+     * @param {boolean} [opts.focus]  false when the caller owns the focus (search)
+     */
+    setHtmlPreviewMode(mode, { focus = true } = {}) {
+        if (!this.file || !this._isHtmlFile()) return;
+        const inBook = State.plainTextViewMode === 'book';
+        const before = this.htmlPreviewMode;
+        if (before === mode && !inBook) return;
+        this.file._htmlPreviewMode = mode;
+
+        if (inBook) {
+            // Re-renders as the editor, with the mode just set.
+            this.toggleBookMode();
+        } else if (this._htmlSplit && mode !== 'source') {
+            // Split <-> full: only the layout changes, so the page keeps its
+            // scroll position and whatever its scripts have done.
+            this._htmlSplit.classList.toggle('is-full', mode === 'full');
+            this._syncHtmlModeSwitch();
+        } else {
+            // Rebuild so the split (or its absence) is laid out from scratch.
+            this.render(this.editorView ? this.editorView.state.doc.toString() : (this.file.content || ''), this.file);
+        }
+        if (focus && (mode === 'full' || before === 'full')) this.focus();
+    }
+
+    /**
+     * The toolbar floats over the top right of the preview. Where the pane is
+     * too narrow for both, the header's own controls move down below it rather
+     * than end up underneath it, out of reach.
+     */
+    _watchHtmlHeadRoom(head) {
+        if (this._htmlHeadObserver) this._htmlHeadObserver.disconnect();
+        if (typeof ResizeObserver === 'undefined') return;
+        const check = () => {
+            const toolbar = this._viewToolbar;
+            const last = head.lastElementChild;
+            if (!toolbar || !last || !head.isConnected) return;
+            const crowded = toolbar.getBoundingClientRect().left < last.getBoundingClientRect().right + 12;
+            head.classList.toggle('is-crowded', crowded);
+        };
+        this._htmlHeadObserver = new ResizeObserver(check);
+        this._htmlHeadObserver.observe(head);
+        if (this._viewToolbar) this._htmlHeadObserver.observe(this._viewToolbar);
+    }
+
+    /** Something is about to be shown in the source: bring it back beside the preview. */
+    _revealSource() {
+        if (this.isSourceHidden()) this.setHtmlPreviewMode('split', { focus: false });
     }
 
     // The points where a view built on this editor differs (SearchResultsView).
@@ -690,27 +784,28 @@ export class CodeMirrorView {
     }
 
     _renderEditor(content) {
-        // Restore the per-file preference before the split is built.
-        if (this.file && this._htmlPreviewOn === undefined) {
-            this._htmlPreviewOn = !!this.file._htmlPreviewOn;
-        }
-        const wantPreview = this._isHtmlFile() && this._htmlPreviewOn;
+        const wantPreview = this._isHtmlFile() && this.htmlPreviewMode !== 'source';
 
         // With the preview on, the editor and the frame sit side by side with a
         // draggable splitter; otherwise the editor fills the pane as before.
+        // Full is the same layout with the preview laid over the source: the
+        // editor stays mounted, so saving, undo and the live refresh go on.
         let host = this.container;
         if (wantPreview) {
             const split = document.createElement('div');
-            split.className = 'cm-html-split';
+            split.className = 'cm-html-split' + (this.htmlPreviewMode === 'full' ? ' is-full' : '');
+            this._htmlSplit = split;
             split.style.cssText = 'display:flex; height:100%; width:100%; min-height:0;';
             this.container.appendChild(split);
 
             const left = document.createElement('div');
+            left.className = 'cm-html-source-pane';
             left.style.cssText = 'flex:1 1 50%; min-width:180px; display:flex; min-height:0;';
             const bar = document.createElement('div');
             bar.className = 'cm-html-splitbar';
             const right = document.createElement('div');
             right.className = 'cm-html-preview-pane';
+            right.tabIndex = -1; // takes the focus when the source is hidden
             right.style.cssText = 'flex:1 1 50%; min-width:180px; display:flex; flex-direction:column; min-height:0; border-left:1px solid var(--border-color);';
 
             const pvHead = document.createElement('div');
@@ -745,9 +840,11 @@ export class CodeMirrorView {
             }
 
             _makeSplitDrag(bar, left, split, this.file);
+            this._watchHtmlHeadRoom(pvHead);
             host = left;
         } else {
             this._htmlFrame = null;
+            this._htmlSplit = null;
         }
 
         const editorContainer = document.createElement('div');
@@ -1236,6 +1333,8 @@ export class CodeMirrorView {
     }
 
     focus() {
+        // Not the frame itself: keys pressed inside it never reach the app.
+        if (this.isSourceHidden()) { this._htmlSplit.querySelector('.cm-html-preview-pane').focus(); return; }
         if (this.editorView) this.editorView.focus();
     }
 
@@ -1386,7 +1485,7 @@ export class CodeMirrorView {
     }
 
     cut() {
-        if (!this.editorView) return;
+        if (!this.editorView || this.isSourceHidden()) return;
         // Copy ALL ranges (rectangular selection = one per line), then delete
         // them — replaceSelection('') clears every range.
         const text = this.getSelectedText();
@@ -1397,7 +1496,8 @@ export class CodeMirrorView {
     }
 
     async paste() {
-        if (!this.editorView) return;
+        // Never into a source that is not on screen.
+        if (!this.editorView || this.isSourceHidden()) return;
         let text = '';
         try { text = await readText(); } catch (e) { return; }
         if (text == null || !this.editorView) return;
@@ -1726,6 +1826,7 @@ export class CodeMirrorView {
 
     scrollToMatch(index) {
         if (!this.editorView || !State.searchMatches[index]) return;
+        this._revealSource();
         const match = State.searchMatches[index];
         this.editorView.dispatch({
             selection: { anchor: match.start, head: match.end },
@@ -2005,6 +2106,10 @@ export class CodeMirrorView {
             this.inlineAI.destroy();
             this.inlineAI = null;
         }
+        if (this._htmlHeadObserver) { this._htmlHeadObserver.disconnect(); this._htmlHeadObserver = null; }
+        this._htmlSplit = null;
+        this._htmlFrame = null;
+        this._htmlModeSwitch = null;
         this.container.innerHTML = '';
     }
 
@@ -2028,6 +2133,7 @@ export class CodeMirrorView {
             return;
         }
 
+        this._revealSource();
         if (this.editorView) {
             const pos = this.editorView.state.doc.line(lineIndex + 1).from; // CM6 is 1-indexed for lines
             this.editorView.dispatch({

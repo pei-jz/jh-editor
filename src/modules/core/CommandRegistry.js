@@ -77,6 +77,7 @@ const COMMANDS = [
     // ── View ─────────────────────────────────────────────────────────
     { id: 'app:toggle-view-mode', label: 'Toggle View Mode', category: 'View', icon: 'swap', keywords: 'text structure table markdown csv' },
     { id: 'app:toggle-preview', label: 'Toggle Preview', category: 'View', icon: 'file-globe', keywords: 'html markdown render' },
+    { id: 'app:toggle-preview-full', label: 'Toggle Full Screen Preview', category: 'View', icon: 'eye', keywords: 'html render page only' },
     { id: 'app:toggle-book-mode', label: 'Toggle Book Mode', category: 'View', icon: 'file-text', keywords: 'page turn read' },
     { id: 'app:toggle-vim', label: 'Toggle Vim Mode', category: 'View', icon: 'terminal', keywords: 'vi modal keys' },
     { id: 'app:toggle-terminal', label: 'Toggle Terminal', category: 'View', icon: 'terminal', keywords: 'shell console command prompt powershell' },
