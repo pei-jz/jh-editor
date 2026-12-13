@@ -30,7 +30,6 @@ pub fn run() {
             .build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
@@ -54,7 +53,6 @@ pub fn run() {
             commands::fs::write_file,
             commands::fs::write_file_bytes,
             commands::fs::diff_directories,
-            commands::fs::parse_excel_to_markdown,
             commands::office::read_office_preview,
             commands::office::open_office_file,
             commands::office::read_office_image,
@@ -77,7 +75,6 @@ pub fn run() {
             commands::fs::read_file_auto_detect,
             commands::fs::read_file_with_encoding,
             commands::fs::paste_files,
-            commands::fs::list_recursive,
             commands::app::get_launch_args,
             commands::app::path_is_dir,
             commands::app::reveal_in_file_manager,
@@ -137,7 +134,6 @@ pub fn run() {
             commands::git::git_show,
             commands::git::git_commit_files,
             commands::git::git_diff_files,
-            commands::git::git_file_diff,
             commands::git::git_discard,
             commands::git::git_ignore,
             commands::git::find_git_repos,
@@ -149,7 +145,6 @@ pub fn run() {
             commands::large_file::editable_open,
             commands::large_file::editable_window,
             commands::large_file::editable_replace,
-            commands::large_file::editable_line_count,
             commands::large_file::editable_search,
             commands::large_file::editable_save,
             commands::large_file::editable_close,

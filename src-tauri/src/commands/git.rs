@@ -905,34 +905,6 @@ pub async fn git_diff_files(path: String, from_rev: String, to_rev: String) -> R
 }
 
 #[tauri::command]
-pub async fn git_file_diff(path: String, hash: String, file: String) -> Result<String, String> {
-    // Detect if this is the first commit (no parent)
-    let has_parent = !git_command()
-        .args(["cat-file", "-e", &format!("{}^", hash)])
-        .current_dir(&path)
-        .output()
-        .map(|o| !o.status.success())
-        .unwrap_or(true);
-
-    let output = if has_parent {
-        git_command()
-            .args(["diff", &format!("{}^", hash), &hash, "--", &file])
-            .current_dir(&path)
-            .output()
-            .map_err(|e| e.to_string())?
-    } else {
-        // First commit: show the file content as added
-        git_command()
-            .args(["show", &format!("{}:{}", hash, file)])
-            .current_dir(&path)
-            .output()
-            .map_err(|e| e.to_string())?
-    };
-
-    Ok(decode_git_bytes(&output.stdout))
-}
-
-#[tauri::command]
 pub async fn git_init(path: String) -> Result<String, String> {
     let output = git_command()
         .args(["init"])

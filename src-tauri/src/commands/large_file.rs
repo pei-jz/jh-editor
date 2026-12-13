@@ -472,13 +472,6 @@ pub fn editable_replace(
 }
 
 #[command(async)]
-pub fn editable_line_count(id: u64, state: State<'_, EditableState>) -> Result<usize, String> {
-    let files = state.files.lock().unwrap();
-    let ef = files.get(&id).ok_or("Editable file handle not found")?;
-    Ok(ef.line_count())
-}
-
-#[command(async)]
 pub fn editable_search(
     id: u64,
     query: String,
