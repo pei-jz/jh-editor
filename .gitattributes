@@ -1,0 +1,7 @@
+# Scripts that start with a #! line keep LF endings. With core.autocrlf on
+# Windows they would be checked out as CRLF, and Vite/vitest then fails to read
+# the #! line ("Invalid or unexpected token") when a test imports the file.
+packages/jhdoc-mcp/server.mjs text eol=lf
+packages/jhdoc/bin/jhdoc.mjs text eol=lf
+scripts/make-latest-json.mjs text eol=lf
+scripts/make-third-party-notices.mjs text eol=lf
