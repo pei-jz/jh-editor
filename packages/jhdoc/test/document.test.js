@@ -268,6 +268,11 @@ describe('目次の幅 (境目をつまんで変える)', () => {
     expect(css).toMatch(/max-width: 999px\)[\s\S]*\.jh-nav-resizer \{ display: none; \}/);
     expect(css).toMatch(/@media print[\s\S]*\.jh-nav-resizer/);
   });
+
+  it('小さい文字は本文に対する比で決める (スライドの --fs-small のままだと本文より大きくなる)', () => {
+    const css = html(doc([sec('a', '目的', [{ id: 'a-t', part: 'text', size: 'small', text: '補足' }])]));
+    expect(css).toMatch(/\.jh-doc \.small \{ font-size: \.88em; \}/);
+  });
 });
 
 describe('スタイルの選択肢 (仕様 6.1)', () => {
