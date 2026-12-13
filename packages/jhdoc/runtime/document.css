@@ -139,6 +139,8 @@ h5.jh-section-title, h6.jh-section-title { font-size: 1em; }
 .jh-doc-main :where(pre code) { padding: 0; background: none; font-size: inherit; }
 .jh-doc-main :where(h3, h4) { margin: 0; }
 .jh-block-title { font-weight: 700; margin-bottom: .5em; }
+/* .small はスライドの大きさ (--fs-small = 30px) のままだと本文より大きくなるので、本文に対する比で決める */
+.jh-doc .small { font-size: .88em; }
 .jh-doc .big { font-size: 1.25em; }
 .jh-doc .huge { font-size: 1.8em; }
 .jh-doc .jh-list { gap: .25em; padding-left: 1.4em; }
