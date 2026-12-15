@@ -79,12 +79,19 @@ pub fn export_jhdoc_pdf(html: String, out: String, slides: bool) -> Result<(), S
         .unwrap_or(0);
     let dir = std::env::temp_dir().join(format!("jhdoc-pdf-{}-{}", std::process::id(), nanos));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let result = print(&browser, &dir, &html, &out, slides);
+    let result = print(&browser, &dir, &html, &out, slides, TIMEOUT);
     let _ = std::fs::remove_dir_all(&dir);
     result
 }
 
-fn print(browser: &Path, dir: &Path, html: &str, out: &Path, slides: bool) -> Result<(), String> {
+fn print(
+    browser: &Path,
+    dir: &Path,
+    html: &str,
+    out: &Path,
+    slides: bool,
+    timeout: Duration,
+) -> Result<(), String> {
     let page = dir.join("page.html");
     let pdf = dir.join("page.pdf");
     std::fs::write(&page, html).map_err(|e| e.to_string())?;
@@ -123,7 +130,7 @@ fn print(browser: &Path, dir: &Path, html: &str, out: &Path, slides: bool) -> Re
     loop {
         match child.try_wait().map_err(|e| e.to_string())? {
             Some(_) => break,
-            None if started.elapsed() > TIMEOUT => {
+            None if started.elapsed() > timeout => {
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err("The browser did not finish writing the PDF".into());
@@ -148,6 +155,77 @@ mod tests {
     fn only_jhdoc_pages_and_pdf_names() {
         assert!(export_jhdoc_pdf("<html></html>".into(), "C:/x/a.pdf".into(), false).is_err());
         assert!(export_jhdoc_pdf(PAGE.into(), "C:/x/a.exe".into(), false).is_err());
+        // Another tool's page, and one that only talks about JH Doc
+        for page in [
+            "<meta name=\"generator\" content=\"other 1.0\">",
+            "<p>content=\"jhdoc-render 0.1.0\"</p>",
+        ] {
+            let e = export_jhdoc_pdf(page.into(), "C:/x/a.pdf".into(), false).unwrap_err();
+            assert_eq!(e, "Not a JH Doc page");
+        }
+    }
+
+    /// Run `print` with a batch file standing in for the browser, over a PDF
+    /// that is already there. Returns the result, what `out` holds afterwards
+    /// and how long it took.
+    #[cfg(windows)]
+    fn with_browser(name: &str, script: &str, timeout: Duration) -> (Result<(), String>, Vec<u8>, Duration) {
+        let dir = std::env::temp_dir().join(format!("jhdoc-fake-{}-{}", name, std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let browser = dir.join("browser.cmd");
+        std::fs::write(&browser, format!("@echo off\r\n{script}\r\n")).unwrap();
+        let out = dir.join("old.pdf");
+        std::fs::write(&out, b"%PDF-old").unwrap();
+        let started = Instant::now();
+        let result = print(&browser, &dir, PAGE, &out, false, timeout);
+        let took = started.elapsed();
+        let left = std::fs::read(&out).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        (result, left, took)
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_fake_browser_that_works_replaces_the_old_pdf() {
+        // Shows the stand-in is really run, so the failures below mean something
+        let (r, left, _) = with_browser("ok", ">\"%~dp0page.pdf\" echo %%PDF-new", Duration::from_secs(20));
+        assert_eq!(r, Ok(()));
+        assert!(left.starts_with(b"%PDF-new"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn output_that_is_not_a_pdf_is_refused_and_the_old_file_stays() {
+        let (r, left, _) = with_browser("junk", ">\"%~dp0page.pdf\" echo an error page", Duration::from_secs(20));
+        assert_eq!(r.unwrap_err(), "The browser did not write the PDF");
+        assert_eq!(left, b"%PDF-old");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_browser_that_writes_nothing_is_an_error_and_the_old_file_stays() {
+        let (r, left, _) = with_browser("none", "exit /b 3", Duration::from_secs(20));
+        assert_eq!(r.unwrap_err(), "The browser did not write the PDF");
+        assert_eq!(left, b"%PDF-old");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_stuck_browser_is_stopped_and_the_old_file_stays() {
+        let (r, left, took) = with_browser("stuck", ":again\r\ngoto again", Duration::from_millis(400));
+        assert_eq!(r.unwrap_err(), "The browser did not finish writing the PDF");
+        assert_eq!(left, b"%PDF-old");
+        assert!(took < Duration::from_secs(10), "{took:?}");
+    }
+
+    #[test]
+    fn a_browser_that_cannot_start_is_an_error() {
+        let dir = std::env::temp_dir().join(format!("jhdoc-nobrowser-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let r = print(&dir.join("missing.exe"), &dir, PAGE, &dir.join("a.pdf"), false, TIMEOUT);
+        assert!(r.is_err());
+        assert!(!dir.join("a.pdf").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

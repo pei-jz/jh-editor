@@ -44,7 +44,10 @@ describe('チェックリスト', () => {
     it('指定がなくても押せて、押したことをエディタへ知らせ、開き直しても残る', async () => {
         const one = await open(readMarks(PATH));
         // 文字を直すモードでも、四角は押せる
-        one.w.dispatchEvent(new one.w.MessageEvent('message', { data: { [BRIDGE_TAG]: 1, type: 'edit', on: true }, source: one.w.parent }));
+        const edit = new one.w.Event('message');
+        Object.defineProperties(edit, { data: { value: { [BRIDGE_TAG]: 1, type: 'edit', on: true } }, source: { value: one.w.parent } });
+        one.w.dispatchEvent(edit);
+        expect(one.d.documentElement.classList.contains('jh-host-edit')).toBe(true);
         one.d.querySelector('[data-jh-item="a"] .jh-check-box').click();
         expect(one.d.querySelector('[data-item="a"]').checked).toBe(true);
         const told = one.sent.filter((m) => m.type === 'store');
