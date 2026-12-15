@@ -1,53 +1,62 @@
-import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+const invoke = vi.fn();
+vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a) => invoke(...a) }));
 
-const { withJhDocServer, registeredEntry, claudeCodeCommand } = await import('../src/modules/ui/JhDocMcpSettings.js');
+const { CLIENTS, slashed, renderJhDocMcpSettings } = await import('../src/modules/ui/JhDocMcpSettings.js');
 
 const SERVER = 'C:\\Program Files\\J.H Editor\\jhdoc-mcp\\server.mjs';
-const ROOT = 'D:\\docs';
+const PLAIN = 'C:/Program Files/J.H Editor/jhdoc-mcp/server.mjs';
+const text = (id, root = 'D:\\my docs') => CLIENTS.find((c) => c.id === id).text(SERVER, root);
 
-describe('registering the JH Doc MCP server with Claude Desktop', () => {
-    it('writes a fresh config when there is none', () => {
-        const out = JSON.parse(withJhDocServer('', { server: SERVER, root: ROOT }));
-        expect(out).toEqual({ mcpServers: { jhdoc: { command: 'node', args: [SERVER, '--root', ROOT] } } });
-    });
-
-    it('keeps every other key, and their order', () => {
-        const before = JSON.stringify({
-            preferences: { sidebarMode: 'chat' },
-            mcpServers: { other: { command: 'x', args: [] } },
-            zLast: 1,
+describe('the text that registers the JH Doc MCP server', () => {
+    it('is valid JSON for Claude Desktop', () => {
+        expect(JSON.parse(text('claude-desktop'))).toEqual({
+            mcpServers: { jhdoc: { command: 'node', args: [PLAIN, '--root', 'D:/my docs'] } },
         });
-        const text = withJhDocServer(before, { server: SERVER, root: ROOT });
-        const out = JSON.parse(text);
-        expect(Object.keys(out)).toEqual(['preferences', 'mcpServers', 'zLast']);
-        expect(Object.keys(out.mcpServers)).toEqual(['other', 'jhdoc']);
-        expect(out.preferences).toEqual({ sidebarMode: 'chat' });
     });
 
-    it('replaces an older jhdoc entry instead of adding a second one', () => {
-        const before = JSON.stringify({ mcpServers: { jhdoc: { command: 'node', args: ['C:/dev/server.mjs', '--root', 'C:/old'] } } });
-        const out = JSON.parse(withJhDocServer(before, { server: SERVER, root: ROOT }));
-        expect(out.mcpServers.jhdoc.args).toEqual([SERVER, '--root', ROOT]);
+    it('quotes both paths for Claude Code', () => {
+        expect(text('claude-code')).toBe(`claude mcp add jhdoc --scope user -- node "${PLAIN}" --root "D:/my docs"`);
     });
 
-    it('refuses a file that is not a JSON object, rather than overwrite it', () => {
-        expect(() => withJhDocServer('{ broken', { server: SERVER, root: ROOT })).toThrow();
-        expect(() => withJhDocServer('[1, 2]', { server: SERVER, root: ROOT })).toThrow();
+    it('is a TOML table for GPT (Codex / ChatGPT)', () => {
+        expect(text('gpt')).toBe(`[mcp_servers.jhdoc]\ncommand = "node"\nargs = ["${PLAIN}", "--root", "D:/my docs"]`);
     });
 
-    it('reads back what is registered', () => {
-        const text = withJhDocServer('', { server: SERVER, root: ROOT });
-        expect(registeredEntry(text)).toEqual({ server: SERVER, root: ROOT });
-        expect(registeredEntry('{}')).toBeNull();
-        expect(registeredEntry('{ broken')).toBeNull();
+    it('leaves no backslash, so a trailing one cannot eat the closing quote', () => {
+        expect(slashed('D:\\docs\\')).toBe('D:/docs');
+        expect(slashed('D:\\')).toBe('D:/');
+        for (const c of CLIENTS) expect(c.text(SERVER, 'D:\\docs\\')).not.toContain('\\');
     });
 });
 
-describe('the Claude Code command', () => {
-    it('quotes both paths, which may hold spaces', () => {
-        expect(claudeCodeCommand(SERVER, ROOT))
-            .toBe(`claude mcp add jhdoc --scope user -- node "${SERVER}" --root "${ROOT}"`);
+describe('the settings section', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        document.body.innerHTML = '<div id="s"></div>';
+        invoke.mockResolvedValue({ server: SERVER, nodeVersion: '22.0.0', nodeOk: true, desktopConfig: null });
+    });
+    const el = () => document.getElementById('s');
+    const pick = (id, value, type) => {
+        const x = el().querySelector(id);
+        x.value = value;
+        x.dispatchEvent(new Event(type));
+    };
+
+    it('follows the folder and the app, and remembers both', async () => {
+        await renderJhDocMcpSettings(el());
+        expect(el().querySelector('#jhdoc-mcp-copy').hidden).toBe(true);
+        pick('#jhdoc-mcp-root', 'D:\\docs', 'input');
+        pick('#jhdoc-mcp-client', 'gpt', 'change');
+        expect(el().querySelector('#jhdoc-mcp-text').textContent).toContain('[mcp_servers.jhdoc]');
+        await renderJhDocMcpSettings(el());
+        expect(el().querySelector('#jhdoc-mcp-client').value).toBe('gpt');
+        expect(el().querySelector('#jhdoc-mcp-text').textContent).toContain('"D:/docs"');
+    });
+
+    it('never touches another app\'s files', () => {
+        expect(readFileSync('src/modules/ui/JhDocMcpSettings.js', 'utf8')).not.toContain('plugin-fs');
     });
 });

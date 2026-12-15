@@ -153,7 +153,8 @@ mod tests {
     #[test]
     fn writes_a_pdf() {
         if find_browser().is_none() {
-            return; // nothing to print with on this machine
+            eprintln!("SKIPPED writes_a_pdf: no Edge or Chrome on this machine");
+            return;
         }
         let dir = std::env::temp_dir().join(format!("jhdoc-pdf-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

@@ -8,7 +8,8 @@
 (function () {
   'use strict';
 
-  var store = {
+  // エディタの中の表示は閉じた枠で localStorage に触れない。エディタが覚える所 (JhDocHostStore) を渡してくる
+  var store = window.JhDocHostStore || {
     get: function (k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } },
     set: function (k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* 保存できない環境 (プライベートモードなど) */ } },
     remove: function (k) { try { window.localStorage.removeItem(k); } catch (e) { /* 同上 */ } },

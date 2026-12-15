@@ -48,6 +48,19 @@ describe('重点', () => {
     expect(codes(make(tb))).toContain('same-caption');
   });
 
+  it('表やカードに分けただけの文字ばかりの文書を見つける', () => {
+    const row = (i) => ['項目' + i, long, long];
+    const table = (id) => ({ id, part: 'table', caption: id, columns: ['a', 'b', 'c'], rows: [row(1), row(2)] });
+    const wordy = make([sec('a', [table('t1')], { lead: 'x' }), sec('b', [table('t2')], { lead: 'x' })]);
+    const r = skim(wordy, catalog);
+    expect(r.issues.map((i) => i.code)).toEqual(expect.arrayContaining(['no-figure', 'wordy-table']));
+    expect(r.issues.find((i) => i.code === 'no-figure').message).toContain('「a」から「b」まで');
+    // 間に図があれば、そこで切れる
+    const stats = { id: 's', part: 'stats', items: [{ value: 3, label: '件' }] };
+    expect(codes(make([sec('a', [table('t1')], { lead: 'x' }), stats, sec('b', [table('t2')], { lead: 'x' })]))).not.toContain('no-figure');
+    expect(codes(make([text('t', '`a.js` と `b.js` と `c.js` と `d.js` を見た')]))).toContain('code-in-prose');
+  });
+
   it('検証は、要点を決めた文書にだけ注意を出し、根拠の id は確かめる', () => {
     const body = [sec('a', [text('t', long)])];
     expect(validate(make(body), catalog).warnings.filter((w) => w.code === 'focus')).toEqual([]);

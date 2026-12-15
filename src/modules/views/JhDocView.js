@@ -10,6 +10,7 @@ import {
 } from '../utils/JhDocHost.js';
 import { State } from '../core/Store.js';
 import { withFrameKeys } from '../utils/FrameKeys.js';
+import { readMarks, writeMark } from '../utils/JhDocMarks.js';
 import { withBridge, BRIDGE_TAG } from '../utils/JhDocBridge.js';
 import { hasDataPanel, itemShapes, itemList, itemOp, figureLabel, freshCopy, remapAccentRows, emptyTextOps } from '../utils/JhDocData.js';
 import { renderDataPanel } from '../ui/JhDocDataPanel.js';
@@ -380,7 +381,10 @@ export class JhDocView extends BaseView {
         if (!this.frame) return;
         this.ready = false;
         const slides = this.result && this.result.doc && this.result.doc.type === 'slides';
-        this.frame.srcdoc = withFrameKeys(withBridge(html, { slide: slides ? this.state.slide || 0 : null }));
+        this.frame.srcdoc = withFrameKeys(withBridge(html, {
+            slide: slides ? this.state.slide || 0 : null,
+            store: readMarks(this.file.path),
+        }));
     }
 
     // -----------------------------------------------------------------
@@ -527,6 +531,9 @@ export class JhDocView extends BaseView {
                 break;
             case 'figure-commit':
                 this._figureCommit(d);
+                break;
+            case 'store':
+                writeMark(this.file.path, d.key, d.value);
                 break;
             case 'copy-text':
                 if (typeof d.text === 'string') {

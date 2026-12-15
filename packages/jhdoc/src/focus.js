@@ -25,6 +25,12 @@ const PROCEDURE_KEYS = ['title', 'text', 'caution', 'check'];
 const FLOWING = new Set(['text', 'list', 'markdown']); // 続くと「文の壁」になる部品
 const VISUAL = new Set(['diagram', 'er-diagram', 'seq-diagram', 'swimlane', 'flow', 'timeline', 'chart', 'stats', 'table', 'layers', 'compare', 'image', 'code', 'procedure', 'checklist', 'card']);
 
+// 読まずに見て分かる形。表・カード・チェックリストは、中に文を書けばただの文章なので数えない
+const FIGURE = new Set(['diagram', 'er-diagram', 'seq-diagram', 'swimlane', 'flow', 'timeline', 'chart', 'stats', 'layers', 'compare', 'image']);
+const FIGURE_GAP = 1200; // 図がないまま続く文の目安 (表・カードの中の文も数える)。読むのに 2〜3 分
+const CELL_CHARS = 30; // これより長いセルは、語ではなく文
+const CODE_SPANS = 3; // 1 つの文章の中の `code` の目安
+
 const strings = (v) => (typeof v === 'string' ? [v] : typeof v === 'number' ? [String(v)] : Array.isArray(v) ? v.flatMap(strings)
   : v && typeof v === 'object' ? Object.entries(v).filter(([k]) => k !== 'id').flatMap(([, x]) => strings(x)) : []);
 const plain = (s) => String(s).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]+)\]\{[^}]*\}/g, '$1').replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim();
@@ -118,6 +124,38 @@ export function skim(doc, catalog) {
   }
   wall();
 
+  // ---- 図がないまま続く: 表やカードに分けてあっても、文字を読ませ続けることは同じ -----------------
+  if (isDoc) {
+    let gap = 0, heads = [], at = null;
+    const flat = () => {
+      if (gap > FIGURE_GAP) {
+        const span = heads.length > 1 ? `「${heads[0]}」から「${heads[heads.length - 1]}」まで` : heads.length ? `「${heads[0]}」で` : '';
+        add('no-figure', `${span}、図がないまま文字が ${gap} 文字続いています (目安 ${FIGURE_GAP} 文字。表の中の文も数えています)。つながりは diagram、比べる数は chart、変える前後は compare、大事な数は stats で見せ、同じことを書いた文を消してください`, at);
+      }
+      gap = 0; heads = []; at = null;
+    };
+    for (const { b, chars } of open) {
+      if (FIGURE.has(b.part)) { flat(); continue; }
+      if (b.part === 'section' && b.title) heads.push(plain(b.title));
+      if (chars) { gap += chars; at = at || b.id; }
+    }
+    flat();
+  }
+
+  // ---- 文章の表: 見比べられない ------------------------------------------------------
+  for (const { b } of open) {
+    if (b.part !== 'table') continue;
+    if (Math.max(0, ...(b.rows || []).map((r) => r.length)) < 3) continue; // 2 列の表は、名前と説明でよい
+    const cells = (b.rows || []).flat().map((c) => plain(c ?? '').length);
+    const long = cells.filter((n) => n > CELL_CHARS).length;
+    if (long >= 3 && long / cells.length >= 0.25) add('wordy-table', `表「${plain(b.caption || b.id)}」は ${cells.length} 個のセルのうち ${long} 個が文です (${CELL_CHARS} 文字を超えています)。表は見比べるためのもの。セルは語か短い句にし、説明は more に入れてください`, b.id);
+  }
+
+  // ---- 文中の名前だらけ: ファイル名・行番号・設定名が文の流れを切る ------------------------------
+  const coded = open.filter(({ b }) => ['text', 'callout', 'list'].includes(b.part))
+    .filter(({ b, prose }) => (b.part === 'list' ? prose : [prose.join(' ')]).some((s) => (s.match(/`[^`]+`/g) || []).length > CODE_SPANS));
+  if (coded.length) add('code-in-prose', `ファイル名や設定名 (\`code\`) が 1 つの文章に ${CODE_SPANS} 個より多く入っている所が ${coded.length} か所あります (${coded.map((x) => x.b.id).join(', ')})。文には何が起きるかだけを書き、場所の一覧は 2 列の table か more に移してください`, coded[0].b.id);
+
   // ---- 強調のしすぎ: どこも強いと、どこも目立たない ------------------------------------
   const callouts = open.filter((x) => x.b.part === 'callout');
   const limit = Math.max(3, groups.length);
@@ -145,6 +183,7 @@ export function skim(doc, catalog) {
       chars: total,
       folded: all.filter((x) => x.folded).reduce((n, x) => n + length(x.b.hidden ? [] : proseOf(x.b)), 0),
       visuals: open.filter((x) => VISUAL.has(x.b.part)).length,
+      figures: open.filter((x) => FIGURE.has(x.b.part)).length,
       callouts: callouts.length,
       sections: groups.map((g) => ({ id: g.b.id, chars: charsIn.get(g.b), ...(proofs.has(g.b) ? { proof: true } : {}) })),
     },

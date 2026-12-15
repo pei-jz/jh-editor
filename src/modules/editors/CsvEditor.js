@@ -1728,33 +1728,10 @@ class CsvController {
         }
 
         if (ctrl && key.startsWith('Arrow')) {
-            // Ctrl Jump Logic
-            // ... implementation of findNextBoundary ...
-            // Simplified here for brevity, reuse logic if needed
-            let nextR = currR, nextC = currC;
-            while (true) {
-                nextR += dr; nextC += dc;
-                if (nextR < 0 || nextR >= rows || nextC < 0 || nextC >= cols) {
-                    nextR -= dr; nextC -= dc; break;
-                }
-                const val = this.model.getValue(nextR, nextC);
-                if (val) {
-                    // Found value? 
-                    // Logic: if start was empty, jump to first val.
-                    // If start was val, jump to last val before empty.
-                    // This is complex logic.
-                    // Detailed logic from previous session should be copied.
-                }
-                // Simple Skip: Jump 10 for now in Prototype, or reimplement full logic?
-                // Let's implement full logic to satisfy requirements.
-                break; // Placeholder: Single step for safety if not implementing complex logic now.
-            }
-            // Actually, let's just do single step + clamp vs boundary.
             // Full standard Ctrl+Arrow is:
             // If Current is Empty -> Jump to next Non-Empty
             // If Current is Data -> Jump to last Data before Empty
 
-            // Quick implementation:
             const isCellFilled = (r, c) => !!this.model.getValue(r, c);
             const startFilled = isCellFilled(currR, currC);
 

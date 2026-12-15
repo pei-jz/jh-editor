@@ -503,6 +503,9 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
         fs.writeFileSync(outAbs, r.html);
         const engineWritten = writeEngineFiles(outAbs, r.engineFiles);
         const res = { html: env.rel(outAbs), bytes: Buffer.byteLength(r.html), engine: mode.engine, draw: r.draw, warnings: brief(r.warnings) };
+        // skim_doc を呼ばずに終える書き手にも、文字ばかりになっていることを伝える
+        const heavy = skim(doc, withCustomParts(catalog, env.partDirs).catalog).issues.filter((i) => ['wall', 'no-figure', 'wordy-table', 'code-in-prose'].includes(i.code));
+        if (heavy.length) res.tooMuchText = heavy;
         if (r.engineFiles) res.engineFiles = r.engineFiles.map((f) => f.name);
         if (engineWritten.length) res.engineWritten = engineWritten.map((f) => env.rel(f));
         if (r.diff) res.changes = diffSummary(r.diff, doc, catalog);

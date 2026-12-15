@@ -336,6 +336,14 @@ describe('tauri configuration', () => {
         expect(cargo).toBe(pkg);
     });
 
+    // Everything the page itself talks to (J.H AI Agent, the dev server) is on
+    // this machine, and the updater goes through Rust. Nothing here needs the web.
+    it('connects to this machine only', () => {
+        const hosts = conf.app.security.csp['connect-src'].split(/\s+/).filter((s) => /^(https?|wss?):/.test(s));
+        expect(hosts.length).toBeGreaterThan(0);
+        for (const h of hosts) expect(h).toMatch(/^(http|ws):\/\/(127\.0\.0\.1:\*|localhost:\*|ipc\.localhost|asset\.localhost)$/);
+    });
+
     // A README that shows its screenshots from raw.githubusercontent.com, an
     // article with a badge: web images used to render as broken boxes in a
     // packaged build, while `tauri dev` (no CSP) showed them. img-src allows

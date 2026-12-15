@@ -1,12 +1,11 @@
 //! The JH Doc MCP server that ships beside the exe (`jhdoc-mcp/`, put there by
 //! `scripts/build-jhdoc-mcp.mjs` and `tauri.release.conf.json`, or by the
-//! portable zip), and what the settings screen needs to register it with
-//! Claude.
+//! portable zip), and what the settings screen needs to show how to
+//! register it with an AI app (Claude, Codex / ChatGPT).
 //!
-//! The server runs on the user's own Node, started by Claude over stdio: the
+//! The server runs on the user's own Node, started by that app over stdio: the
 //! editor never starts it and it opens no port. All this module does is say
-//! where things are. Editing Claude Desktop's config is done by the frontend,
-//! which keeps the file's key order (a serde_json Map would sort it).
+//! where things are; nobody's config file is read or written.
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};

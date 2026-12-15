@@ -1053,9 +1053,18 @@ tell({ type: 'ready', kind: kind });
  * プレビューに連携のスクリプトを足す (</body> の前、なければ末尾)。
  * slide を渡すと、スライドのエンジンが動く前に #番号 を入れておく
  * (描き直すたびに 1 枚目から送り直す動きが見えないように)
+ * store を渡すと、チェックや手順の完了など読む人が付けた印を、枠の代わりにエディタが覚える
+ * (枠は origin が不透明で localStorage に触れない)。部品のスクリプトより先に要るので <head> に入れ、
+ * 変わるたびに { type: 'store', key, value } で知らせる (value が null なら消す)
  */
-export function withBridge(html, { slide = null } = {}) {
+export function withBridge(html, { slide = null, store = null } = {}) {
     let src = String(html == null ? '' : html);
+    if (store) {
+        const data = JSON.stringify(store).replace(/</g, '\\u003c');
+        const pre = `<script>(function(){var d=${data};function tell(k,v){try{window.parent.postMessage({${JSON.stringify(BRIDGE_TAG)}:1,type:'store',key:k,value:v},'*')}catch(e){}}
+window.JhDocHostStore={get:function(k){return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null},set:function(k,v){d[k]=String(v);tell(k,d[k])},remove:function(k){delete d[k];tell(k,null)}};})()</script>`;
+        src = /<head[^>]*>/i.test(src) ? src.replace(/<head[^>]*>/i, (m) => m + pre) : pre + src;
+    }
     if (Number.isInteger(slide) && slide > 0) {
         // sandbox の中は origin が不透明で history.replaceState は拒まれるので、hash を直接入れる
         const pre = `<script>try{location.hash='#${slide + 1}'}catch(e){}</script>`;

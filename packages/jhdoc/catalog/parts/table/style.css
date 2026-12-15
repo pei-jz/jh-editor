@@ -6,6 +6,8 @@
 .table th, .table td { padding: 22px 24px; border-bottom: 2px solid var(--border); text-align: left; }
 .table th { color: var(--muted); font-weight: 700; font-size: .85em; }
 .table tr.is-accent td { background: var(--accent-soft); }
+/* 短い語だけの列は 1 文字ずつに折らない (render.js が選ぶ) */
+.table .is-short { white-space: nowrap; }
 .table .text-center { text-align: center; }
 .table .text-right { text-align: right; }
 /* 2 列の表: 左の列を見出しにする */

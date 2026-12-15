@@ -456,6 +456,45 @@
     opacity: 0.8;
 }
 
+/* ── JH Doc MCP server (ui/JhDocMcpSettings.js) ── */
+.jhdoc-mcp-problem { color: var(--danger-color, #c0392b); opacity: 1; }
+.jhdoc-mcp-row { display: flex; gap: 6px; align-items: center; }
+.jhdoc-mcp-row input { width: 300px; }
+.jhdoc-mcp-btn {
+    flex: none;
+    padding: 4px 10px;
+    font: inherit;
+    font-size: 12px;
+    color: var(--text-color);
+    background: var(--bg-color-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    cursor: pointer;
+}
+.jhdoc-mcp-btn:hover { background: var(--hover-color); }
+.jhdoc-mcp-btn:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 1px; }
+.jhdoc-mcp-config { margin-bottom: 20px; border: 1px solid var(--border-color); border-radius: 4px; }
+.jhdoc-mcp-where {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 34px;
+    padding: 4px 6px 4px 10px;
+    font-size: 12px;
+    border-bottom: 1px solid var(--border-color);
+}
+.jhdoc-mcp-where span { overflow-wrap: anywhere; }
+.jhdoc-mcp-config pre {
+    margin: 0;
+    padding: 10px;
+    font: 12px/1.6 Consolas, "BIZ UDGothic", monospace;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+.jhdoc-mcp-config pre.is-empty { color: var(--text-secondary); }
+
 /* ── Regex sample picker ────────────────────────────────────────────────────
    A panel, not a menu: thirty-eight samples in one column ran off the bottom of
    the window, and the category headings scrolled away before the rows under

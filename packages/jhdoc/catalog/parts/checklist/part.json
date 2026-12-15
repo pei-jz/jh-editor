@@ -65,7 +65,7 @@
     "additionalProperties": false
   },
   "guide": {
-    "use": "確かめる項目・やることの一覧。label に項目、text に補足、owner に担当、due に期限を書ける。interactive: true で、読む人がチェックを付けられ、「結果をコピー」で日時付きの文字にできる (記録は共有されない)",
+    "use": "確かめる項目・やることの一覧。label に項目、text に補足、owner に担当、due に期限を書ける。文書では、読む人がチェックを付けられ、「結果をコピー」で日時付きの文字にできる (記録は共有されない)。押せない一覧にするときだけ interactive: false。スライドでは interactive: true と書いたときだけ押せる",
     "avoid": "順番に実行すること (procedure)。誰がチェックしたかを記録する用途",
     "limits": "1 つのリストは 10 項目まで。多ければまとまりごとに分ける"
   }

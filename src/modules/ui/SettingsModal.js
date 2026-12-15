@@ -686,9 +686,8 @@ export function initSettingsModal() {
 
             <div id="jhdoc-mcp-settings"></div>
         `;
-        // Not tied to the AI switch above: this is for Claude, not J.H AI Agent.
-        // Drawing it only looks at local files and runs `node --version`; the
-        // config is written only when the user presses Register.
+        // Not tied to the AI switch above: this is for Claude and GPT, not J.H AI
+        // Agent. It looks for the server, runs `node --version`, and shows text.
         renderJhDocMcpSettings(container.querySelector('#jhdoc-mcp-settings'));
 
         // Every other setting takes effect as it is changed, and this one now does

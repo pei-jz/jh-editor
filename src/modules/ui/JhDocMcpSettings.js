@@ -3,78 +3,81 @@
  *
  * The installer and the portable zip carry the JH Doc MCP server in
  * jhdoc-mcp/ beside the exe (scripts/build-jhdoc-mcp.mjs). It runs on the
- * user's own Node, started by Claude over stdio; the editor never starts it.
- * This section says whether the pieces are there, and registers the server:
+ * user's own Node, started over stdio by whichever AI app it is registered
+ * with; the editor never starts it.
  *
- *   - Claude Desktop: writes the "jhdoc" entry into claude_desktop_config.json,
- *     keeping every other key and their order, after a .bak copy.
- *   - Claude Code: shows the `claude mcp add` command to run.
- *
- * The config editing is pure (withJhDocServer / registeredRoot) so it is
- * tested without a file system.
+ * This section only SHOWS the text to register it with. It does not write
+ * another app's config file: the fs plugin has no write permission here, and
+ * giving it one so that a button could edit those files would cost more than
+ * the paste it saves.
  */
 import { invoke } from '@tauri-apps/api/core';
 import { t } from '../utils/I18n.js';
 import { Toast } from './Toast.js';
 
-/** The key the server is registered under (also the MCP server's own name). */
+/** The name the server is registered under (also the MCP server's own name). */
 export const SERVER_KEY = 'jhdoc';
 
-/** The entry Claude Desktop runs. */
-export function serverEntry(server, root) {
-    return { command: 'node', args: [server, '--root', root] };
-}
+const ROOT_KEY = 'settings_jhdocMcpRoot';
+const CLIENT_KEY = 'settings_jhdocMcpClient';
 
 /**
- * The config text with the jhdoc entry set. Other servers and settings are
- * kept as they are, in their order. Throws on text that is not a JSON object,
- * rather than overwrite a file Claude Desktop would also fail to read.
+ * Node takes forward slashes on Windows, and with them the same path needs no
+ * escaping in JSON, in TOML or in a shell. A trailing slash goes too, except
+ * on a drive root.
  */
-export function withJhDocServer(text, { server, root }) {
-    const trimmed = (text || '').trim();
-    const conf = trimmed ? JSON.parse(trimmed) : {};
-    if (!conf || typeof conf !== 'object' || Array.isArray(conf)) throw new Error('not a JSON object');
-    const servers = conf.mcpServers && typeof conf.mcpServers === 'object' && !Array.isArray(conf.mcpServers)
-        ? conf.mcpServers : {};
-    conf.mcpServers = { ...servers, [SERVER_KEY]: serverEntry(server, root) };
-    return JSON.stringify(conf, null, 2) + '\n';
+export function slashed(path) {
+    const p = String(path || '').trim().replace(/\\/g, '/');
+    return /^[A-Za-z]:\/$/.test(p) ? p : p.replace(/\/+$/, '');
 }
+
+const args = (server, root) => [slashed(server), '--root', slashed(root)];
 
 /**
- * What the config currently registers: { server, root } (either may be null),
- * or null when there is no jhdoc entry or the text cannot be read.
+ * The apps it can be registered with: `where` says where the text goes, `text`
+ * builds it.
  */
-export function registeredEntry(text) {
-    try {
-        const entry = JSON.parse(text || '{}')?.mcpServers?.[SERVER_KEY];
-        if (!entry || !Array.isArray(entry.args)) return null;
-        const i = entry.args.indexOf('--root');
-        const server = entry.args.find((a) => /server\.mjs$/i.test(String(a))) || null;
-        return { server, root: i >= 0 ? entry.args[i + 1] || null : null };
-    } catch (_) {
-        return null;
-    }
-}
-
-/** The command for Claude Code (user scope: every project sees it). */
-export function claudeCodeCommand(server, root) {
-    return `claude mcp add ${SERVER_KEY} --scope user -- node "${server}" --root "${root}"`;
-}
-
-async function readIfExists(path) {
-    const { exists, readTextFile } = await import('@tauri-apps/plugin-fs');
-    return (await exists(path)) ? readTextFile(path) : '';
-}
+export const CLIENTS = [
+    {
+        id: 'claude-desktop',
+        label: 'Claude Desktop',
+        where: (info) => t('Add this to {file}. If mcpServers is already there, add only the jhdoc entry inside it.',
+            { file: info.desktopConfig || '%APPDATA%\\Claude\\claude_desktop_config.json' }),
+        text: (server, root) => JSON.stringify({ mcpServers: { [SERVER_KEY]: { command: 'node', args: args(server, root) } } }, null, 2),
+    },
+    {
+        id: 'claude-code',
+        label: 'Claude Code',
+        where: () => t('Run this once in a terminal.'),
+        text: (server, root) => `claude mcp add ${SERVER_KEY} --scope user -- node "${slashed(server)}" --root "${slashed(root)}"`,
+    },
+    {
+        id: 'gpt',
+        label: 'GPT (Codex / ChatGPT)',
+        where: () => t('Add this to the end of {file}.', { file: '%USERPROFILE%\\.codex\\config.toml' }),
+        // A JSON string is a valid TOML basic string.
+        text: (server, root) => `[mcp_servers.${SERVER_KEY}]\ncommand = "node"\nargs = [${args(server, root).map((a) => JSON.stringify(a)).join(', ')}]`,
+    },
+];
 
 function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-/** Draws the section into `el`. Safe to call again to refresh it. */
+async function copy(text) {
+    try {
+        await navigator.clipboard.writeText(text);
+    } catch (_) {
+        const { writeText } = await import('@tauri-apps/plugin-clipboard-manager');
+        await writeText(text);
+    }
+}
+
+/** Draws the section into `el`. */
 export async function renderJhDocMcpSettings(el) {
     if (!el) return;
-    el.innerHTML = `<div class="settings-section-title">${t('JH Doc MCP server')}</div>
-        <div class="settings-description">${t('Checking…')}</div>`;
+    const title = `<div class="settings-section-title">${t('JH Doc MCP server')}</div>`;
+    el.innerHTML = `${title}<div class="settings-description">${t('Checking…')}</div>`;
 
     let info;
     try {
@@ -83,115 +86,77 @@ export async function renderJhDocMcpSettings(el) {
         el.querySelector('.settings-description').textContent = String(e);
         return;
     }
-    let configText = '';
-    let configError = null;
-    if (info.desktopConfig) {
-        try { configText = await readIfExists(info.desktopConfig); } catch (e) { configError = String(e); }
+
+    const intro = `${title}
+        <div class="settings-description">
+            ${t('Lets an AI app (Claude, GPT) create and edit JH Doc documents. The app starts it with your own Node.js when it needs it; it opens no port and reads and writes only inside the work folder.')}
+        </div>`;
+    if (!info.server) {
+        el.innerHTML = `${intro}<div class="settings-description">
+            ${t('This build does not include the MCP server. The installer and the portable version have it in the jhdoc-mcp folder beside the exe.')}
+        </div>`;
+        return;
     }
-    const current = registeredEntry(configText);
-    const root = (current && current.root) || '';
 
-    const nodeLine = info.nodeVersion
-        ? (info.nodeOk ? `Node.js ${escapeHtml(info.nodeVersion)}`
-            : `${t('Node.js {version} is too old. Install Node.js 20 or later.', { version: escapeHtml(info.nodeVersion) })}`)
-        : t('Node.js was not found. Install Node.js 20 or later.');
-    const desktopLine = !info.desktopConfig
-        ? t('Claude Desktop was not found.')
-        : current
-            ? (current.server && info.server && current.server.toLowerCase() !== info.server.toLowerCase()
-                ? t('Registered in Claude Desktop, but for a server in another place. Register again to use this one.')
-                : t('Registered in Claude Desktop.'))
-            : t('Not registered in Claude Desktop.');
+    const nodeProblem = !info.nodeVersion
+        ? t('Node.js was not found. Install Node.js 20 or later.')
+        : !info.nodeOk ? t('Node.js {version} is too old. Install Node.js 20 or later.', { version: info.nodeVersion }) : '';
 
-    el.innerHTML = `
-        <div class="settings-section-title">${t('JH Doc MCP server')}</div>
-        <div class="settings-description" style="margin-bottom:12px;">
-            ${t('Lets Claude create and edit JH Doc documents. Claude starts it with your own Node.js when it needs it; it opens no port and reads and writes only inside the work folder.')}
-        </div>
-        ${info.server ? `
-        <div class="settings-description jhdoc-mcp-status" style="margin-bottom:12px; line-height:1.8;">
-            <div>${t('Server')}: <code>${escapeHtml(info.server)}</code></div>
-            <div>${nodeLine}</div>
-            <div>${desktopLine}</div>
-        </div>
+    el.innerHTML = `${intro}
+        ${nodeProblem ? `<div class="settings-description jhdoc-mcp-problem">${escapeHtml(nodeProblem)}</div>` : ''}
         <div class="settings-option">
             <label for="jhdoc-mcp-root">${t('Work folder')}</label>
-            <div style="display:flex; gap:6px; align-items:center;">
-                <input type="text" id="jhdoc-mcp-root" style="width:300px !important;" value="${escapeHtml(root)}">
-                <button type="button" class="secondary-btn" id="jhdoc-mcp-browse">${t('Browse…')}</button>
+            <div class="jhdoc-mcp-row">
+                <input type="text" id="jhdoc-mcp-root" spellcheck="false">
+                <button type="button" class="jhdoc-mcp-btn" id="jhdoc-mcp-browse">${t('Browse…')}</button>
             </div>
         </div>
-        <div class="settings-description" style="margin-bottom:12px;">
-            ${t('Documents Claude makes go here, and it can open only the .jhdoc files inside it.')}
-        </div>
-        ${info.desktopConfig ? `
         <div class="settings-option">
-            <label>Claude Desktop</label>
-            <button type="button" class="primary-btn" id="jhdoc-mcp-register">${t('Register with Claude Desktop')}</button>
-        </div>` : ''}
-        <div class="settings-option" style="align-items:flex-start;">
-            <label>Claude Code</label>
-            <div style="display:flex; gap:6px; align-items:center;">
-                <input type="text" id="jhdoc-mcp-code-cmd" readonly style="width:300px !important; font-family:var(--font-mono, monospace);">
-                <button type="button" class="secondary-btn" id="jhdoc-mcp-copy">${t('Copy')}</button>
-            </div>
+            <label for="jhdoc-mcp-client">${t('Register with')}</label>
+            <select id="jhdoc-mcp-client">${CLIENTS.map((c) => `<option value="${c.id}">${escapeHtml(c.label)}</option>`).join('')}</select>
         </div>
-        <div class="settings-description" style="margin-bottom:20px;">
-            ${t('Run this once in a terminal. Restart Claude Desktop or Claude Code after registering.')}
-        </div>` : `
-        <div class="settings-description" style="margin-bottom:20px;">
-            ${t('This build does not include the MCP server. The installer and the portable version have it in the jhdoc-mcp folder beside the exe.')}
-        </div>`}
-    `;
-    if (!info.server) return;
+        <div class="jhdoc-mcp-config">
+            <div class="jhdoc-mcp-where">
+                <span id="jhdoc-mcp-where"></span>
+                <button type="button" class="jhdoc-mcp-btn" id="jhdoc-mcp-copy">${t('Copy')}</button>
+            </div>
+            <pre id="jhdoc-mcp-text" tabindex="0"></pre>
+        </div>
+        <div class="settings-description">${t('Restart the app after registering.')}</div>`;
 
-    const rootInput = el.querySelector('#jhdoc-mcp-root');
-    const cmdInput = el.querySelector('#jhdoc-mcp-code-cmd');
-    const syncCommand = () => {
-        const r = rootInput.value.trim();
-        cmdInput.value = r ? claudeCodeCommand(info.server, r) : t('Choose a work folder first.');
+    const root = el.querySelector('#jhdoc-mcp-root');
+    const client = el.querySelector('#jhdoc-mcp-client');
+    const where = el.querySelector('#jhdoc-mcp-where');
+    const text = el.querySelector('#jhdoc-mcp-text');
+    const copyBtn = el.querySelector('#jhdoc-mcp-copy');
+
+    root.value = localStorage.getItem(ROOT_KEY) || '';
+    const saved = localStorage.getItem(CLIENT_KEY);
+    if (CLIENTS.some((c) => c.id === saved)) client.value = saved;
+
+    const sync = () => {
+        const c = CLIENTS.find((x) => x.id === client.value) || CLIENTS[0];
+        const dir = root.value.trim();
+        localStorage.setItem(ROOT_KEY, dir);
+        localStorage.setItem(CLIENT_KEY, c.id);
+        where.textContent = c.where(info);
+        text.textContent = dir ? c.text(info.server, dir) : t('Choose a work folder first.');
+        text.classList.toggle('is-empty', !dir);
+        copyBtn.hidden = !dir;
     };
-    syncCommand();
-    rootInput.addEventListener('input', syncCommand);
+    root.addEventListener('input', sync);
+    client.addEventListener('change', sync);
+    sync();
 
     el.querySelector('#jhdoc-mcp-browse').addEventListener('click', async () => {
         const { open } = await import('@tauri-apps/plugin-dialog');
-        const dir = await open({ directory: true, defaultPath: rootInput.value.trim() || undefined });
-        if (typeof dir === 'string') { rootInput.value = dir; syncCommand(); }
+        const dir = await open({ directory: true, defaultPath: root.value.trim() || undefined });
+        if (typeof dir === 'string') { root.value = dir; sync(); }
     });
-
-    el.querySelector('#jhdoc-mcp-copy').addEventListener('click', async () => {
-        if (!rootInput.value.trim()) { Toast.show(t('Choose a work folder first.'), 'warning'); return; }
+    copyBtn.addEventListener('click', async () => {
         try {
-            await navigator.clipboard.writeText(cmdInput.value);
-        } catch (_) {
-            const { writeText } = await import('@tauri-apps/plugin-clipboard-manager');
-            await writeText(cmdInput.value);
-        }
-        Toast.show(t('Copied'), 'success');
-    });
-
-    el.querySelector('#jhdoc-mcp-register')?.addEventListener('click', async () => {
-        const r = rootInput.value.trim();
-        if (!r) { Toast.show(t('Choose a work folder first.'), 'warning'); return; }
-        const fs = await import('@tauri-apps/plugin-fs');
-        if (!(await fs.exists(r))) { Toast.show(t('The work folder does not exist.'), 'warning'); return; }
-        if (configError) { Toast.show(configError, 'error'); return; }
-        let next;
-        try {
-            next = withJhDocServer(configText, { server: info.server, root: r });
-        } catch (_) {
-            Toast.show(t('The Claude Desktop config file could not be read as JSON, so it was left as it is.'), 'error');
-            return;
-        }
-        try {
-            const path = info.desktopConfig;
-            const dir = path.replace(/[\\/][^\\/]+$/, '');
-            if (!(await fs.exists(dir))) await fs.mkdir(dir, { recursive: true });
-            if (configText) await fs.writeTextFile(`${path}.bak`, configText);
-            await fs.writeTextFile(path, next);
-            Toast.show(t('Registered. Restart Claude Desktop to use it.'), 'success');
-            renderJhDocMcpSettings(el);
+            await copy(text.textContent);
+            Toast.show(t('Copied'), 'success');
         } catch (e) {
             Toast.show(String(e), 'error');
         }

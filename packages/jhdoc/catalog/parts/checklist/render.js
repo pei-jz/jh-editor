@@ -2,12 +2,14 @@
 // HTML は ctx.el / ctx.text / ctx.inline などでだけ作る (文字列はすべてエスケープされる)
 export default function render(b, ctx) {
   const m = ctx.doc.meta || {};
+  // 四角が並んでいれば押せると思うので、文書では指定がなくても押せるようにする (スライドは見せるものなので、書いたときだけ)
+  const interactive = b.interactive ?? ctx.doc.type === 'document';
   const key = 'jhdoc:' + (m.docNo || m.title || '') + ':' + (m.version || '') + ':';
-  return ctx.el('div', { root: true, class: ['jh-checklist', b.interactive && 'is-interactive'], 'data-store-key': b.interactive ? key : null }, [
+  return ctx.el('div', { root: true, class: ['jh-checklist', interactive && 'is-interactive'], 'data-store-key': interactive ? key : null }, [
     b.title && ctx.el('div', { class: 'jh-block-title', field: 'title' }, ctx.text(b.title)),
     ctx.el('ul', { class: 'jh-check-list' }, b.items.map((it, i) => ctx.el('li', { class: 'jh-check-item', 'data-jh-item': it.id }, [
       ctx.el('label', { class: 'jh-check-label' }, [
-        b.interactive ? ctx.el('input', { type: 'checkbox', class: 'jh-check-input', 'data-item': it.id }) : null,
+        interactive ? ctx.el('input', { type: 'checkbox', class: 'jh-check-input', 'data-item': it.id }) : null,
         ctx.el('span', { class: 'jh-check-box', 'aria-hidden': 'true' }),
         ctx.el('span', { class: 'jh-check-text' }, [
           ctx.el('span', { field: `items.${i}.label` }, ctx.inline(it.label)),
@@ -20,7 +22,7 @@ export default function render(b, ctx) {
       ]) : null,
       it.text && ctx.el('div', { class: 'jh-check-detail', field: `items.${i}.text` }, ctx.inline(it.text)),
     ]))),
-    b.interactive && ctx.el('div', { class: 'jh-check-actions' }, [
+    interactive && ctx.el('div', { class: 'jh-check-actions' }, [
       ctx.el('button', { type: 'button', class: 'jh-check-copy' }, '結果をコピー'),
       ctx.el('span', { class: 'jh-check-status', 'aria-live': 'polite' }),
     ]),

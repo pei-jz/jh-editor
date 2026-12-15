@@ -246,7 +246,7 @@ if (-not $portableExe) {
     }
 
     # JH Doc の MCP サーバー。インストーラ版と同じく exe の隣の jhdoc-mcp に
-    # 置く (エディタはそこを探して Claude に登録する)。
+    # 置く (エディタはそこを探し、登録用の設定文に場所を書く)。
     $mcp = Join-Path $repo 'target\jhdoc-mcp'
     if (-not (Test-Path (Join-Path $mcp 'server.mjs'))) { Fail 'target\jhdoc-mcp が無い。ポータブル版に同梱できない' }
     Copy-Item $mcp (Join-Path $stage 'jhdoc-mcp') -Recurse
@@ -276,9 +276,9 @@ Windows 10 には最初から入っています。起動しない場合は Micro
 
 ## JH Doc の MCP サーバー (jhdoc-mcp フォルダー)
 
-Claude などの AI から JH Doc の資料を作る・直すための道具です。
-使うには Node.js 20 以降が要ります。エディタの 設定 → エージェント から
-Claude に登録できます。exe と jhdoc-mcp フォルダーは同じ場所に置いたまま
+Claude や GPT などの AI から JH Doc の資料を作る・直すための道具です。
+使うには Node.js 20 以降が要ります。登録用の設定文は、エディタの
+設定 → エージェント に出ます。exe と jhdoc-mcp フォルダーは同じ場所に置いたまま
 にしてください。
 
 ## ライセンス
