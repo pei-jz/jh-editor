@@ -82,16 +82,21 @@ AI からは MCP サーバー (`packages/jhdoc-mcp`) を通して使う。
 | `report.html` | 人に渡す 1 ファイル。どのブラウザでも開ける。文字だけは、ブラウザの「直す」で直して保存できる |
 | `report.pdf` | 印刷の形 (document は A4 縦、slides は 1 枚 1 ページ) |
 
-書き出した HTML は、CSS を先頭、データを本文の後、JS を一番下に置く。CSS と JS は詰めて入れる (esbuild。ない所では詰めずに入れる)。
+書き出した HTML は、読むための Markdown 版を頭に、CSS をその次、データを本文の後、JS を一番下に置く。CSS と JS は詰めて入れる (esbuild。ない所では詰めずに入れる)。
 中に次のものを埋める (`src/container.js`)。
 
 | 中身 | 役割 |
 |---|---|
 | `meta[name=jhdoc-file]` | 元の文書のファイル名。「直す」を押した人に、どのファイルを JH Editor で開けばよいかを伝える |
+| `script#jhdoc-text` (`text/markdown`) | 読むためだけの Markdown 版。JH Editor を持たない AI は、ここだけ読めばよい |
 | `script#jhdoc-yaml` (`text/x-jhdoc-yaml`) | 書き出したときの原文の YAML。`render` の `sourceText` に原文を渡すと入る |
 | `script#jhdoc-source` (`application/jhdoc+json`) | 原文を読んだデータ。ブラウザで直すときに、元の値を引く |
 | `script#jhdoc-edits` | ブラウザで直した文言の記録 (`set` / `set-doc`) |
 
+- HTML の頭 (CSS より前) には、読むためだけの Markdown 版 (`script#jhdoc-text`) と、そこを読めばよいという案内が入る。
+  JH Editor も MCP も持たない AI に HTML を渡しても、図のつながり・手順・状態まで文章で読める (`src/markdown.js`。図の文は `src/figure-lines.js`)。
+  画面に出ないもの (`hidden`・`note`・`requests`) は入れない。ブラウザで文言を直して保存すると、終わりに前後の文が書き添えられる。
+  部品を足したら `src/markdown.js` に書き方を足す (抜けは `test/markdown.test.js` が見つける)
 - エディタで書き出した HTML を開くと、横にある元の `.jhdoc` を開き、ブラウザで直した文言を取り込む (保存するまで書かない)。
   書き出したあとで文書の同じ所も変わっていたら、文書の方を残して知らせる。元の文書がなければ、HTML の中の原文から新しい `.jhdoc` を作る
 - 文書を保存して HTML が古くなると、「書き出す」に印が付く。取り込んでいない直しのある HTML に書き出すときは、上書きの前に聞く

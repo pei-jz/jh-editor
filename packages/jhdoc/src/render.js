@@ -7,10 +7,11 @@
 //   document  縦に読む文書 (仕様 14 章)。文書の頭、本文 1 段 + 追従する目次、印刷用の CSS
 import { withCustomParts, applyPartDefaults, resolvePartDefaults } from './custom-parts.js';
 import { SafeHtml, escapeHtml, element, scriptJson, joinChildren } from './html.js';
-import { yamlScript } from './container.js';
+import { yamlScript, textScript } from './container.js';
 import { renderBodyMarkup, renderBlock, formatNumber, figureText } from './body.js';
 import { validate, numberBlocks, COMMON_KEYS, assetNames, partData } from './validate.js';
 import { walkBlocks } from './walk.js';
+import { toMarkdown } from './markdown.js';
 import { computeNumbers } from './numbers.js';
 import { resolveStyle, STYLE_KEYS } from './style.js';
 import { checkTokens, themeCss, loadCustomTheme, customThemeLogo } from './theme.js';
@@ -341,6 +342,11 @@ ${diff || shared ? readPkg('runtime', 'changes.css') : ''}`;
     engineJsTags = `<script>\n${engineJs.map((t) => (t ? safeScript(t) : '')).join('\n')}\n</script>`;
   }
 
+  // 頭に入れる Markdown 版: JH Editor も MCP も持たない AI が、CSS を読まずに中身を読めるようにする。
+  // YAML だけを持つ HTML (yamlOnly) は、仕組みが別ファイルで原文がすぐ読めるので入れない
+  const hasPoints = () => { let found = source; walkBlocks(doc, catalog, (b) => { if (b.part === 'keypoints' && !b.hidden) found = true; }); return found; };
+  const text = yamlOnly ? '' : textScript(toMarkdown(doc, catalog, { numbering: style.numbering, points: hasPoints() }), { source });
+
   const head = `<!DOCTYPE html>
 <html lang="${escapeHtml(lang)}" data-jhdoc="${doc.jhdoc}" data-catalog="${doc.catalog}" data-type="${escapeHtml(doc.type)}" data-theme="${escapeHtml(doc.theme?.base || 'default')}" data-jh-store="${escapeHtml(storeKey(doc))}"${styleAttrs}${statusAttr}>
 <head>
@@ -348,7 +354,7 @@ ${diff || shared ? readPkg('runtime', 'changes.css') : ''}`;
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="jhdoc-render ${pkgVersion()}">
 ${sourceName ? `<meta name="jhdoc-file" content="${escapeHtml(sourceName)}">\n` : ''}<title>${escapeHtml(meta.title)}</title>
-${isDoc
+${text}${isDoc
     ? `<style>@layer engine, theme-base, components, theme, doc, style;\n${printPageCss(doc)}</style>`
     : '<style>@layer engine, theme-base, components, theme, doc, style; @page { size: 1920px 1080px; margin: 0; } html:not(.deck-ready) .deck { visibility: hidden; }</style>'}
 ${engineCssTags}

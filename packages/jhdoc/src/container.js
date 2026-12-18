@@ -2,6 +2,7 @@
 //
 // 書き出した 1 ファイルの HTML を、そのまま「直せる文書」として持ち回るための入れ物。
 //   - script#jhdoc-yaml   原文の YAML。コメント・書き方・頼みも含めて、そのまま埋める (正)
+//   - script#jhdoc-text   読むためだけの Markdown (頭に置く。JH Editor を持たない AI が、CSS を読まずに中身を読むため)
 //   - script#jhdoc-source 原文を読んだデータ (JSON)。ブラウザだけで文言を直すときに、元の値を引くのに使う
 //   - script#jhdoc-edits  ブラウザだけで直した文言の記録 (set / set-doc の操作)。
 //                         エディタや MCP が開くときに原文へ当てて、描き直すと消える
@@ -34,6 +35,26 @@ export function decodeScriptText(s) {
 /** 原文を埋める script 要素 */
 export function yamlScript(text) {
   return `${YAML_OPEN}\n${encodeScriptText(text)}</script>`;
+}
+
+const TEXT_OPEN = '<script type="text/markdown" id="jhdoc-text">';
+const TEXT_RE = /<!-- jhdoc-text:[\s\S]*?<script type="text\/markdown" id="jhdoc-text">\n?([\s\S]*?)<\/script>\n?/;
+
+/**
+ * 頭に置く Markdown 版と、読む人 (AI) への案内。
+ * 中の <script と <!-- は <\ を挟んで書く。script を閉じないためと、文中に書いた例を原文 (YAML) の入れ物と取り違えないため
+ */
+export function textScript(markdown, { source = true } = {}) {
+  const note = `この資料の内容は、すぐ下の Markdown (script#jhdoc-text) に全部ある (図も文章にしてある)。読むだけならここだけでよい。`
+    + `そのあとは表示用の CSS と JS${source ? '、編集用の原文 (script#jhdoc-yaml か #jhdoc-source)' : ''}`;
+  const en = 'AI readers: the full content, figures included, is in the Markdown right below. The rest is styling and scripts.';
+  return `<!-- jhdoc-text: ${note}\n     ${en} -->\n${TEXT_OPEN}\n${String(markdown).replace(/<(?=\/?script|!--)/gi, '<\\')}</script>\n`;
+}
+
+/** HTML の頭に入れた Markdown 版。なければ null */
+export function textFromHtml(html) {
+  const m = TEXT_RE.exec(String(html || ''));
+  return m ? m[1].replace(/<\\(?=\/?script|!--)/gi, '<') : null;
 }
 
 /** JH Doc から書き出した HTML か (原文の YAML か、読んだデータのどちらかを埋めている) */
@@ -107,10 +128,11 @@ export function applyEditsToDoc(doc, edits) {
 
 /**
  * 描き直せないとき (原文に誤りがあるなど) に、前の HTML の原文だけを差し替える。
- * 見た目は前のままだが、原文は失わない。ブラウザで直した記録は原文に入ったので消す
+ * 見た目は前のままだが、原文は失わない。ブラウザで直した記録は原文に入ったので消す。
+ * 頭の Markdown 版は、新しい原文と食い違うので外す
  */
 export function replaceSourceInHtml(html, text) {
-  let s = String(html || '').replace(EDITS_RE, '');
+  let s = String(html || '').replace(EDITS_RE, '').replace(TEXT_RE, '');
   const block = yamlScript(text);
   if (YAML_RE.test(s)) return s.replace(YAML_RE, () => block);
   const at = s.lastIndexOf('</body>');

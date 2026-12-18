@@ -30,6 +30,9 @@
     if (prev) edits = JSON.parse(prev.textContent) || [];
   } catch (e) { edits = []; }
 
+  // まだ保存していない直し (頭の Markdown 版に、前の文と新しい文を書き添えるため)
+  var fresh = [];
+
   var ja = /^ja/i.test(document.documentElement.lang || '');
   var L = ja
     ? { edit: '直す', save: '保存', done: '終える', unsaved: '保存していない直しがあります', saved: '保存しました', hint: '文字を押すと直せます' }
@@ -131,6 +134,8 @@
   }
   editBtn.addEventListener('click', function () { setOn(!on); });
 
+  function sameOp(a, b) { return a.op === b.op && a.id === b.id && a.field === b.field && a.path === b.path; }
+
   // ---- 直す -------------------------------------------------------------------
   function start(el) {
     var t = target(el);
@@ -159,8 +164,10 @@
     if (value === c.t.value) { c.el.innerHTML = c.html; return; }
     var op = c.t.doc ? { op: 'set-doc', path: c.t.doc, value: value } : { op: 'set', id: c.t.id, field: c.t.field, value: value };
     // 同じ欄の前の直しは、新しい値で置き換える
-    edits = edits.filter(function (e) { return !(e.op === op.op && e.id === op.id && e.field === op.field && e.path === op.path); });
+    edits = edits.filter(function (e) { return !sameOp(e, op); });
     edits.push(op);
+    var seen = fresh.filter(function (f) { return sameOp(f.op, op); })[0];
+    if (seen) seen.now = value; else fresh.push({ op: op, was: c.t.value, now: value });
     if (c.t.doc) setPath(data, c.t.doc, value); else setPath(c.t.block, c.t.field, value);
     c.el.innerHTML = inline(value, c.multi);
     dirty = true; saveBtn.hidden = false;
@@ -188,6 +195,17 @@
     if (e.op === 'set-doc') return el.getAttribute('data-jh-doc') === e.path;
     return el.getAttribute('data-jh-id') === e.id && el.getAttribute('data-jh-field') === e.field;
   }
+  // 頭の Markdown 版はここでは書き直せないので、直した文言を終わりに書き添える (本文と食い違ったまま読まれないように)
+  var NOTE = '## 書き出したあとに直した文言 (上の本文よりこちらが正しい)';
+  function noteText(el) {
+    var list = fresh.filter(function (f) { return f.was !== f.now; });
+    if (!el || !list.length) return;
+    var flat = function (s) { return String(s).replace(/\s+/g, ' ').trim().replace(/<(?=\/?script|!--)/gi, '<\\'); };
+    var text = el.textContent.replace(/\n+$/, '');
+    if (text.indexOf(NOTE) < 0) text += '\n\n' + NOTE + '\n';
+    list.forEach(function (f) { text += '\n- 「' + flat(f.was) + '」→「' + flat(f.now) + '」'; });
+    el.textContent = text + '\n';
+  }
   function build() {
     var d = new DOMParser().parseFromString(original, 'text/html');
     var fields = d.querySelectorAll('[data-jh-field],[data-jh-doc]');
@@ -207,6 +225,7 @@
       at.parentNode.insertBefore(log, at);
     }
     log.textContent = jsonText(edits);
+    noteText(d.getElementById('jhdoc-text'));
     return '<!DOCTYPE html>\n' + d.documentElement.outerHTML;
   }
   function fileName() {
@@ -235,6 +254,7 @@
       return;
     }
     original = html;
+    fresh = [];
     dirty = false;
     say(L.saved, 2000);
     if (!on) saveBtn.hidden = true;

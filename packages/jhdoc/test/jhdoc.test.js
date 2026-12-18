@@ -188,8 +188,8 @@ describe('エスケープ (データの HTML は HTML にならない)', () => {
     const out = html(doc);
     const dom = new JSDOM(out);
     const d = dom.window.document;
-    // 出力の <script> はエンジン・元データ・ブランド・assets の 4 つだけ
-    expect(d.querySelectorAll('script').length).toBe(4);
+    // 出力の <script> はエンジン・元データ・ブランド・assets・頭の Markdown 版の 5 つだけ
+    expect(d.querySelectorAll('script').length).toBe(5);
     expect(d.querySelectorAll('[onerror]').length).toBe(0);
     expect(d.querySelectorAll('.deck img').length).toBe(0);
     expect(d.querySelector('[data-jh-id="t"]').textContent).toBe(evil);
@@ -204,7 +204,7 @@ describe('エスケープ (データの HTML は HTML にならない)', () => {
     const parsed = JSON.parse(script.textContent);
     expect(parsed.nodes[0].label).toBe(data.nodes[0].label);
     expect(parsed.nodes[0].text).toBe(data.nodes[0].text); // 図の実行部品は、いつも文字として入れる
-    expect(d.querySelectorAll('script').length).toBe(5);
+    expect(d.querySelectorAll('script').length).toBe(6);
   });
 
   it('元データの埋め込みも </script> で閉じられない', () => {

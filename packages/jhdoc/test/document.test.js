@@ -184,9 +184,9 @@ describe('文書型の出力 (仕様 14 章)', () => {
     expect(out).toContain('content: "版 1.0"');
     expect(out).toContain('content: "OPS-1"');
     const d = new JSDOM(out).window.document;
-    // 元データ・assets・実行部品の 3 つと、業務フローのデータ 1 つだけ
+    // 元データ・assets・実行部品の 3 つと、業務フローのデータ 1 つ、頭の Markdown 版だけ
     expect(d.querySelectorAll('body > script').length).toBe(3);
-    expect(d.querySelectorAll('script').length).toBe(4);
+    expect(d.querySelectorAll('script').length).toBe(5);
     expect(d.title).toContain('</style><script>');
     expect(out).not.toMatch(/content: "[^"]*<\/style>/);
   });
@@ -207,7 +207,7 @@ describe('文書型の出力 (仕様 14 章)', () => {
 
   it('図の文字を見えない一覧として出す (検索・読み上げ用)', () => {
     const d = dom(sample());
-    expect([...d.querySelectorAll('[data-jh-id="sw"] .jh-sr-only li')].map((e) => e.textContent)).toContain('受注を登録');
+    expect([...d.querySelectorAll('[data-jh-id="sw"] .jh-sr-only li')].map((e) => e.textContent).join('\n')).toContain('受注を登録');
     expect(figureText({ nodes: [{ id: 'a', label: 'A', sub: 'B', children: { nodes: [{ label: 'C' }] } }], labels: ['4月'], tables: [{ name: 'users', columns: ['id PK bigint'] }] }))
       .toEqual(['A', 'B', 'C', '4月', 'users', 'id']);
   });

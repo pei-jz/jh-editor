@@ -16,10 +16,11 @@ import { DOC_NAME, sourceFromHtml } from './container.js';
 import { patchSource } from './patch.js';
 
 export { loadCatalog, loadFile, parseSource, LoadError, validate, render, ValidationError };
+export { toMarkdown } from './markdown.js';
 export { skim, MAX_POINTS } from './focus.js';
 export { tidyBlock } from './tidy.js';
 export { parseInline, inlineToHtml } from './inline.js';
-export { DOC_NAME, isJhDocHtml, sourceFromHtml, editsFromHtml, applyEditsToDoc, replaceSourceInHtml, encodeScriptText, decodeScriptText, engineModeOf } from './container.js';
+export { DOC_NAME, isJhDocHtml, sourceFromHtml, editsFromHtml, applyEditsToDoc, replaceSourceInHtml, textFromHtml, encodeScriptText, decodeScriptText, engineModeOf } from './container.js';
 export { checkTokens, builtinThemes, selectableThemes, checkCustomTheme, loadCustomTheme } from './theme.js';
 export { diffDocs, diffSummary, wordDiff } from './diff.js';
 export { describeChanges, compareValues, alignLists } from './compare.js';

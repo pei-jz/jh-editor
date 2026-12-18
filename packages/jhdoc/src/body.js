@@ -6,6 +6,7 @@ import { isSafe, escapeHtml, element, trusted, scriptJson } from './html.js';
 import { inlineToHtml } from './inline.js';
 import { walkBlocks } from './walk.js';
 import { computeNumbers } from './numbers.js';
+import { figureLines } from './figure-lines.js';
 
 export const STATUS_LABELS = { draft: '下書き', review: 'レビュー中', final: '確定' };
 
@@ -129,7 +130,7 @@ function makeContext(state, block) {
     },
     /**
      * 図・表の入れ物。caption があれば「図 1 …」の題を付ける (仕様 5.7)。ブロックの印は入れ物に付く。
-     * text に図のデータを渡すと、図の中の文字を見えない一覧として添える
+     * text に図のデータを渡すと、図の中身 (つながり・順番も分かる文) を見えない一覧として添える
      */
     figure(content, { class: cls, text } = {}) {
       const label = state.numbers.get(block.id)?.label;
@@ -139,7 +140,7 @@ function makeContext(state, block) {
           ctx.el('span', { field: 'caption' }, ctx.inline(block.caption)),
         ])
         : null;
-      const words = text ? figureText(text) : [];
+      const words = text ? figureLines(block.part, text) || figureText(text) : [];
       const sr = words.length ? ctx.el('ul', { class: 'jh-sr-only' }, words.map((w) => ctx.el('li', {}, w))) : null;
       return ctx.el(block.caption ? 'figure' : 'div', { root: true, class: ['jh-fig', cls] }, [content, sr, cap]);
     },
