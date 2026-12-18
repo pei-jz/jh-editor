@@ -125,7 +125,7 @@ describe('the editor', () => {
 
     it('bounds drags and moves to the tab’s group', () => {
         expect(editor).toContain('reorderInPlace(files, fromIndex, clampDropIndex(files, fromIndex, toIndex))');
-        expect(editor).toContain('const at = insertIndexFor(destFiles, file, destIndex);');
+        expect(editor).toContain('at = insertIndexFor(destFiles, file, destIndex);');
     });
 
     it('opens the folder list tab pinned unless the setting says otherwise', () => {
@@ -136,8 +136,7 @@ describe('the editor', () => {
 
     it('keeps pins across a restart', () => {
         expect(read('src/modules/core/Session.js')).toContain('...(f.pinned ? { pinned: true } : {})');
-        expect(editor).toContain('restorePins(State.openFiles, session.left);');
-        expect(editor).toContain('restorePins(State.rightOpenFiles, session.right);');
+        expect(editor).toContain('restorePins(files, entries);');
     });
 });
 

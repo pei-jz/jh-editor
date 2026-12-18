@@ -237,12 +237,75 @@ pub fn list_fonts() -> Vec<String> {
     }
 }
 
+/// Open the folder a file is in with the file selected, through the Shell itself.
+/// An Explorer window already on that folder is reused. False when the Shell
+/// would not do it; the caller falls back to explorer.exe.
+#[cfg(target_os = "windows")]
+fn select_in_explorer(native: &str) -> bool {
+    use windows::core::HSTRING;
+    use windows::Win32::System::Com::{
+        CoInitializeEx, CoUninitialize, IBindCtx, COINIT_APARTMENTTHREADED,
+    };
+    use windows::Win32::UI::Shell::{ILFree, SHOpenFolderAndSelectItems, SHParseDisplayName};
+
+    let native = HSTRING::from(native);
+    // A thread of its own: the call needs COM in a single-threaded apartment,
+    // and the command pool's threads may already be in the other kind.
+    std::thread::spawn(move || {
+        // SAFETY: COM stays initialised on this thread for the whole block, and
+        // the item list SHParseDisplayName allocates is freed exactly once.
+        unsafe {
+            let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let mut item = std::ptr::null_mut();
+            let shown = SHParseDisplayName(&native, None::<&IBindCtx>, &mut item, 0, None).is_ok()
+                && !item.is_null()
+                // With no child items given, the item itself is selected in its parent.
+                && SHOpenFolderAndSelectItems(item, None, 0).is_ok();
+            if !item.is_null() {
+                ILFree(Some(item));
+            }
+            if init.is_ok() {
+                CoUninitialize();
+            }
+            shown
+        }
+    })
+    .join()
+    .unwrap_or(false)
+}
+
+/// explorer.exe's command line for a path, quoted by hand. Only the PATH may be
+/// in quotes: `Command::arg` puts them around the whole of `/select,C:\a b.txt`
+/// when there is a space in it, which Explorer does not understand — it opened
+/// the Documents folder instead. A Windows file name cannot contain a quote.
+#[cfg(target_os = "windows")]
+fn explorer_argument(native: &str, is_dir: bool) -> String {
+    if is_dir {
+        format!("\"{native}\"")
+    } else {
+        format!("/select,\"{native}\"")
+    }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod explorer_argument_tests {
+    use super::explorer_argument;
+
+    #[test]
+    fn quotes_the_path_and_not_the_switch() {
+        assert_eq!(
+            explorer_argument("C:\\my docs\\a, b.txt", false),
+            "/select,\"C:\\my docs\\a, b.txt\""
+        );
+        assert_eq!(explorer_argument("C:\\my docs", true), "\"C:\\my docs\"");
+    }
+}
+
 /// Reveal a path in the OS file manager (Explorer / Finder / the desktop's
 /// default). For a file the item itself is selected; for a directory the folder
 /// is opened.
 ///
-/// The path is passed as a process ARGUMENT, never interpolated into a shell
-/// command line, so names containing spaces, quotes or `&` are safe.
+/// No shell is involved, so names containing spaces or `&` are safe.
 #[command(async)]
 pub fn reveal_in_file_manager(path: String) -> Result<(), String> {
     let p = std::path::Path::new(&path);
@@ -254,15 +317,14 @@ pub fn reveal_in_file_manager(path: String) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
-        // Explorer wants backslashes; `/select,` highlights the item.
+        // Explorer wants backslashes.
         let native = path.replace('/', "\\");
+        if !is_dir && select_in_explorer(&native) {
+            return Ok(());
+        }
         let mut cmd = std::process::Command::new("explorer");
         cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-        if is_dir {
-            cmd.arg(&native);
-        } else {
-            cmd.arg(format!("/select,{}", native));
-        }
+        cmd.raw_arg(explorer_argument(&native, is_dir));
         // explorer.exe returns a non-zero exit code even on success, so only a
         // spawn failure counts as an error here.
         cmd.spawn().map_err(|e| e.to_string())?;

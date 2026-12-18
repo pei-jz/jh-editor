@@ -3,6 +3,7 @@ import { EditorView, Decoration, ViewPlugin, WidgetType } from '@codemirror/view
 import { StateEffect, Transaction } from '@codemirror/state';
 import { foldEffect, foldedRanges, foldService, unfoldEffect } from '@codemirror/language';
 import { State } from '../core/Store.js';
+import { activePane, otherPane } from '../core/Panes.js';
 import { iconEl } from '../ui/Icons.js';
 import { InlineAI } from '../ui/InlineAI.js';
 import { t } from '../utils/I18n.js';
@@ -28,7 +29,7 @@ import { CodeMirrorView } from './CodeMirrorView.js';
  */
 function openHitInOtherPane() {
     if (!State.splitMode) return;
-    State.activePane = State.activePane === 'right' ? 'left' : 'right';
+    State.activePane = otherPane(activePane());
 }
 
 const MB = 1024 * 1024;

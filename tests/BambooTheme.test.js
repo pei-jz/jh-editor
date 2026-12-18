@@ -144,7 +144,7 @@ describe('bamboo-ancient theme — ported 簡牘古文 palette', () => {
 
     // The tab strip and the status bar meet the board at a dotted cord.
     it('binds the bundle with a cord at the tab strip and the status bar', () => {
-        expect(themes).toContain('body.theme-bamboo-light #tab-bar,\nbody.theme-bamboo-light #tab-bar-right {\n    border-bottom: 2px dotted');
+        expect(themes).toContain('body.theme-bamboo-light #tab-bar,\nbody.theme-bamboo-light :is(#tab-bar-right, #tab-bar-third, #tab-bar-fourth) {\n    border-bottom: 2px dotted');
         expect(themes).toContain('body.theme-bamboo-light #status-bar {\n    border-top: 2px dotted');
     });
 

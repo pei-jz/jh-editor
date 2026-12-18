@@ -105,7 +105,8 @@ describe('which files get the PDF preview', () => {
         expect(editor).toContain("invoke('read_pdf_bytes', { path })");
         expect(editor).toContain("if (file.type === 'pdf') {");
         expect(editor).toContain("if (file.type === 'office' || file.type === 'pdf') {\n        if (window.showToast) window.showToast(t('Preview only");
-        expect(editor.match(/isPdfFile\(entry\.path\)/g)).toHaveLength(2);
+        // Every pane of a session is restored by the one function.
+        expect(editor.match(/isPdfFile\(entry\.path\)/g)).toHaveLength(1);
         expect(read('src/modules/core/Session.js')).toContain("f.type !== 'pdf'");
     });
 });

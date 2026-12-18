@@ -59,7 +59,10 @@
    and only the active one is displayed; the strip in the header switches. */
 .terminal-instance {
     position: absolute;
-    inset: 0;
+    /* Inset, not padding on the container: an absolutely positioned child
+       ignores that, and the first column sat half under the panel's edge.
+       FitAddon measures this element, so the columns still come out right. */
+    inset: 4px 0 4px 8px;
 }
 
 #terminal-session-strip {

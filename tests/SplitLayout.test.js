@@ -15,7 +15,7 @@ describe('split layout', () => {
     const editor = read('src/modules/core/Editor.js');
 
     const orientation = () => {
-        const i = editor.indexOf('function applySplitOrientation(');
+        const i = editor.indexOf('function applySplitLayout(');
         expect(i).toBeGreaterThan(-1);
         return editor.slice(i, editor.indexOf('\nfunction ', i + 10));
     };
@@ -35,10 +35,9 @@ describe('split layout', () => {
     // The session stores the DIRECTION; treating it as a boolean silently
     // reopened a vertical split as a horizontal one.
     it('restores a session split in the direction it was saved', () => {
-        const i = editor.indexOf('splitEditor({');
         const restore = editor.slice(editor.indexOf('export async function restoreSession'));
-        expect(restore).toContain("session.splitMode === 'vertical' ? 'vertical' : 'horizontal'");
-        expect(i).toBeGreaterThan(-1);
+        expect(restore).toContain('validLayout(session.layout) || twoPanes(session.splitMode)');
+        expect(editor).toContain("splitMode === 'vertical' ? 'vertical' : 'horizontal'");
     });
 
     // An empty PRIMARY pane above a full secondary one is the state the user
@@ -253,8 +252,8 @@ describe('what a split does with the current tab', () => {
     const split = editor.slice(editor.indexOf('export function splitEditor('), editor.indexOf('export function closeSplit('));
 
     it('moves the current tab into the new pane, in the asked direction', () => {
-        expect(split).toContain("moveTabToOtherPane(idx, 'left', null, { direction });");
-        expect(editor).toContain("splitEditor({ seed: false, direction });");
+        expect(split).toContain('moveTabToPane(idx, pane, added);');
+        expect(split).toContain('splitPaneIn(currentLayout(), pane, direction, added)');
     });
 
     it('never puts the settings screen or the terminal in both panes', () => {

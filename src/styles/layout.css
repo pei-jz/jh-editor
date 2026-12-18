@@ -91,7 +91,7 @@
    (Paper), the rule under the tabs went faint or vanished. Stretch the strip to
    the 39px above the rule instead. */
 #tabs-container,
-#tabs-container-right {
+:is(#tabs-container-right, #tabs-container-third, #tabs-container-fourth) {
     align-self: stretch;
 }
 
@@ -1062,27 +1062,69 @@ th {
 }
 
 /* ── Split editor ───────────────────────────────────────────────────────────
-   The secondary pane used to be styled purely by inline attributes in
+   Up to four panes (core/PaneLayout.js). The secondary pane used to be styled purely by inline attributes in
    index.html, which renderEditor() strips before mounting a view. Giving it the
    same stylesheet rules as the primary pane keeps it laid out no matter what
    the view does to the container. */
 
-#editor-container-right {
+:is(#editor-container-right, #editor-container-third, #editor-container-fourth) {
     display: flex;
     flex-direction: column;
     min-width: 0;
 }
 
-#editor-content-right {
+:is(#editor-content-right, #editor-content-third, #editor-content-fourth) {
     flex: 1;
     min-height: 0;
     width: 100%;
     overflow-y: auto;
 }
 
-#tab-bar-right {
+:is(#tab-bar-right, #tab-bar-third, #tab-bar-fourth) {
+    display: flex;
+    align-items: center;
     flex-shrink: 0;
+    height: 35px;
+    background-color: var(--tab-bg);
+    border-bottom: 1px solid var(--border-color);
 }
+
+:is(#tabs-container-right, #tabs-container-third, #tabs-container-fourth) {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+/* Between two panes (Editor.js placeDividers): a 3px line centred on their
+   boundary, with a wider strip around it to take hold of. */
+.editor-split-divider {
+    position: absolute;
+    z-index: 10;
+    width: 3px;
+    margin-left: -1.5px;
+    background: var(--border-color);
+    cursor: col-resize;
+    touch-action: none;
+}
+
+.editor-split-divider.is-row {
+    width: auto;
+    height: 3px;
+    margin: -1.5px 0 0;
+    cursor: row-resize;
+}
+
+.editor-split-divider::after {
+    content: '';
+    position: absolute;
+    inset: 0 -3px;
+}
+
+.editor-split-divider.is-row::after { inset: -3px 0; }
+
+.editor-split-divider.is-dragging { background: var(--primary-color); }
 
 /* Which pane has focus. Subtle on purpose — a full border would fight with the
    view chrome that already lives at the top of every pane.
@@ -1137,7 +1179,7 @@ th {
 }
 
 #tabs-container.pane-drop-target,
-#tabs-container-right.pane-drop-target {
+:is(#tabs-container-right, #tabs-container-third, #tabs-container-fourth).pane-drop-target {
     background-color: color-mix(in srgb, var(--primary-color) 18%, transparent);
 }
 
@@ -1155,7 +1197,7 @@ th {
    contents — CodeMirror above all — install their own drag handling and would
    otherwise swallow the drop (and try to insert the payload as text). */
 body.tab-drag-active #editor-content > *,
-body.tab-drag-active #editor-content-right > * {
+body.tab-drag-active :is(#editor-content-right, #editor-content-third, #editor-content-fourth) > * {
     pointer-events: none;
 }
 

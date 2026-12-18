@@ -57,7 +57,7 @@ describe('opening a grep hit while split', () => {
         expect(src).toContain('function openHitInOtherPane()');
         const i = src.indexOf('function openHitInOtherPane()');
         const fn = src.slice(i, src.indexOf('\n}', i));
-        expect(fn).toContain("State.activePane === 'right' ? 'left' : 'right'");
+        expect(fn).toContain('State.activePane = otherPane(activePane());');
         // Nowhere else to put it without a split.
         expect(fn).toContain('if (!State.splitMode) return;');
     });

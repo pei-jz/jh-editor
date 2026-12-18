@@ -280,7 +280,7 @@ export const SHORTCUTS = {
         { key: '-', ctrl: true, description: 'Delete the selected rows (or whole columns)' },
         { key: ';', ctrl: true, description: 'Insert a column to the right' },
         { key: '-', ctrl: true, shift: true, description: 'Delete the column' },
-        { key: 'Arrows', description: 'Left / Right twice: to the start / end of the cell' },
+        { key: 'Arrows', ctrl: true, description: 'Move to the cell in that direction' },
         { key: 'c', ctrl: true, description: 'Copy the selected cells (pastes into Excel)' },
         { key: 'x', ctrl: true, description: 'Cut the selected cells' },
         { key: 'v', ctrl: true, description: 'Paste cells from Excel' },

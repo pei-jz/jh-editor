@@ -13,6 +13,16 @@
 
 import { isDarkTheme } from './ThemeInfo.js';
 
+/**
+ * グラフ (xychart・pie) の系列の色。この順番で使う。
+ *
+ * mermaid の base テーマの既定は淡い黄色や橙で始まり、明るい地では線が
+ * ほとんど見えなかった。テーマの地 (白・生成り・濃紺など) に対して 3:1 以上、
+ * 隣り合う色どうしが色覚の違いでも見分けられる並びにしてある。
+ */
+const SERIES_LIGHT = ['#2068c0', '#c9520f', '#008a70', '#a87400', '#cc4a82', '#00750f', '#6a4ce2', '#c93234'];
+const SERIES_DARK = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
+
 /** 変数が読めないときの色。Light テーマの値に合わせてある。 */
 const FALLBACK = {
     bg: '#ffffff',
@@ -113,6 +123,10 @@ export function buildThemeVariables(palette, dark) {
     const note = mix(bg, primary, dark ? 0.28 : 0.2);
 
     const T = toHex(text);
+    const series = dark ? SERIES_DARK : SERIES_LIGHT;
+    // 円グラフは面の上に文字が乗るので、地に混ぜて薄くする。
+    const pie = {};
+    series.forEach((c, i) => { pie[`pie${i + 1}`] = toHex(mix(bg, parseColor(c), 0.6)); });
     return {
         darkMode: dark,
         background: toHex(bg),
@@ -153,6 +167,18 @@ export function buildThemeVariables(palette, dark) {
         activationBkgColor: toHex(muted),
         activationBorderColor: toHex(line),
         sequenceNumberColor: toHex(bg),
+
+        // グラフ
+        ...pie,
+        pieTitleTextColor: T,
+        pieSectionTextColor: T,
+        pieLegendTextColor: T,
+        pieStrokeColor: toHex(bg),
+        pieOuterStrokeColor: toHex(line),
+        xyChart: {
+            backgroundColor: toHex(bg),
+            plotColorPalette: series.join(','),
+        },
     };
 }
 

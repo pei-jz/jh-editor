@@ -429,16 +429,19 @@ describe('foldedPinIndices', () => {
 describe('paneDropZone', () => {
     const r = { left: 0, top: 0, right: 1000, bottom: 600, width: 1000, height: 600 };
     it('splits side by side at the right edge, one above the other at the bottom', () => {
-        expect(paneDropZone(r, 950, 300, false, 'left')).toEqual({ pane: 'right', direction: 'horizontal' });
-        expect(paneDropZone(r, 500, 580, false, 'left')).toEqual({ pane: 'right', direction: 'vertical' });
-        expect(paneDropZone(r, 500, 300, false, 'left')).toEqual({ pane: 'left', direction: null });
+        expect(paneDropZone(r, 950, 300, true, 'left')).toEqual({ pane: 'left', direction: 'horizontal' });
+        expect(paneDropZone(r, 500, 580, true, 'left')).toEqual({ pane: 'left', direction: 'vertical' });
+        expect(paneDropZone(r, 500, 300, true, 'left')).toEqual({ pane: 'left', direction: null });
     });
     it('lets the nearer edge win in the corner', () => {
-        expect(paneDropZone(r, 990, 500, false, 'left').direction).toBe('horizontal');
-        expect(paneDropZone(r, 800, 595, false, 'left').direction).toBe('vertical');
+        expect(paneDropZone(r, 990, 500, true, 'left').direction).toBe('horizontal');
+        expect(paneDropZone(r, 800, 595, true, 'left').direction).toBe('vertical');
     });
-    it('is just the pane once split', () => {
-        expect(paneDropZone(r, 990, 590, 'horizontal', 'left')).toEqual({ pane: 'left', direction: null });
-        expect(paneDropZone(r, 10, 10, 'vertical', 'right')).toEqual({ pane: 'right', direction: null });
+    it('splits a pane that is itself part of a split', () => {
+        expect(paneDropZone(r, 950, 300, true, 'right')).toEqual({ pane: 'right', direction: 'horizontal' });
+    });
+    it('is just the pane once there is no room for another', () => {
+        expect(paneDropZone(r, 990, 590, false, 'left')).toEqual({ pane: 'left', direction: null });
+        expect(paneDropZone(r, 990, 590, false, 'right')).toEqual({ pane: 'right', direction: null });
     });
 });

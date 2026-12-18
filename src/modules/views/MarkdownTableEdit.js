@@ -73,9 +73,6 @@ function structureKey(e) {
     return null;
 }
 
-/** 左右キーの 2 回押しとみなす間隔。 */
-const DOUBLE_TAP_MS = 400;
-
 const ARROWS = {
     ArrowUp: { dr: -1, dc: 0 },
     ArrowDown: { dr: 1, dc: 0 },
@@ -547,6 +544,16 @@ export class MarkdownTableEdit {
             return;
         }
 
+        // Ctrl+方向キー: カーソルがセルのどこにあっても、その向きの隣のセルへ。
+        // 表の端では何もしない (ブック表示のページ送りや単語移動にも渡さない)。
+        if (arrow && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+            e.preventDefault();
+            e.stopPropagation();
+            const line = table.rows[row + arrow.dr];
+            if (line && line.cells[col + arrow.dc]) this._moveTo(state, row + arrow.dr, col + arrow.dc, 'end');
+            return;
+        }
+
         if (e.key === 'Escape') {
             e.preventDefault();
             e.stopPropagation();
@@ -590,20 +597,7 @@ export class MarkdownTableEdit {
             if (table.rows[r] && table.rows[r].cells[c] && atEnd) {
                 e.preventDefault();
                 e.stopPropagation();
-                this._lastArrow = null;
                 this._moveTo(state, r, c, dir < 0 ? 'end' : 'start');
-                return;
-            }
-            // 同じ向きを素早く 2 回で、セルの先頭 / 末尾へ。長い文字の端から
-            // 隣のセルへは、1 文字ずつ戻らずに 3 回で行ける。
-            const now = Date.now();
-            const last = this._lastArrow;
-            this._lastArrow = { key: e.key, cell, at: now };
-            if (!atEnd && last && last.key === e.key && last.cell === cell && now - last.at < DOUBLE_TAP_MS) {
-                e.preventDefault();
-                e.stopPropagation();
-                this._lastArrow = null;
-                this._caretToCellEnd(cell, dir);
             }
         }
     }

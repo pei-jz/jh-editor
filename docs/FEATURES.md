@@ -44,7 +44,7 @@ is always shown in the status bar.
 
 - **Explorer** — a virtual-scrolled tree that behaves like an ordinary file manager:
   multi-select with the usual keys, drag to move or copy, `Delete` to the Recycle Bin,
-  copy and paste to and from Windows Explorer (never overwriting a same-named file),
+  copy and paste to and from Windows Explorer (a name already taken asks whether to overwrite or keep both),
   *Copy path* / *Copy relative path*, "Reveal in File Explorer", and open tabs that
   follow a moved or renamed file. Drag rows out to Windows Explorer, mail or chat to hand
   over a copy; type a letter to jump to the next name starting with it; *Show only this
@@ -129,7 +129,7 @@ the numbers, which is what a "let me just check something" open is after.
 ## Window & session
 
 - **Split editor** — `Ctrl+\` splits right and `Ctrl+Alt+\` splits down, moving the current
-  tab to the new side (with only one tab, both sides show it). Drag a tab to the right or
+  tab to the new side (with only one tab, both sides show it). Split again for up to four panes. Drag a tab to the right or
   bottom edge to split that way; a box shows where it will land and says what will happen.
   `Ctrl`+drag shows the same document on both sides, for two distant places in one file
 - **Tabs** — `Alt+←` / `Alt+→` go back and forward through the tabs you looked at, as a
@@ -269,6 +269,7 @@ definitions the app dispatches, so it cannot drift out of date.
 | `Ctrl+\` / `Ctrl+Alt+\` | Split editor right / down |
 | `Ctrl+Shift+\` | Focus other pane |
 | `Ctrl+Shift+W` | Close split |
+| `Ctrl+Arrow` | Markdown table: the next cell in that direction |
 | `Ctrl+Shift+D` / `Ctrl+Alt+D` | Compare with file / Compare scratch text |
 | `Alt+M` / `Alt+S` / `Alt+R` / `Alt+D` / `Alt+I` | Compare: keep both / sync point / recompare / line details / ignore whitespace |
 | `Ctrl+Space` | Inline AI (when AI features are on) |

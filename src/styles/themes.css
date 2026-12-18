@@ -818,11 +818,11 @@ body.theme-bamboo-light #explorer {
 body.theme-bamboo-ancient #custom-titlebar,
 body.theme-bamboo-ancient #status-bar,
 body.theme-bamboo-ancient #tab-bar,
-body.theme-bamboo-ancient #tab-bar-right,
+body.theme-bamboo-ancient :is(#tab-bar-right, #tab-bar-third, #tab-bar-fourth),
 body.theme-bamboo-light #custom-titlebar,
 body.theme-bamboo-light #status-bar,
 body.theme-bamboo-light #tab-bar,
-body.theme-bamboo-light #tab-bar-right {
+body.theme-bamboo-light :is(#tab-bar-right, #tab-bar-third, #tab-bar-fourth) {
     background-image: var(--grain), var(--slip-bar);
     background-color: var(--header-bg);
 }
@@ -830,11 +830,11 @@ body.theme-bamboo-light #tab-bar-right {
 /* The cords that bind the bundle: a dotted line where the tab strip and the
    status bar meet the board, like the twine on the real slips. */
 body.theme-bamboo-light #tab-bar,
-body.theme-bamboo-light #tab-bar-right {
+body.theme-bamboo-light :is(#tab-bar-right, #tab-bar-third, #tab-bar-fourth) {
     border-bottom: 2px dotted rgba(255, 246, 228, 0.75);
 }
 body.theme-bamboo-ancient #tab-bar,
-body.theme-bamboo-ancient #tab-bar-right {
+body.theme-bamboo-ancient :is(#tab-bar-right, #tab-bar-third, #tab-bar-fourth) {
     border-bottom: 2px dotted rgba(255, 238, 200, 0.40);
 }
 
@@ -1396,7 +1396,7 @@ body.theme-kakejiku .stf__page {
 /* The mount (tabs / titlebar / status bar / outline header / git header) is
    indigo brocade. Its text must not inherit the honji's dark ink. */
 body.theme-kakejiku #tab-bar,
-body.theme-kakejiku #tab-bar-right,
+body.theme-kakejiku :is(#tab-bar-right, #tab-bar-third, #tab-bar-fourth),
 body.theme-kakejiku #custom-titlebar,
 body.theme-kakejiku #status-bar,
 body.theme-kakejiku .outline-header,
@@ -1652,7 +1652,7 @@ body.theme-kakejiku-dark .stf__page {
 
 /* The mount (tabs / titlebar / status bar / outline header / git header). */
 body.theme-kakejiku-dark #tab-bar,
-body.theme-kakejiku-dark #tab-bar-right,
+body.theme-kakejiku-dark :is(#tab-bar-right, #tab-bar-third, #tab-bar-fourth),
 body.theme-kakejiku-dark #custom-titlebar,
 body.theme-kakejiku-dark #status-bar,
 body.theme-kakejiku-dark .outline-header,

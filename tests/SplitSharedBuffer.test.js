@@ -28,10 +28,10 @@ const cm = read('src/modules/views/CodeMirrorView.js');
 describe('a split shares the buffer', () => {
     it('puts the same object in both panes', () => {
         // A lone tab split, and Ctrl + drag, both show one tab on both sides.
-        const i = editor.indexOf('if (seed && State.rightOpenFiles.length === 0 && State.openFiles.length > 0');
+        const i = editor.indexOf('// Only one tab, so it is shown on both sides.');
         expect(i).toBeGreaterThan(-1);
-        const block = editor.slice(i, editor.indexOf('State.activePane', i));
-        expect(block).toContain('State.rightOpenFiles.push(State.openFiles[State.activeTabIndex]);');
+        const block = editor.slice(i, editor.indexOf('renderTabs();', i));
+        expect(block).toContain('paneFiles(added).push(current);');
         const dup = editor.slice(editor.indexOf('export function duplicateTabToPane('));
         expect(dup.slice(0, 900)).toContain('destFiles.splice(at, 0, file);');
         expect(dup.slice(0, 900)).not.toMatch(/\{\s*\.\.\.file\s*\}/);
@@ -50,7 +50,7 @@ describe('a split shares the buffer', () => {
         expect(editor).toContain('const result = await saveFiles(dirty);');
 
         const app = read('src/modules/core/App.js');
-        expect(app).toContain('[...new Set([...(State.openFiles || []), ...(State.rightOpenFiles || [])])]');
+        expect(app).toContain('[...new Set(allOpenFiles())]');
     });
 });
 
@@ -98,7 +98,7 @@ describe('the two views stay the same document', () => {
         expect(fn).toContain('if (!State.splitMode) return;');
         // Only a view on the same buffer OBJECT: two tabs opened separately on
         // one path are separate buffers, and always were.
-        expect(fn).toContain('if (sibling.file !== file) return;');
+        expect(fn).toContain('if (sibling.file !== file) continue;');
         expect(fn).toContain('sibling.applyRemoteChanges(changes)');
     });
 

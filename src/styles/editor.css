@@ -2360,7 +2360,7 @@ body.theme-solarized-light .md-view-mode-toggle {
    element: a split pane showing Markdown should not start its text somewhere
    else. #editor-content-right never had the inset at all. */
 #editor-content.markdown-mode,
-#editor-content-right.markdown-mode {
+:is(#editor-content-right, #editor-content-third, #editor-content-fourth).markdown-mode {
     padding: 40px 12px 40px 40px;
 }
 

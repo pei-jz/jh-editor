@@ -1,4 +1,5 @@
 import { State } from './Store.js';
+import { PANE_IDS, MAX_PANES, layoutPanes } from './PaneLayout.js';
 
 /**
  * Panes — the split editor's tab bookkeeping.
@@ -6,8 +7,13 @@ import { State } from './Store.js';
  * Kept out of Editor.js because it is pure state manipulation with no DOM or
  * Tauri involvement, which is also what makes it testable.
  *
- * The invariant that matters: **"right" only exists while State.splitMode is
- * on.** State.activePane is a plain string that outlives the split (closing the
+ * There are up to four panes. 'left' is the first and always exists; its files
+ * and the second pane's are State.openFiles and State.rightOpenFiles, from when
+ * there were two, and the rest are in State.extraPanes. Which panes exist and
+ * where they stand is State.splitLayout (core/PaneLayout.js).
+ *
+ * The invariant that matters: **any pane but "left" only exists while
+ * State.splitMode is on.** State.activePane is a plain string that outlives the split (closing the
  * last right-hand tab, closing all tabs, restoring a session), and every
  * operation that trusted it blindly would then address an empty tab list — the
  * tab was created, the render was skipped, and the editor looked frozen.
@@ -16,33 +22,65 @@ import { State } from './Store.js';
 export const LEFT = 'left';
 export const RIGHT = 'right';
 
+/** The panes on screen, in reading order. */
+export function openPanes() {
+    if (!State.splitMode) return [LEFT];
+    return State.splitLayout ? layoutPanes(State.splitLayout) : [LEFT, RIGHT];
+}
+
+/** A pane id not on screen, for the next split; null when all four are. */
+export function freePane() {
+    const used = openPanes();
+    return used.length >= MAX_PANES ? null : PANE_IDS.find((id) => !used.includes(id));
+}
+
 /** The pane that should receive new files and commands right now. */
 export function activePane() {
-    return State.splitMode && State.activePane === RIGHT ? RIGHT : LEFT;
+    return openPanes().includes(State.activePane) ? State.activePane : LEFT;
 }
 
 /** Coerce an arbitrary pane argument to one that currently exists. */
 export function normalizePane(pane) {
-    if (pane === RIGHT) return State.splitMode ? RIGHT : LEFT;
-    if (pane === LEFT) return LEFT;
+    if (PANE_IDS.includes(pane)) return openPanes().includes(pane) ? pane : LEFT;
     return activePane();
 }
 
 export function paneFiles(pane) {
+    const extra = State.extraPanes[pane];
+    if (extra) return extra.files;
     return pane === RIGHT ? State.rightOpenFiles : State.openFiles;
 }
 
+export function setPaneFiles(pane, files) {
+    const extra = State.extraPanes[pane];
+    if (extra) extra.files = files;
+    else if (pane === RIGHT) State.rightOpenFiles = files;
+    else State.openFiles = files;
+}
+
 export function paneActiveIndex(pane) {
+    const extra = State.extraPanes[pane];
+    if (extra) return extra.activeIndex;
     return pane === RIGHT ? State.rightActiveTabIndex : State.activeTabIndex;
 }
 
 export function setPaneActiveIndex(pane, index) {
-    if (pane === RIGHT) State.rightActiveTabIndex = index;
+    const extra = State.extraPanes[pane];
+    if (extra) extra.activeIndex = index;
+    else if (pane === RIGHT) State.rightActiveTabIndex = index;
     else State.activeTabIndex = index;
 }
 
+/** The next pane in reading order, round to the first again. */
 export function otherPane(pane) {
-    return pane === RIGHT ? LEFT : RIGHT;
+    const panes = openPanes();
+    if (panes.length < 2) return pane === RIGHT ? LEFT : RIGHT;
+    return panes[(panes.indexOf(pane) + 1) % panes.length];
+}
+
+/** Every open tab's file, pane by pane. One shown in two panes is there twice. */
+export function allOpenFiles() {
+    return PANE_IDS.flatMap((pane) => paneFiles(pane) || []);
 }
 
 /**
@@ -67,10 +105,10 @@ function comparablePath(path) {
     return /^[a-zA-Z]:(?=\/|$)/.test(p) ? p.toLowerCase() : p;
 }
 
-/** Locate an already-open file by normalized path, across both panes. */
+/** Locate an already-open file by normalized path, across all panes. */
 export function findOpenFile(normalizedPath) {
     const wanted = comparablePath(normalizedPath);
-    for (const pane of [LEFT, RIGHT]) {
+    for (const pane of PANE_IDS) {
         const files = paneFiles(pane);
         const index = files.findIndex(
             f => f && f.path && comparablePath(f.path) === wanted
@@ -128,7 +166,7 @@ export function handleStillInUse(key, id) {
     //
     // The caller removes its tab first, so these lists are simply the truth
     // about who still holds the handle.
-    return [...State.openFiles, ...State.rightOpenFiles]
+    return allOpenFiles()
         .some(f => f && f[key] === id);
 }
 
@@ -185,11 +223,12 @@ export function tabsByRecentUse() {
 
 /**
  * Every open tab as { file, pane, index }, in strip order, `firstPane`'s tabs
- * first. A buffer a split shows in both panes is listed once, under the pane
- * that comes first. A stale right pane is ignored once the split is gone.
+ * first. A buffer a split shows in several panes is listed once, under the pane
+ * that comes first. Stale panes are ignored once the split is gone.
  */
 export function openTabEntries(firstPane = LEFT) {
-    const panes = State.splitMode ? [firstPane, otherPane(firstPane)] : [LEFT];
+    const panes = State.splitMode
+        ? [firstPane, ...openPanes().filter((p) => p !== firstPane)] : [LEFT];
     const seen = new Set();
     const entries = [];
     for (const pane of panes) {
@@ -343,17 +382,17 @@ export function foldedPinIndices(files, activeIdx, keep = 3) {
 }
 
 /**
- * Where a tab dropped on a pane body goes. While the editor is one pane, the
- * right edge of it splits side by side and the bottom edge splits one above
- * the other (the nearer edge wins in the corner); anywhere else is the pane
- * it is already in. Once split, a body is simply that pane.
+ * Where a tab dropped on a pane body goes. The right edge of a pane splits it
+ * side by side and the bottom edge splits it one above the other (the nearer
+ * edge wins in the corner); anywhere else is the pane itself. With all four
+ * panes open (`canSplit` false) a body is simply that pane.
  *
  * @param {{left:number,top:number,right:number,bottom:number,width:number,height:number}} rect
- * @returns {{ pane: 'left'|'right', direction: 'horizontal'|'vertical'|null }}
- *          direction is set only when the drop creates the split.
+ * @returns {{ pane: string, direction: 'horizontal'|'vertical'|null }}
+ *          direction is set only when the drop splits `pane`.
  */
-export function paneDropZone(rect, x, y, split, pane) {
-    if (split || pane === RIGHT) return { pane, direction: null };
+export function paneDropZone(rect, x, y, canSplit, pane) {
+    if (!canSplit) return { pane, direction: null };
     const edgeX = Math.max(80, rect.width * 0.25);
     const edgeY = Math.max(60, rect.height * 0.25);
     const fromRight = rect.right - x;
@@ -362,10 +401,10 @@ export function paneDropZone(rect, x, y, split, pane) {
     const nearBottom = fromBottom < edgeY;
     if (nearRight && nearBottom) {
         return fromRight / rect.width <= fromBottom / rect.height
-            ? { pane: RIGHT, direction: 'horizontal' }
-            : { pane: RIGHT, direction: 'vertical' };
+            ? { pane, direction: 'horizontal' }
+            : { pane, direction: 'vertical' };
     }
-    if (nearRight) return { pane: RIGHT, direction: 'horizontal' };
-    if (nearBottom) return { pane: RIGHT, direction: 'vertical' };
-    return { pane: LEFT, direction: null };
+    if (nearRight) return { pane, direction: 'horizontal' };
+    if (nearBottom) return { pane, direction: 'vertical' };
+    return { pane, direction: null };
 }

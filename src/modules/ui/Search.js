@@ -55,7 +55,7 @@ let _selAtOpen = null;
 function _dockIntoActivePane() {
     const pane = document.querySelector('#editor-wrapper .editor-pane.active')
         || document.getElementById('editor-container');
-    const content = pane && pane.querySelector('#editor-content, #editor-content-right');
+    const content = pane && pane.querySelector('#editor-content, [id^="editor-content-"]');
     if (!content) return;
     if (content.nextElementSibling !== EL.searchPanel) content.after(EL.searchPanel);
     if (EL.searchStatusBar && EL.searchPanel.nextElementSibling !== EL.searchStatusBar) {

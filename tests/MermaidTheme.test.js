@@ -55,8 +55,22 @@ describe('buildThemeVariables', () => {
     it('hands mermaid plain hex, which its colour maths can read', () => {
         const v = buildThemeVariables(palettes.dark[0], true);
         for (const [k, val] of Object.entries(v)) {
-            if (k === 'darkMode') continue;
+            if (k === 'darkMode' || k === 'xyChart') continue;
             expect(val, k).toMatch(/^#[0-9a-f]{6}$/);
+        }
+    });
+
+    // base テーマの既定は #FFF4DD から始まり、明るい地では線が見えなかった。
+    it.each(Object.keys(palettes))('draws chart series that stand out from the page on %s', (name) => {
+        const [p, dark] = palettes[name];
+        const v = buildThemeVariables(p, dark);
+        for (const c of v.xyChart.plotColorPalette.split(',')) {
+            expect(contrast(c, v.background), c).toBeGreaterThanOrEqual(3);
+        }
+        // 円グラフは mermaid が 0.7 の濃さで塗る。その上の文字が読めること。
+        for (let i = 1; i <= 8; i++) {
+            const fill = toHex(mix(parseColor(v.background), parseColor(v[`pie${i}`]), 0.7));
+            expect(contrast(v.pieSectionTextColor, fill), `pie${i}`).toBeGreaterThanOrEqual(4.5);
         }
     });
 

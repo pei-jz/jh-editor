@@ -4,7 +4,7 @@ import { configureMarkdown } from '../utils/Markdown.js';
 import { initLayout } from './Layout.js';
 import { initExplorer, loadExplorer, showInFolderList } from './Explorer.js';
 import { openFile, retargetOpenFile, createNewFileAction, createNewFileOfType, saveCurrentFile, saveFiles, needsSaveLocation, unsavedReport, saveCurrentFileAs, updateStatusBar, closeFileByPath, closeFilesUnderDir, closeAllTabs, renderEditor, renderTabs, setActiveTab, formatCurrentFile, closeTab, focusEditor, triggerCopy, triggerCut, triggerPaste, getCurrentView, getActiveFile, compareWithDisk, openCompareEditor, toggleWhitespace, setFileEol, restoreSession } from './Editor.js';
-import { activePane, paneActiveIndex, paneFiles, tabsByRecentUse } from './Panes.js';
+import { activePane, allOpenFiles, paneActiveIndex, paneFiles, tabsByRecentUse } from './Panes.js';
 import { flushSession, suspend as sessionSuspend, resume as sessionResume } from './Session.js';
 import { ContextMenu } from '../ui/ContextMenu.js';
 
@@ -664,18 +664,17 @@ async function bootstrap() {
 
     // Register Global Shortcuts
     const switchTabRelative = (delta) => {
-        const isLeft = !(State.splitMode && State.activePane === 'right');
-        const files = isLeft ? State.openFiles : State.rightOpenFiles;
-        const idx = isLeft ? State.activeTabIndex : State.rightActiveTabIndex;
+        const pane = activePane();
+        const files = paneFiles(pane);
+        const idx = paneActiveIndex(pane);
         if (!files || files.length < 2) return;
         const n = (((idx + delta) % files.length) + files.length) % files.length;
-        setActiveTab(n, isLeft ? 'left' : 'right');
+        setActiveTab(n, pane);
     };
 
     const globalActions = {
         'app:diff': () => {
-            const isLeft = !(State.splitMode && State.activePane === 'right');
-            const file = isLeft ? State.openFiles[State.activeTabIndex] : State.rightOpenFiles[State.rightActiveTabIndex];
+            const file = getActiveFile();
             if (file) compareWithDisk(file);
         },
         'app:open-compare': () => openCompareEditor(),
@@ -917,7 +916,7 @@ async function bootstrap() {
     initEmptyPaneGuide((cmd) => delegateToView(cmd)(null));
     // renderEditor draws it from here on; this covers the panes it has not been
     // asked to draw yet. A restored session has already filled them.
-    for (const id of ['editor-content', 'editor-content-right']) {
+    for (const id of ['editor-content', 'editor-content-right', 'editor-content-third', 'editor-content-fourth']) {
         const pane = document.getElementById(id);
         if (pane && !pane.childElementCount) renderEmptyPaneGuide(pane);
     }
@@ -1145,11 +1144,11 @@ function setupCloseListener() {
     try {
         const appWindow = getCurrentWindow();
         appWindow.onCloseRequested(async (event) => {
-            // Both panes: quitting with the right-hand split's work unsaved was
+            // Every pane: quitting with the right-hand split's work unsaved was
             // just as final, and this only looked at the left one.
-            // A buffer open in both panes is one object in two lists; the Set
+            // A buffer open in two panes is one object in two lists; the Set
             // keeps it from being listed — and saved — twice.
-            const dirty = [...new Set([...(State.openFiles || []), ...(State.rightOpenFiles || [])])]
+            const dirty = [...new Set(allOpenFiles())]
                 .filter((f) => f && f.isDirty && (!f.type || ['file', 'diff', 'search-results'].includes(f.type)));
             if (!dirty.length) return;
 

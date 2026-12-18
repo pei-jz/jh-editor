@@ -4,6 +4,7 @@ import { icon as svgIcon, iconEl } from './Icons.js';
 import * as Layout from '../core/Layout.js';
 import { EL } from '../core/Constants.js';
 import { State } from '../core/Store.js';
+import { allOpenFiles } from '../core/Panes.js';
 import { Toast } from './Toast.js';
 import { initFolderJumpSettings } from './FolderJumpSettings.js';
 import { terminalManager } from './TerminalManager.js';
@@ -866,7 +867,7 @@ export function initSettingsModal() {
     // meantime means the editor is what there is now.
     window.addEventListener('settings-tab-closed', () => {
         const back = openedOverWelcomeIn !== null && openedOverWelcomeIn === State.currentDir
-            && !State.openFiles.length && !State.rightOpenFiles.length;
+            && !allOpenFiles().length;
         openedOverWelcomeIn = null;
         if (!back) return;
         const mainLayout = document.getElementById('main-layout');

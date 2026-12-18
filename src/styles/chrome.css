@@ -36,7 +36,7 @@ body.theme-bamboo-light {
 
 :is(body:not([class*="theme-"]), body.theme-paper, body.theme-sumi-e, body.theme-kakejiku,
     body.theme-latte, body.theme-nord-light, body.theme-solarized-light, body.theme-bamboo-light)
-    :is(#custom-titlebar, #tab-bar, #tab-bar-right, #explorer, #status-bar, .explorer-tabs) {
+    :is(#custom-titlebar, #tab-bar, #tab-bar-right, #tab-bar-third, #tab-bar-fourth, #explorer, #status-bar, .explorer-tabs) {
     background-color: var(--bg-color) !important;
 }
 
@@ -44,7 +44,7 @@ body.theme-bamboo-light {
     body.theme-latte, body.theme-nord-light, body.theme-solarized-light, body.theme-bamboo-light) {
     & #custom-titlebar { border-bottom: 1px solid var(--border-color) !important; }
     & #tab-bar,
-    & #tab-bar-right { border-bottom: 1px solid var(--border-color) !important; }
+    & :is(#tab-bar-right, #tab-bar-third, #tab-bar-fourth) { border-bottom: 1px solid var(--border-color) !important; }
     & #explorer { border-right: 1px solid var(--border-color) !important; }
     & #status-bar { border-top: 1px solid var(--border-color) !important; }
     & .explorer-tabs { background-image: none !important; }
@@ -67,13 +67,13 @@ body.theme-bamboo-ancient {
 
 :is(body.theme-dark, body.theme-paper-dark, body.theme-sumi-e-dark, body.theme-kakejiku-dark,
     body.theme-latte-dark, body.theme-nord, body.theme-solarized-dark, body.theme-bamboo-ancient) {
-    & :is(#custom-titlebar, #tab-bar, #tab-bar-right, #explorer, #status-bar) {
+    & :is(#custom-titlebar, #tab-bar, #tab-bar-right, #tab-bar-third, #tab-bar-fourth, #explorer, #status-bar) {
         background-color: var(--chrome-surface) !important;
         border-color: transparent !important;
     }
     & #custom-titlebar { border-bottom: 0 !important; box-shadow: none !important; }
     & #tab-bar,
-    & #tab-bar-right { border-bottom: 0 !important; }
+    & :is(#tab-bar-right, #tab-bar-third, #tab-bar-fourth) { border-bottom: 0 !important; }
     & #explorer { border-right: 0 !important; }
     & #status-bar { border-top: 0 !important; }
     & #resizer-left { background: var(--chrome-surface) !important; }
@@ -122,21 +122,21 @@ body.theme-bamboo-ancient {
    arrows and the menu chevron into raised boxes, and the border pushed the
    "+N" button's 2px line one pixel below the pinned tabs' line beside it.
    These are part of the bar: no face, no border. */
-:root :is(#tab-bar, #tab-bar-right) :is(.tab-nav-btn, #new-tab-btn, .new-tab-menu-btn) {
+:root :is(#tab-bar, #tab-bar-right, #tab-bar-third, #tab-bar-fourth) :is(.tab-nav-btn, #new-tab-btn, .new-tab-menu-btn) {
     background-color: transparent;
     border: 0;
 }
 
-:root :is(#tab-bar, #tab-bar-right) :is(.tab-nav-btn, #new-tab-btn, .new-tab-menu-btn):hover {
+:root :is(#tab-bar, #tab-bar-right, #tab-bar-third, #tab-bar-fourth) :is(.tab-nav-btn, #new-tab-btn, .new-tab-menu-btn):hover {
     background-color: color-mix(in srgb, var(--text-color) 8%, transparent);
 }
 
-:root :is(#tab-bar, #tab-bar-right) .tab-pin-overflow {
+:root :is(#tab-bar, #tab-bar-right, #tab-bar-third, #tab-bar-fourth) .tab-pin-overflow {
     border: 0;
     background-color: color-mix(in srgb, var(--primary-color) 16%, var(--header-bg));
 }
 
-:root :is(#tab-bar, #tab-bar-right) .tab-pin-overflow:hover {
+:root :is(#tab-bar, #tab-bar-right, #tab-bar-third, #tab-bar-fourth) .tab-pin-overflow:hover {
     background-color: color-mix(in srgb, var(--primary-color) 26%, var(--header-bg));
 }
 
@@ -161,7 +161,7 @@ body.theme-kakejiku {
     --kj-mon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cg fill='none' stroke='%23d6b25e' stroke-opacity='.6'%3E%3Cpath d='M6 1L11 6L6 11L1 6Z'/%3E%3Cpath d='M6 3.5L8.5 6L6 8.5L3.5 6Z'/%3E%3C/g%3E%3C/svg%3E");
 }
 
-body.theme-kakejiku :is(#tab-bar, #tab-bar-right, #custom-titlebar, #status-bar, .explorer-tabs) {
+body.theme-kakejiku :is(#tab-bar, #tab-bar-right, #tab-bar-third, #tab-bar-fourth, #custom-titlebar, #status-bar, .explorer-tabs) {
     background-image: var(--silk) !important;
     color: var(--text-color) !important;
 }
@@ -244,7 +244,7 @@ body.theme-kakejiku #status-bar #status-vim-mode { color: var(--primary-color) !
     body.theme-latte-dark, body.theme-nord, body.theme-solarized-dark, body.theme-bamboo-ancient) {
     --tabbar-surface: color-mix(in srgb, var(--bg-color) 84%, #000);
 
-    & :is(#tab-bar, #tab-bar-right) {
+    & :is(#tab-bar, #tab-bar-right, #tab-bar-third, #tab-bar-fourth) {
         --header-bg: var(--tabbar-surface);
         background-color: var(--tabbar-surface) !important;
         background-image: none !important;
@@ -271,7 +271,7 @@ body.theme-kakejiku #status-bar #status-vim-mode { color: var(--primary-color) !
 body.editor-fullscreen #custom-titlebar,
 body.editor-fullscreen #horizontal-main > :not(#editor-wrapper),
 body.editor-fullscreen #tab-bar,
-body.editor-fullscreen #tab-bar-right,
+body.editor-fullscreen :is(#tab-bar-right, #tab-bar-third, #tab-bar-fourth),
 body.editor-fullscreen #resizer-bottom,
 body.editor-fullscreen #terminal-panel,
 body.editor-fullscreen #status-bar {
@@ -283,3 +283,38 @@ body.editor-fullscreen #status-bar {
 body.editor-fullscreen #app {
     height: 100vh !important;
 }
+
+/* The JH Doc view's own menu hides too, and slides in when the pointer reaches
+   the top edge. The bar is moved up rather than removed: the thin strip under
+   it (::after) stays over the top of the document and belongs to the bar, so
+   :hover does all of it, also over the document's iframe.
+   Kept open for a keyboard user inside it, but not merely because a button was
+   clicked (that focus is not :focus-visible). */
+body.editor-fullscreen .jhdoc-view { position: relative; }
+body.editor-fullscreen .jhdoc-view-head {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 30;
+    transform: translateY(-100%);
+    transition: transform 0.16s ease 0.25s;
+}
+body.editor-fullscreen .jhdoc-view-head::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: 6px;
+}
+body.editor-fullscreen .jhdoc-view-head:hover,
+body.editor-fullscreen .jhdoc-view-head:has(:focus-visible) {
+    transform: none;
+    transition-delay: 0s;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+}
+/* The document is a sandboxed iframe, a page of its own: when the pointer goes
+   from the bar straight into it, this page never hears that the pointer left,
+   and the bar stayed. So while the bar is out the frame lets the mouse through. */
+body.editor-fullscreen .jhdoc-view-head:hover ~ .jhdoc-view-main .jhdoc-view-frame { pointer-events: none; }

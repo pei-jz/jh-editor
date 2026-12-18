@@ -73,7 +73,7 @@ function ensureNode() {
     const pane = mount();
     if (pane && node.parentElement !== pane) pane.appendChild(node);
     if (pane) {
-        const bar = pane.querySelector('#tab-bar, #tab-bar-right');
+        const bar = pane.querySelector('#tab-bar, [id^="tab-bar-"]');
         node.style.top = `${(bar ? bar.offsetHeight : 35) + 12}px`;
     }
     return node;

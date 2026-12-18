@@ -45,8 +45,9 @@ import { renderEmptyPaneGuide } from '../ui/EmptyPaneGuide.js';
 import { Toast } from '../ui/Toast.js';
 import { scheduleSessionSave, flushSession, loadSession, loadDrafts, dropDraft, clearDrafts } from './Session.js';
 import { RecentFiles } from '../utils/RecentFiles.js';
-import { activePane, normalizePane, paneFiles, paneActiveIndex, setPaneActiveIndex, findOpenFile, activeFile, activeIndexAfterRemoval, reorderInPlace, handleStillInUse, mergeRightIntoLeft, markShown, tabsByRecentUse, planTabRemoval, pinnedCount, partitionPinned, clampDropIndex, insertIndexFor, setPinnedInPlace, insertFilesAt, tabRange, foldedPinIndices, paneDropZone } from './Panes.js';
+import { activePane, normalizePane, paneFiles, paneActiveIndex, setPaneActiveIndex, findOpenFile, activeFile, activeIndexAfterRemoval, reorderInPlace, handleStillInUse, mergeRightIntoLeft, markShown, tabsByRecentUse, planTabRemoval, pinnedCount, partitionPinned, openPanes, freePane, otherPane, openTabEntries, setPaneFiles, allOpenFiles, clampDropIndex, insertIndexFor, setPinnedInPlace, insertFilesAt, tabRange, foldedPinIndices, paneDropZone } from './Panes.js';
 
+import { PANE_IDS, MAX_PANES, layoutPanes, layoutRects, splitPaneIn, removePaneFrom, renamePaneIn, neighbourOf, setRatio, validLayout } from './PaneLayout.js';
 export { activePane, normalizePane, paneFiles, paneActiveIndex, findOpenFile };
 
 import { shortcuts } from './ShortcutManager.js';
@@ -88,9 +89,22 @@ export { isMarkdownFile };
 // 500 MB of log on 64 GB — so it is a setting now, with 500 MB as its default.
 // See utils/LargeFileSetting.js.
 
-// Global View References for Split Editor
-let leftView = null;
-let rightView = null;
+// The view each pane is showing, by pane id.
+const views = Object.fromEntries(PANE_IDS.map((pane) => [pane, null]));
+
+/** An element of a pane: its 'container', 'content' or 'tabs'. */
+const PANE_EL_SUFFIX = { left: '', right: 'Right', third: 'Third', fourth: 'Fourth' };
+function paneEl(pane, part) {
+    const name = { container: 'editorContainer', content: 'editorContent', tabs: 'tabsContainer' }[part];
+    return EL[name + PANE_EL_SUFFIX[pane]] || null;
+}
+
+/** Add a tab to the pane in use and show it. */
+function addTab(file) {
+    const pane = activePane();
+    paneFiles(pane).push(file);
+    setActiveTab(paneFiles(pane).length - 1, pane);
+}
 
 /** A results tab closing takes its search with it: nobody is left to read it. */
 function cancelRunningSearch(file) {
@@ -115,10 +129,10 @@ function releaseFileHandles(file) {
 }
 
 /**
- * Keep the other pane's view of the SAME buffer in step.
+ * Keep the other panes' views of the SAME buffer in step.
  *
- * A split shares the buffer object (see splitEditor), so both panes are views
- * of one document and both must show the same text. Without this the idle pane
+ * A split shares the buffer object (see splitEditor), so the panes are views
+ * of one document and all must show the same text. Without this the idle pane
  * kept the text it was rendered with, and typing in it later wrote that stale
  * document back over the other pane's work — the divergence the shared object
  * was meant to end, just moved one level down.
@@ -128,15 +142,17 @@ function releaseFileHandles(file) {
  */
 function mirrorToSibling(file, changes, sourceView) {
     if (!State.splitMode) return;
-    const sibling = sourceView === leftView ? rightView : leftView;
-    if (!sibling || sibling === sourceView) return;
-    if (sibling.file !== file) return;
-    if (typeof sibling.applyRemoteChanges !== 'function') return;
-    sibling.applyRemoteChanges(changes);
+    for (const pane of openPanes()) {
+        const sibling = views[pane];
+        if (!sibling || sibling === sourceView) continue;
+        if (sibling.file !== file) continue;
+        if (typeof sibling.applyRemoteChanges !== 'function') continue;
+        sibling.applyRemoteChanges(changes);
+    }
 }
 
 export function getCurrentView() {
-    return activePane() === 'left' ? leftView : rightView;
+    return views[activePane()];
 }
 
 /**
@@ -154,7 +170,7 @@ export const getActiveFile = activeFile;
 export function toggleWhitespace() {
     State.showWhitespace = !State.showWhitespace;
     localStorage.setItem('settings_showWhitespace', State.showWhitespace ? 'true' : 'false');
-    [leftView, rightView].forEach(v => {
+    Object.values(views).forEach(v => {
         if (v && typeof v.setWhitespace === 'function') v.setWhitespace();       // CodeMirror view
         else if (v && typeof v._renderHighlights === 'function') v._renderHighlights();
     });
@@ -172,7 +188,7 @@ function targetReader(target) {
     if (!target) return null;
     if (target.kind === 'buffer' && target.file) {
         return async () => {
-            const open = [...State.openFiles, ...State.rightOpenFiles].includes(target.file);
+            const open = allOpenFiles().includes(target.file);
             return open ? target.file.content : null;
         };
     }
@@ -409,7 +425,7 @@ async function saveMergeTab(file) {
 
 /** Redraw every pane whose front tab is `file`, so it shows the new text. */
 function rerenderPanesShowing(file) {
-    for (const pane of State.splitMode ? ['left', 'right'] : ['left']) {
+    for (const pane of openPanes()) {
         if (paneFiles(pane)[paneActiveIndex(pane)] === file) renderEditor(pane);
     }
 }
@@ -425,7 +441,7 @@ async function writeMergeSide(side) {
         return true;
     }
 
-    const allOpen = [...State.openFiles, ...State.rightOpenFiles];
+    const allOpen = allOpenFiles();
     let buffer = null;
     let path = null;
     if (target.kind === 'buffer' && target.file) {
@@ -511,8 +527,7 @@ export function openCompareEditor() {
         compareRight: ''
     };
 
-    State.openFiles.push(file);
-    setActiveTab(State.openFiles.length - 1);
+    addTab(file);
 }
 
 export function openAgentTasksTab(taskId) {
@@ -651,14 +666,13 @@ export async function closeAllTabs(action = 'prompt', { keepPinned = false } = {
     // action can be: 'prompt' (undefined), true (save), false (discard), or 'force' (discard)
     if (action === undefined) action = 'prompt';
 
-    // Both panes: quitting/closing with the right-hand split's work unsaved
-    // is just as final. Save and dirty-check must cover both, not just the
-    // left one.
+    // Every pane: quitting/closing with another pane's work unsaved is just as
+    // final. Save and dirty-check must cover them all, not just the first.
     //
     // keepPinned (the tab menu's Close All): the pinned tabs stay, and only
     // the rest is saved or discarded.
-    const allFiles = [...State.openFiles, ...State.rightOpenFiles].filter((f) => !(keepPinned && f.pinned));
-    if (keepPinned && allFiles.length < State.openFiles.length + State.rightOpenFiles.length) {
+    const allFiles = allOpenFiles().filter((f) => !(keepPinned && f.pinned));
+    if (keepPinned && allFiles.length < allOpenFiles().length) {
         return closeAllButPinned(action, allFiles);
     }
     const hasDirty = allFiles.some(f => f.isDirty);
@@ -692,24 +706,20 @@ export async function closeAllTabs(action = 'prompt', { keepPinned = false } = {
 
     // Release listeners and observers before dropping the view references.
     // Otherwise a closed Markdown book can redraw over the next file on zoom.
-    for (const view of [leftView, rightView]) {
-        if (view && typeof view.destroy === 'function') view.destroy();
-    }
-    leftView = null;
-    rightView = null;
+    for (const pane of PANE_IDS) destroyView(pane);
 
     // Free any Rust-side handles tied to the tabs being closed. Everything is
     // going away, so the shared-handle guard is not needed here.
-    for (const file of [...State.openFiles, ...State.rightOpenFiles]) {
+    for (const file of allOpenFiles()) {
         cancelRunningSearch(file);
         if (file.largeId != null) invoke('large_file_close', { id: file.largeId }).catch(() => {});
         if (file.editId != null) invoke('editable_close', { id: file.editId }).catch(() => {});
     }
 
-    State.openFiles = [];
-    State.activeTabIndex = -1;
-    State.rightOpenFiles = [];
-    State.rightActiveTabIndex = -1;
+    for (const pane of PANE_IDS) {
+        setPaneFiles(pane, []);
+        setPaneActiveIndex(pane, -1);
+    }
     // A split with nothing in it is just dead chrome — and leaving splitMode on
     // would keep addressing a pane that has no tabs.
     if (State.splitMode) teardownSplit();
@@ -734,7 +744,7 @@ function restorePins(files, entries) {
 }
 
 /**
- * Close All with pinned tabs open: the rest of both panes goes, the pinned
+ * Close All with pinned tabs open: the rest of every pane goes, the pinned
  * tabs stay where they are. `closing` is what goes.
  */
 async function closeAllButPinned(action, closing) {
@@ -756,18 +766,14 @@ async function closeAllButPinned(action, closing) {
         if (!proceed) return false;
     }
 
-    for (const pane of ['left', 'right']) {
+    for (const pane of openPanes()) {
         const files = paneFiles(pane);
         const plan = planTabRemoval(files, paneActiveIndex(pane), (f) => !f.pinned);
         files.splice(0, files.length, ...plan.kept);
         for (const file of plan.removed) releaseFileHandles(file);
         setPaneActiveIndex(pane, plan.activeIndex);
     }
-    // One side left empty is a split with nothing in it.
-    if (State.splitMode && (!State.openFiles.length || !State.rightOpenFiles.length)) {
-        closeSplit();
-        return true;
-    }
+    if (foldEmptyPanes(activePane())) return true;
     renderTabs();
     renderEditor();
     updateToolbar();
@@ -790,22 +796,18 @@ export function setTabPinned(index, pane, pinned) {
 }
 
 export function renderEditor(targetPane = null) {
-    const panesToRender = targetPane ? [targetPane] : (State.splitMode ? ['left', 'right'] : ['left']);
+    const panesToRender = targetPane ? [targetPane] : openPanes();
 
     panesToRender.forEach(pane => {
-        const isLeft = pane === 'left';
-        const container = isLeft
-            ? EL.editorContent
-            : (EL.editorContentRight || (EL.editorContainerRight && EL.editorContainerRight.querySelector('#editor-content-right')));
+        const container = paneEl(pane, 'content');
         if (!container) return;
 
-        let paneView = isLeft ? leftView : rightView;
+        const paneView = views[pane];
         if (paneView) {
             if (typeof paneView.destroy === 'function') {
                 paneView.destroy();
             }
-            if (isLeft) leftView = null;
-            else rightView = null;
+            views[pane] = null;
         }
 
         // Non-Markdown views and the empty pane also displace a stale owner.
@@ -860,8 +862,7 @@ export function renderEditor(targetPane = null) {
                 : file.gitCompare
                     ? new GitCompareView(container, file, options)
                     : new MergeEditor(container, file, options);
-            if (isLeft) leftView = view;
-            else rightView = view;
+            views[pane] = view;
             return;
         }
 
@@ -869,8 +870,7 @@ export function renderEditor(targetPane = null) {
         if (file.type === 'compare' || file.viewMode === 'compare') {
             const view = new CompareView(container, {});
             view.render(file.content, file);
-            if (isLeft) leftView = view;
-            else rightView = view;
+            views[pane] = view;
             return;
         }
 
@@ -881,8 +881,7 @@ export function renderEditor(targetPane = null) {
             const view = {
                 destroy: () => panel.destroy()
             };
-            if (isLeft) leftView = view;
-            else rightView = view;
+            views[pane] = view;
             return;
         }
 
@@ -898,8 +897,7 @@ export function renderEditor(targetPane = null) {
                 updateStatusBar: () => { if (activePane() === pane) updateStatusBar(file); },
             });
             view.render(file.content, file);
-            if (isLeft) leftView = view;
-            else rightView = view;
+            views[pane] = view;
             return;
         }
 
@@ -912,32 +910,28 @@ export function renderEditor(targetPane = null) {
                 updateStatusBar: () => { if (activePane() === pane) updateStatusBar(file); },
             });
             view.render(file.content, file);
-            if (isLeft) leftView = view;
-            else rightView = view;
+            views[pane] = view;
             return;
         }
 
         // Special Case: the settings screen
         if (file.type === 'settings') {
             const view = new SettingsView(container);
-            if (isLeft) leftView = view;
-            else rightView = view;
+            views[pane] = view;
             return;
         }
 
         // Special Case: folder comparison result
         if (file.type === 'dir-diff') {
             const view = new DirDiffView(container, file);
-            if (isLeft) leftView = view;
-            else rightView = view;
+            views[pane] = view;
             return;
         }
 
         // Special Case: the terminal, shown in a tab (TerminalManager.mountTab)
         if (file.type === 'terminal') {
             const view = window.app.mountTerminal ? window.app.mountTerminal(container) : null;
-            if (isLeft) leftView = view;
-            else rightView = view;
+            views[pane] = view;
             return;
         }
 
@@ -948,8 +942,7 @@ export function renderEditor(targetPane = null) {
                 showInTree: (path) => revealInTree(path),
                 onNavigate: () => renderTabs(pane),
             });
-            if (isLeft) leftView = view;
-            else rightView = view;
+            views[pane] = view;
             return;
         }
 
@@ -962,8 +955,7 @@ export function renderEditor(targetPane = null) {
                 renderTabs: () => renderTabs(pane),
                 onDocChanged: mirrorToSibling,
             });
-            if (isLeft) leftView = view;
-            else rightView = view;
+            views[pane] = view;
             return;
         }
 
@@ -976,8 +968,7 @@ export function renderEditor(targetPane = null) {
                 renderTabs: () => renderTabs(pane),
             });
             view.render(file);
-            if (isLeft) leftView = view;
-            else rightView = view;
+            views[pane] = view;
             return;
         }
 
@@ -995,8 +986,7 @@ export function renderEditor(targetPane = null) {
                 renderEditor: () => renderEditor(pane),
             });
             view.render(file.content, file);
-            if (isLeft) leftView = view;
-            else rightView = view;
+            views[pane] = view;
             return;
         }
 
@@ -1079,8 +1069,7 @@ export function renderEditor(targetPane = null) {
         // The status bar above was drawn before file.viewMode was decided.
         if (activePane() === pane) updateViewModeHint(file);
 
-        if (isLeft) leftView = view;
-        else rightView = view;
+        views[pane] = view;
     });
 }
 
@@ -1270,7 +1259,7 @@ export function addViewUsageHint(container, file, options = {}) {
 }
 
 /**
- * Rebuild the bottom-right hint panel in both panes.
+ * Rebuild the bottom-right hint panel in every pane.
  *
  * vi mode is toggled at RUNTIME (Ctrl+Alt+V, or the toolbar badge) but the
  * panel is built during render — so without this the corner kept showing the
@@ -1280,11 +1269,9 @@ export function addViewUsageHint(container, file, options = {}) {
  * one place vi runs), are touched: everything else must not sprout a panel.
  */
 export function refreshViewUsageHints() {
-    const panes = [
-        [EL.editorContent, State.openFiles[State.activeTabIndex]],
-        [EL.editorContentRight, State.rightOpenFiles[State.rightActiveTabIndex]],
-    ];
-    for (const [container, file] of panes) {
+    for (const pane of openPanes()) {
+        const container = paneEl(pane, 'content');
+        const file = paneFiles(pane)[paneActiveIndex(pane)];
         if (!container || !file) continue;
         const existing = container.querySelector('.view-usage-hint');
         const isTextEditor = !!container.querySelector('.cm-editor-wrapper');
@@ -1357,7 +1344,7 @@ const extendedEditorActions = {
     },
     'editor:focus-other-pane': () => {
         if (!State.splitMode) return;
-        const other = activePane() === 'left' ? 'right' : 'left';
+        const other = otherPane(activePane());
         const idx = paneActiveIndex(other);
         setActiveTab(idx >= 0 ? idx : 0, other);
     }
@@ -1383,8 +1370,10 @@ SHORTCUTS.EDITOR.forEach(s => {
 // --- File & Tab Management ---
 
 export async function closeFileByPath(path) {
-    const idx = State.openFiles.findIndex(f => f.path === path);
-    if (idx >= 0) await closeTab(idx);
+    for (const pane of [...openPanes()].reverse()) {
+        const idx = paneFiles(pane).findIndex(f => f.path === path);
+        if (idx >= 0) await closeTab(idx, pane);
+    }
 }
 
 /**
@@ -1401,13 +1390,11 @@ export function retargetOpenFile(oldPath, newPath) {
     if (!oldPath || !newPath || oldPath === newPath) return 0;
     const name = FS.getBasename(newPath);
     let moved = 0;
-    for (const list of [State.openFiles, State.rightOpenFiles]) {
-        for (const file of list || []) {
-            if (!file || file.path !== oldPath) continue;
-            file.path = newPath;
-            file.name = name;
-            moved++;
-        }
+    for (const file of allOpenFiles()) {
+        if (!file || file.path !== oldPath) continue;
+        file.path = newPath;
+        file.name = name;
+        moved++;
     }
     if (moved) {
         renderTabs();
@@ -1418,14 +1405,16 @@ export function retargetOpenFile(oldPath, newPath) {
 }
 
 export async function closeFilesUnderDir(dirPath) {
-    // Iterate backwards to safely handle removals
-    for (let i = State.openFiles.length - 1; i >= 0; i--) {
-        if (State.openFiles[i].path && State.openFiles[i].path.startsWith(dirPath)) {
-            await closeTab(i);
-            // Note: If user cancels, the file remains open.
-            // If user confirms, it's removed.
-            // Since we iterate backwards, index i-1 is still valid for the next file.
-        }
+    // Found afresh each time: closing a pane's last tab folds the pane. A tab
+    // whose close the user cancelled stays open and is not asked about again.
+    const kept = new Set();
+    for (;;) {
+        const hit = openTabEntries().find(({ file }) =>
+            file.path && file.path.startsWith(dirPath) && !kept.has(file));
+        if (!hit) return;
+        const before = allOpenFiles().length;
+        await closeTab(hit.index, hit.pane);
+        if (allOpenFiles().length >= before) kept.add(hit.file);
     }
 }
 
@@ -1702,11 +1691,11 @@ window.app.openWorkbookCell = async function (path, sheet, ref) {
 window.app.createNewTab = function (proposedPath, content) {
     const normalizedPath = proposedPath.replace(/\\/g, '/');
     // If a tab with this path already exists, just focus it and perhaps append/update content
-    const existingIndex = State.openFiles.findIndex(f => f.path && f.path.replace(/\\/g, '/') === normalizedPath);
-    if (existingIndex >= 0) {
-        State.openFiles[existingIndex].content = content;
-        State.openFiles[existingIndex].isDirty = true;
-        setActiveTab(existingIndex);
+    const existing = findOpenFile(normalizedPath);
+    if (existing) {
+        existing.file.content = content;
+        existing.file.isDirty = true;
+        setActiveTab(existing.index, existing.pane);
         return;
     }
 
@@ -1719,8 +1708,7 @@ window.app.createNewTab = function (proposedPath, content) {
         stats: { size: 0, mtime: 0 }
     };
 
-    State.openFiles.push(fileData);
-    setActiveTab(State.openFiles.length - 1);
+    addTab(fileData);
 };
 
 // Jump the active view to a 1-based line, retrying briefly until the view is
@@ -1760,7 +1748,7 @@ window.app.compareTwoFiles = compareTwoFiles;
 window.app.compareTwoFolders = function (leftRoot, rightRoot) {
     if (!leftRoot || !rightRoot) return;
     const name = `${String(leftRoot).split(/[\\/]/).pop()} / ${String(rightRoot).split(/[\\/]/).pop()}`;
-    State.openFiles.push({
+    addTab({
         name,
         // Unique virtual path: tabs are matched by path, so each comparison
         // gets its own tab instead of replacing the previous one.
@@ -1773,14 +1761,13 @@ window.app.compareTwoFolders = function (leftRoot, rightRoot) {
         isDirty: false,
         stats: { size: 0, mtime: 0 },
     });
-    setActiveTab(State.openFiles.length - 1);
 };
 
 const TERMINAL_TAB_PATH = 'terminal://panel';
 
 /** Where the terminal tab is, or null. There is at most one, in either pane. */
 function findTerminalTab() {
-    for (const pane of ['left', 'right']) {
+    for (const pane of openPanes()) {
         const index = paneFiles(pane).findIndex((f) => f.path === TERMINAL_TAB_PATH);
         if (index >= 0) return { pane, index };
     }
@@ -1838,7 +1825,7 @@ window.app.showFolderList = function (dir, { follow = false, select = null } = {
     // The list never leaves the workspace (FolderListView stops at its root too).
     if (!dir || (State.currentDir && !isInsideWorkspace(dir))) return null;
     const name = String(dir).replace(/[\\/]+$/, '').split(/[\\/]/).pop() || String(dir);
-    for (const pane of ['left', 'right']) {
+    for (const pane of openPanes()) {
         const files = paneFiles(pane);
         const index = files.findIndex((f) => f.path === FOLDER_LIST_PATH);
         if (index < 0) continue;
@@ -1883,7 +1870,7 @@ const SETTINGS_PATH = 'settings://main';
  * there is one tab, whichever pane it is in. Returns whether it was already open.
  */
 window.app.openSettings = function () {
-    for (const pane of ['left', 'right']) {
+    for (const pane of openPanes()) {
         const index = paneFiles(pane).findIndex((f) => f.path === SETTINGS_PATH);
         if (index >= 0) {
             setActiveTab(index, pane);
@@ -1922,8 +1909,7 @@ window.app.openMarkdownResult = function (title, md) {
         isAiResult: true,
         stats: { size: 0, mtime: 0 },
     };
-    State.openFiles.push(file);
-    setActiveTab(State.openFiles.length - 1);
+    addTab(file);
 };
 
 // Open (or reuse) a tab showing workspace grep results (streaming when a
@@ -2002,8 +1988,7 @@ window.app.openSearchResults = function ({ query, matches, options, searchId, st
         ready = Promise.all([onMatch, onProgress, onDone]).then(() => {});
     }
 
-    State.openFiles.push(file);
-    setActiveTab(State.openFiles.length - 1);
+    addTab(file);
     return ready;
 };
 window.app.getCurrentView = getCurrentView;
@@ -2024,9 +2009,9 @@ window.app.getDiagnostics = () => {
 };
 
 window.app.reloadFileSilently = async function(path, newContent) {
-    const fileIndex = State.openFiles.findIndex(f => f.path === path);
-    if (fileIndex !== -1) {
-        const file = State.openFiles[fileIndex];
+    const found = findOpenFile(path);
+    if (found) {
+        const file = found.file;
         file.content = newContent;
         file._skipNextWatcher = true; // Signal the watcher to skip the next event
         
@@ -2036,10 +2021,8 @@ window.app.reloadFileSilently = async function(path, newContent) {
             file.stats = curStats;
         }
         
-        // If this is the active tab, refresh the view
-        if (State.activeTabIndex === fileIndex) {
-            renderEditor();
-        }
+        // Refresh the view wherever it is the tab showing.
+        rerenderPanesShowing(file);
     }
 };
 
@@ -2075,7 +2058,7 @@ export function goTabHistory(step) {
     for (let at = tabHistoryAt + step; at >= 0 && at < tabHistory.length; at += step) {
         const key = tabHistory[at];
         if (key === current) continue;
-        for (const pane of ['left', 'right']) {
+        for (const pane of openPanes()) {
             const index = paneFiles(pane).findIndex((f) => tabKey(f) === key);
             if (index < 0) continue;
             tabHistoryAt = at;
@@ -2088,8 +2071,8 @@ export function goTabHistory(step) {
 
 export function setActiveTab(index, pane = activePane()) {
     pane = normalizePane(pane);
-    const isLeft = pane === 'left';
-    const openFiles = paneFiles(pane);    if (index >= 0 && index < openFiles.length) {
+    const openFiles = paneFiles(pane);
+    if (index >= 0 && index < openFiles.length) {
         // Clear any active search highlights/state BEFORE switching: the marks
         // and _restoreMap references belong to the outgoing view's DOM. Leaving
         // them live across the switch lets stale element references restore the
@@ -2102,12 +2085,7 @@ export function setActiveTab(index, pane = activePane()) {
         rememberTab(openFiles[index]);
 
         State.activePane = pane;
-
-        // Visual indicator for active editor pane
-        if (State.splitMode) {
-            EL.editorContainer.classList.toggle('active', isLeft);
-            if (EL.editorContainerRight) EL.editorContainerRight.classList.toggle('active', !isLeft);
-        }
+        markActivePane();
 
         renderTabs(pane);
         renderEditor(pane);
@@ -2115,7 +2093,7 @@ export function setActiveTab(index, pane = activePane()) {
         setupWatcher(openFiles[index]);
 
         setTimeout(() => {
-            const container = isLeft ? EL.tabsContainer : EL.tabsContainerRight;
+            const container = paneEl(pane, 'tabs');
             if (container) {
                 const tabs = container.querySelectorAll('.tab');
                 if (tabs[index]) {
@@ -2124,6 +2102,13 @@ export function setActiveTab(index, pane = activePane()) {
             }
         }, 0);
     }
+}
+
+/** The visual indicator of the pane in use. */
+function markActivePane() {
+    if (!State.splitMode) return;
+    const active = activePane();
+    for (const id of PANE_IDS) paneEl(id, 'container')?.classList.toggle('active', id === active);
 }
 
 function scrollTabIntoView(tabEl, container = EL.tabsContainer) {
@@ -2139,7 +2124,6 @@ function scrollTabIntoView(tabEl, container = EL.tabsContainer) {
 
 export async function closeTab(index, pane = activePane()) {
     pane = normalizePane(pane);
-    const isLeft = pane === 'left';
     const openFiles = paneFiles(pane);
     const activeIdx = paneActiveIndex(pane);
 
@@ -2196,7 +2180,7 @@ export async function closeTab(index, pane = activePane()) {
     // stray welcome message stacked on top of the real editor — and there is no
     // obvious way to get out of it.
     if (openFiles.length === 0 && State.splitMode) {
-        closeSplit();
+        foldPane(pane);
         return;
     }
 
@@ -2245,12 +2229,12 @@ const tabSelection = new Set();
 let tabSelectionAnchor = null;
 
 function allOpenTabs() {
-    return [...State.openFiles, ...State.rightOpenFiles];
+    return openPanes().flatMap((pane) => paneFiles(pane));
 }
 
-/** The selected tabs, in strip order (left pane first). */
+/** The selected tabs, in strip order (first pane first), each once. */
 export function selectedTabs() {
-    return allOpenTabs().filter((f) => tabSelection.has(f));
+    return [...new Set(allOpenTabs())].filter((f) => tabSelection.has(f));
 }
 
 export function clearTabSelection() {
@@ -2314,39 +2298,33 @@ export function compareTabs(a, b) {
 
 /**
  * Move several tabs to `destPane` together, before the tab at `destIndex`
- * (null: the end). Splits first when the right pane is wanted and absent.
+ * (null: the end).
  */
 export function moveTabsTo(files, destPane, destIndex = null) {
     const moving = files.filter((f) => allOpenTabs().includes(f));
     if (!moving.length) return;
-    if (destPane === 'right' && !State.splitMode) splitEditor({ seed: false });
     destPane = normalizePane(destPane);
-    const activeBefore = {
-        left: State.openFiles[State.activeTabIndex] || null,
-        right: State.rightOpenFiles[State.rightActiveTabIndex] || null,
-    };
-    const source = destPane === 'left' ? 'right' : 'left';
-    const sourceFiles = paneFiles(source);
-    const sourceActiveIdx = paneActiveIndex(source);
-    for (let i = sourceFiles.length - 1; i >= 0; i--) {
-        if (moving.includes(sourceFiles[i])) sourceFiles.splice(i, 1);
+    const panes = openPanes();
+    const shownBefore = panes.map((p) => paneFiles(p)[paneActiveIndex(p)]);
+    for (const pane of panes) {
+        if (pane === destPane) continue;
+        const list = paneFiles(pane);
+        const plan = planTabRemoval(list, paneActiveIndex(pane), (f) => moving.includes(f));
+        if (!plan.removed.length) continue;
+        list.splice(0, list.length, ...plan.kept);
+        setPaneActiveIndex(pane, plan.activeIndex);
     }
     const destFiles = paneFiles(destPane);
     insertFilesAt(destFiles, moving, destIndex);
 
-    // The tab that was showing stays showing where it can; the destination
-    // shows the moved tab that was current, else the first moved.
-    const shown = moving.find((f) => f === activeBefore.left || f === activeBefore.right) || moving[0];
+    // The destination shows the moved tab that was current, else the first.
+    const shown = moving.find((f) => shownBefore.includes(f)) || moving[0];
     setPaneActiveIndex(destPane, destFiles.indexOf(shown));
-    const keep = activeBefore[source];
-    if (keep && sourceFiles.includes(keep)) setPaneActiveIndex(source, sourceFiles.indexOf(keep));
-    else setPaneActiveIndex(source, sourceFiles.length ? Math.min(Math.max(0, sourceActiveIdx), sourceFiles.length - 1) : -1);
     State.activePane = destPane;
 
-    if (State.splitMode && (sourceFiles.length === 0 || destFiles.length === 0)) {
-        closeSplit();
-        const landed = State.openFiles.indexOf(shown);
-        if (landed >= 0) setActiveTab(landed, 'left');
+    const folded = foldEmptyPanes(destPane);
+    if (folded) {
+        setActiveTab(paneFiles(folded).indexOf(shown), folded);
         return;
     }
     renderTabs();
@@ -2359,13 +2337,53 @@ export function moveTabsTo(files, destPane, destIndex = null) {
 async function closeSelectedTabs() {
     const chosen = selectedTabs();
     tabSelection.clear();
-    for (const pane of ['right', 'left']) {
-        if (pane === 'right' && !State.splitMode) continue;
-        if (!paneFiles(pane).some((f) => chosen.includes(f))) continue;
-        const ok = await closeTabsInPane(pane, (f) => chosen.includes(f));
-        if (!ok) break;
+    // Looked up afresh each time: closing a pane's last tab folds it, and that
+    // can give another pane its name.
+    for (;;) {
+        const pane = openPanes().find((p) => paneFiles(p).some((f) => chosen.includes(f)));
+        if (!pane || !(await closeTabsInPane(pane, (f) => chosen.includes(f)))) break;
     }
     renderTabs();
+}
+
+/**
+ * Menu items that take tabs to another pane: the one other pane, or each of
+ * them by its place when there are more; `move(pane)` does it. Without a split
+ * the tabs go into a new pane.
+ */
+function movePaneItems(pane, { one, many }, move) {
+    const others = openPanes().filter((p) => p !== pane);
+    if (others.length > 1) {
+        return others.map((p) => ({ icon: 'swap', label: many(openPanes().indexOf(p) + 1), action: () => move(p) }));
+    }
+    return [{
+        icon: 'swap',
+        label: one,
+        action: () => {
+            const target = others[0] || splitEditor({ seed: false, pane });
+            if (target) move(target);
+        },
+    }];
+}
+
+/** Split right / Split down for a tab: it goes into the new pane. */
+function splitTabItems(file, index, pane) {
+    if (!freePane()) return [];
+    const split = (direction) => () => {
+        const lone = paneFiles(pane).length === 1;
+        if (lone && SINGLE_VIEW_TYPES.has(file.type)) {
+            Toast.info(t('There is no other tab to show beside this one.'));
+            return;
+        }
+        const added = splitEditor({ seed: false, direction, pane });
+        if (!added) return;
+        if (lone) duplicateTabToPane(file, added);
+        else moveTabToPane(index, pane, added);
+    };
+    return [
+        { icon: 'layout-columns', label: t('Split right'), action: split('horizontal') },
+        { icon: 'layout-rows', label: t('Split down'), action: split('vertical') },
+    ];
 }
 
 /** The tab menu's items for a selection of several tabs. */
@@ -2378,8 +2396,10 @@ function selectionMenuItems(pane) {
             items.push({ icon: 'compare', label: t('Compare Selected Tabs'), action: () => { tabSelection.clear(); compareTabs(a, b); } });
         }
     }
-    const other = pane === 'left' ? 'right' : 'left';
-    items.push({ icon: 'swap', label: t('Move Selected Tabs to Other Pane'), action: () => { tabSelection.clear(); moveTabsTo(chosen, other); } });
+    items.push(...movePaneItems(pane, {
+        one: t('Move Selected Tabs to Other Pane'),
+        many: (n) => t('Move Selected Tabs to Pane {n}', { n }),
+    }, (to) => { tabSelection.clear(); moveTabsTo(chosen, to); }));
     items.push({ type: 'separator' });
     items.push({ icon: 'close', label: t('Close Selected Tabs ({count})', { count: chosen.length }), action: () => closeSelectedTabs() });
     items.push({ icon: 'x', label: t('Clear Selection'), action: () => clearTabSelection() });
@@ -2451,13 +2471,12 @@ export function renderTabs(targetPane = null) {
     // internally for the heavy part (draft text).
     try { scheduleSessionSave(); } catch (_) { /* never block rendering */ }
 
-    const panesToRender = targetPane ? [targetPane] : (State.splitMode ? ['left', 'right'] : ['left']);
+    const panesToRender = targetPane ? [targetPane] : openPanes();
 
     panesToRender.forEach(pane => {
-        const isLeft = pane === 'left';
         const openFiles = paneFiles(pane);
         const activeIdx = paneActiveIndex(pane);
-        const container = isLeft ? EL.tabsContainer : EL.tabsContainerRight;
+        const container = paneEl(pane, 'tabs');
         if (!container) return;
         installTabDropTarget(container, pane);
 
@@ -2563,7 +2582,11 @@ export function renderTabs(targetPane = null) {
                         ? { icon: 'pin', label: t('Unpin Tab'), action: () => setTabPinned(index, pane, false) }
                         : { icon: 'pin', label: t('Pin Tab'), action: () => setTabPinned(index, pane, true) },
                     { icon: 'layout-columns', label: t('New Window'), action: () => window.app?.openNewWindow?.() },
-                    { icon: 'swap', label: t('Move to Other Pane'), action: () => moveTabToOtherPane(index, pane) },
+                    ...splitTabItems(file, index, pane),
+                    ...(State.splitMode ? movePaneItems(pane, {
+                        one: t('Move to Other Pane'),
+                        many: (n) => t('Move to Pane {n}', { n }),
+                    }, (to) => moveTabToPane(index, pane, to)) : []),
                     { type: 'separator' },
                     // Pinned tabs stay: closing everything else is what
                     // pinning a tab asks for. Switching workspace still
@@ -2636,9 +2659,8 @@ const draggedFiles = (src) => src.files || [paneFiles(src.pane)[src.index]].filt
  * one-tab split is (see splitEditor). The settings screen and the terminal
  * are one element each and are left where they are.
  */
-export function duplicateTabToPane(file, destPane, destIndex = null, { direction = 'horizontal' } = {}) {
+export function duplicateTabToPane(file, destPane, destIndex = null) {
     if (!file || SINGLE_VIEW_TYPES.has(file.type)) return false;
-    if (destPane === 'right' && !State.splitMode) splitEditor({ seed: false, direction });
     destPane = normalizePane(destPane);
     const destFiles = paneFiles(destPane);
     let at = destFiles.indexOf(file);
@@ -2736,7 +2758,7 @@ function installTabDropTarget(container, pane) {
         }
         if (src.files) moveTabsTo(src.files, pane, target);
         else if (src.pane === pane) reorderTab(src.index, target, pane);
-        else moveTabToOtherPane(src.index, src.pane, target);
+        else moveTabToPane(src.index, src.pane, pane, target);
     });
 }
 
@@ -2744,27 +2766,25 @@ function installTabDropTarget(container, pane) {
  * Dropping a tab onto a pane's body moves it there; with Ctrl held it is shown
  * there as well (duplicateTabToPane).
  *
- * While unsplit the right pane is display:none and can't receive a drop, so
- * the edges of the left body create the split: the right edge side by side,
- * the bottom edge one above the other (paneDropZone). A rectangle over the
- * area the tab will take says which, before the button is let go.
+ * The edges of a body split that pane while there is room for another: the
+ * right edge side by side, the bottom edge one above the other (paneDropZone).
+ * A rectangle over the area the tab will take says which, before the button is
+ * let go.
  */
 export function installPaneDropTargets() {
-    const targets = [
-        [EL.editorContent, 'left'],
-        [EL.editorContentRight, 'right'],
-    ];
+    const targets = PANE_IDS.map((pane) => [paneEl(pane, 'content'), pane]);
 
     // What a drop at the pointer on `el` would do: where, and the preview.
     const plan = (el, pane, e) => {
         const r = el.getBoundingClientRect();
-        const zone = paneDropZone(r, e.clientX, e.clientY, !!State.splitMode, pane);
+        const zone = paneDropZone(r, e.clientX, e.clientY, !!freePane(), pane);
         const files = draggedFiles(dragSource);
         const single = files.length > 0 && files.every((f) => SINGLE_VIEW_TYPES.has(f.type));
         // Splitting off a pane's every tab would leave it empty, which folds
         // the split straight back: show them on both sides instead, as the
         // split command does with a lone tab.
-        const wouldEmpty = !!zone.direction && paneFiles(dragSource.pane).length <= files.length;
+        const wouldEmpty = !!zone.direction && zone.pane === dragSource.pane
+            && paneFiles(dragSource.pane).every((f) => files.includes(f));
         const copy = dragCopies(e) || (wouldEmpty && !single);
         const samePane = (zone.pane === dragSource.pane && !zone.direction) || (wouldEmpty && single);
         let rect = { left: r.left, top: r.top, width: r.width, height: r.height };
@@ -2800,17 +2820,14 @@ export function installPaneDropTargets() {
             const p = plan(el, pane, e);
             endTabDrag();
             if (p.none || p.refused) return;
-            const direction = p.zone.direction || 'horizontal';
-            if (p.copy) {
-                draggedFiles(src).forEach((f) => duplicateTabToPane(f, p.zone.pane, null, { direction }));
-                return;
-            }
-            if (src.files) {
-                if (p.zone.pane === 'right' && !State.splitMode) splitEditor({ seed: false, direction });
-                moveTabsTo(src.files, p.zone.pane);
-                return;
-            }
-            moveTabToOtherPane(src.index, src.pane, null, { direction });
+            const files = draggedFiles(src);
+            const { direction } = p.zone;
+            const target = direction
+                ? splitEditor({ seed: false, direction, pane: p.zone.pane }) : p.zone.pane;
+            if (!target) return;
+            if (p.copy) files.forEach((f) => duplicateTabToPane(f, target));
+            else if (src.files) moveTabsTo(src.files, target);
+            else moveTabToPane(src.index, src.pane, target);
         });
     }
 }
@@ -2820,8 +2837,6 @@ let scrollInterval = null;
 let navLeftBtn = null;
 let navRightBtn = null;
 
-let paneFocusBound = false;
-
 /**
  * Keep State.activePane in sync with which editor pane the user is actually
  * interacting with. setActiveTab() updates it when a tab is switched, but
@@ -2830,23 +2845,17 @@ let paneFocusBound = false;
  * when the right pane had focus.
  */
 function trackPaneFocus() {
-    if (paneFocusBound) return;
-    paneFocusBound = true;
-    const mark = (pane) => () => {
-        if (!State.splitMode) return;
-        if (State.activePane === pane) return;
-        State.activePane = pane;
-        // Update the visual active-pane indicator (mirrors setActiveTab).
-        if (EL.editorContainer) EL.editorContainer.classList.toggle('active', pane === 'left');
-        if (EL.editorContainerRight) EL.editorContainerRight.classList.toggle('active', pane === 'right');
-    };
-    if (EL.editorContent) {
-        EL.editorContent.addEventListener('focusin', mark('left'), true);
-        EL.editorContent.addEventListener('mousedown', mark('left'), true);
-    }
-    if (EL.editorContentRight) {
-        EL.editorContentRight.addEventListener('focusin', mark('right'), true);
-        EL.editorContentRight.addEventListener('mousedown', mark('right'), true);
+    for (const pane of PANE_IDS) {
+        const content = paneEl(pane, 'content');
+        if (!content || content._paneFocusBound) continue;
+        content._paneFocusBound = true;
+        const mark = () => {
+            if (!State.splitMode || State.activePane === pane) return;
+            State.activePane = pane;
+            markActivePane();
+        };
+        content.addEventListener('focusin', mark, true);
+        content.addEventListener('mousedown', mark, true);
     }
 }
 
@@ -2859,7 +2868,8 @@ function updateTabNavigation() {
 
     // Widths are only known once the strip is laid out (it is hidden behind
     // the welcome screen at first), and change as the window does.
-    for (const strip of [EL.tabsContainer, EL.tabsContainerRight]) {
+    for (const pane of openPanes()) {
+        const strip = paneEl(pane, 'tabs');
         if (strip && strip.offsetWidth) layoutStickyPins(strip);
     }
 
@@ -2991,7 +3001,7 @@ async function closeTabsInPane(pane, shouldClose) {
     setPaneActiveIndex(pane, now.activeIndex);
 
     if (!files.length && State.splitMode) {
-        closeSplit();
+        foldPane(pane);
         return true;
     }
     renderTabs(pane);
@@ -3020,30 +3030,24 @@ function closeSavedTabs(pane = activePane()) {
 }
 
 /**
- * Move a tab to the other pane, optionally at a specific position.
- * Splits the editor first if it isn't split yet.
+ * Move a tab to a pane, optionally at a specific position.
  *
  * `destIndex === null` appends. The source tab always keeps its buffer object,
  * so unsaved edits travel with it.
  */
-export function moveTabToOtherPane(index, sourcePane, destIndex = null, { direction = 'horizontal' } = {}) {
-    sourcePane = normalizePane(sourcePane);
+export function moveTabToPane(index, sourcePane, targetPane, destIndex = null) {
     const sourceFiles = paneFiles(sourcePane);
-    if (index < 0 || index >= sourceFiles.length) return;
-
-    const targetPane = sourcePane === 'left' ? 'right' : 'left';
-
-    if (!State.splitMode) {
-        // Split without duplicating the active buffer — the tab about to move
-        // is what will populate the new pane.
-        splitEditor({ seed: false, direction });
-    }
+    if (index < 0 || index >= sourceFiles.length || sourcePane === targetPane) return;
 
     const destFiles = paneFiles(targetPane);
     const file = sourceFiles.splice(index, 1)[0];
-    // A pinned tab stays pinned in the other pane, among its pinned tabs.
-    const at = insertIndexFor(destFiles, file, destIndex);
-    destFiles.splice(at, 0, file);
+    // Already shown there as well: one tab of it is enough in a pane.
+    let at = destFiles.indexOf(file);
+    if (at < 0) {
+        // A pinned tab stays pinned in the other pane, among its pinned tabs.
+        at = insertIndexFor(destFiles, file, destIndex);
+        destFiles.splice(at, 0, file);
+    }
 
     const newSourceActiveIdx = activeIndexAfterRemoval(
         index, paneActiveIndex(sourcePane), sourceFiles.length
@@ -3052,13 +3056,11 @@ export function moveTabToOtherPane(index, sourcePane, destIndex = null, { direct
     setPaneActiveIndex(targetPane, at);
     State.activePane = targetPane;
 
-    // Never leave a pane standing empty. A split with nothing on one side is
-    // the exact state this whole area was reported for, and it can be reached
-    // from either direction by dragging out a pane's last tab.
-    if (State.splitMode && sourceFiles.length === 0) {
-        closeSplit();
-        const landed = State.openFiles.indexOf(file);
-        if (landed >= 0) setActiveTab(landed, 'left');
+    // Never leave a pane standing empty; it can be reached from any direction
+    // by dragging out a pane's last tab.
+    const folded = foldEmptyPanes(targetPane);
+    if (folded) {
+        setActiveTab(paneFiles(folded).indexOf(file), folded);
         return;
     }
 
@@ -3085,60 +3087,58 @@ export function reorderTab(fromIndex, toIndex, pane) {
     updateToolbar();
 }
 
-/**
- * Open (or re-orient) the second editor pane.
- *
- * @param {object}  [options]
- * @param {'horizontal'|'vertical'} [options.direction]
- *        'horizontal' = side by side, 'vertical' = stacked. Calling this while
- *        already split in the OTHER direction flips the layout instead of
- *        doing nothing, so Ctrl+\\ / Ctrl+Alt+\\ toggle between the two.
- * @param {boolean} [options.seed]  clone the active tab into the new pane
- */
 /** Tab types whose view is a single element: only one pane can show them. */
 const SINGLE_VIEW_TYPES = new Set(['settings', 'terminal']);
 
+/**
+ * Divide a pane in two. Up to four panes, in any arrangement: each split divides
+ * the pane it is asked of, so right then down gives a pane beside two stacked.
+ *
+ * @param {object}  [options]
+ * @param {'horizontal'|'vertical'} [options.direction]
+ *        'horizontal' puts the new pane to the right, 'vertical' underneath.
+ * @param {string}  [options.pane]  the pane to divide (default: the active one)
+ * @param {boolean} [options.seed]  put the pane's current tab in the new one.
+ *        Without it the new pane is empty and the caller fills it at once.
+ * @returns {string|null} the new pane, or null when nothing was split
+ */
 export function splitEditor(options = {}) {
     const { seed = true, direction = 'horizontal' } = options;
-    if (State.splitMode === direction) return;
-
-    const reorienting = !!State.splitMode;
-    // A fresh split MOVES the current tab into the new pane; it does not show
-    // it twice. (Showing one document on both sides, to compare two places in
-    // it, is Ctrl + drag — see duplicateTabToPane.) With only one tab there is
-    // nothing to move without emptying the first pane, which folds the split
-    // straight back, so that one tab is shown on both sides — unless it is the
-    // settings screen or the terminal, which are one element each and can
-    // only be in one pane.
-    if (!reorienting && seed && State.rightOpenFiles.length === 0) {
-        const idx = State.activeTabIndex;
-        const current = State.openFiles[idx];
-        if (current && State.openFiles.length > 1) {
-            moveTabToOtherPane(idx, 'left', null, { direction });
-            return;
-        }
-        if (current && SINGLE_VIEW_TYPES.has(current.type)) {
-            Toast.info(t('There is no other tab to show beside this one.'));
-            return;
-        }
-    }
-    State.splitMode = direction;
-    applySplitOrientation(direction);
-
-    if (EL.editorContainerRight) EL.editorContainerRight.style.display = 'flex';
-    // The active-pane stripe only means something once there are two panes.
-    if (EL.editorWrapper) EL.editorWrapper.classList.add('is-split');
-    if (EL.editorSplitResizer) EL.editorSplitResizer.style.display = 'block';
-
-    if (reorienting) {
-        // Panes and tabs stay exactly as they are — only the axis changed.
-        renderTabs();
-        renderEditor();
-        updateToolbar();
-        return;
+    const pane = normalizePane(options.pane || activePane());
+    const added = freePane();
+    if (!added) {
+        Toast.info(t('The editor can be split into {n} panes at most.', { n: MAX_PANES }));
+        return null;
     }
 
-    if (seed && State.rightOpenFiles.length === 0 && State.openFiles.length > 0 && State.activeTabIndex >= 0) {
+    // A split MOVES the current tab into the new pane; it does not show it
+    // twice. (Showing one document on both sides, to compare two places in it,
+    // is Ctrl + drag — see duplicateTabToPane.) With only one tab there is
+    // nothing to move without emptying the pane, which folds the split straight
+    // back, so that one tab is shown on both sides — unless it is the settings
+    // screen or the terminal, which are one element each and can only be in
+    // one pane.
+    const files = paneFiles(pane);
+    const idx = paneActiveIndex(pane);
+    const current = seed ? files[idx] : null;
+    if (current && files.length === 1 && SINGLE_VIEW_TYPES.has(current.type)) {
+        Toast.info(t('There is no other tab to show beside this one.'));
+        return null;
+    }
+
+    State.splitLayout = splitPaneIn(currentLayout(), pane, direction, added);
+    State.splitMode = State.splitLayout.dir;
+    setPaneFiles(added, []);
+    setPaneActiveIndex(added, -1);
+    State.activePane = added;
+    trackPaneFocus(); // ensure the panes' focus/mousedown listeners exist
+    applySplitLayout();
+
+    if (current && files.length > 1) {
+        moveTabToPane(idx, pane, added);
+        return added;
+    }
+    if (current) {
         // Only one tab, so it is shown on both sides. The SAME object, not a
         // copy: this only works if the two panes are two views of ONE
         // document. A `{ ...activeFile }`
@@ -3149,146 +3149,214 @@ export function splitEditor(options = {}) {
         // Both panes therefore share dirty state, encoding, EOL and any backend
         // handle. What must NOT be shared is per-view state (cursor, scroll,
         // undo history) — that is keyed by pane, see CodeMirrorView.
-        State.rightOpenFiles.push(State.openFiles[State.activeTabIndex]);
-        State.rightActiveTabIndex = 0;
+        paneFiles(added).push(current);
+        setPaneActiveIndex(added, 0);
     }
-
-    State.activePane = 'right';
-
-    trackPaneFocus(); // ensure the right pane's focus/mousedown listeners exist
 
     renderTabs();
     renderEditor();
     updateToolbar();
-    setupSplitResizer();
+    return added;
 }
-
-export function closeSplit() {
-    if (!State.splitMode) return;
-    
-    // Carry the right pane's tabs over instead of discarding them.
-    mergeRightIntoLeft(State.openFiles, State.rightOpenFiles);
-
-    teardownSplit();
-
-    if (State.activeTabIndex < 0 && State.openFiles.length > 0) State.activeTabIndex = 0;
-    if (State.activeTabIndex >= State.openFiles.length) State.activeTabIndex = State.openFiles.length - 1;
-
-    renderTabs('left');
-    renderEditor('left');
-    updateToolbar();
-    // The watcher was following whatever the right pane showed; re-point it at
-    // what is actually on screen now.
-    setupWatcher(State.openFiles[State.activeTabIndex] || null);
-}
-
-/** Reset split state + chrome. Does not touch the tab lists. */
-function teardownSplit() {
-    State.splitMode = false;
-    applySplitOrientation(null);
-    State.activePane = 'left';
-    State.rightOpenFiles = [];
-    State.rightActiveTabIndex = -1;
-    if (rightView && typeof rightView.destroy === 'function') {
-        try { rightView.destroy(); } catch (_) { /* view already gone */ }
-    }
-    rightView = null;
-
-    if (EL.editorContainerRight) {
-        EL.editorContainerRight.style.display = 'none';
-        if (EL.editorWrapper) EL.editorWrapper.classList.remove('is-split');
-        EL.editorContainerRight.classList.remove('active');
-    }
-    if (EL.editorSplitResizer) EL.editorSplitResizer.style.display = 'none';
-    // Drop any width the resizer applied, so the next split starts even again.
-    if (EL.editorContainer) {
-        EL.editorContainer.style.flex = '1';
-        EL.editorContainer.classList.add('active');
-    }
-    if (EL.editorContainerRight) EL.editorContainerRight.style.flex = '1';
-}
-
-let splitResizerBound = false;
 
 /**
- * Point the wrapper, the divider and the pane borders along the split axis.
- * `null` restores the unsplit (horizontal) defaults.
+ * Close a pane of the split. With two, the second one goes; with more, the one
+ * in use. Its tabs move to its neighbour rather than being closed.
  */
-function applySplitOrientation(direction) {
-    const wrapper = document.getElementById('editor-wrapper');
-    const vertical = direction === 'vertical';
+export function closeSplit() {
+    if (!State.splitMode) return;
+    const panes = openPanes();
+    foldPane(panes.length > 2 ? activePane() : panes.find((p) => p !== 'left'));
+}
+
+/** The layout as a tree, also when there is one pane. */
+function currentLayout() {
+    if (!State.splitMode) return 'left';
+    return State.splitLayout || twoPanes(State.splitMode);
+}
+
+/** The second pane beside (or, 'vertical', under) the first. */
+function twoPanes(splitMode) {
+    return splitPaneIn('left', 'left', splitMode === 'vertical' ? 'vertical' : 'horizontal', 'right');
+}
+
+function destroyView(pane) {
+    const view = views[pane];
+    if (view && typeof view.destroy === 'function') {
+        try { view.destroy(); } catch (_) { /* view already gone */ }
+    }
+    views[pane] = null;
+}
+
+/**
+ * Take `pane` out of the split, giving its tabs and its room to its neighbour.
+ *
+ * 'left' is the pane that always exists, so when that one goes its neighbour
+ * becomes 'left' where it stands. The returned function maps a pane's name
+ * before the fold to its name after.
+ */
+function foldPane(pane) {
+    const tree = currentLayout();
+    let into = neighbourOf(tree, pane);
+    if (!into) return (p) => p;
+
+    // Destroying a view writes its caret and scroll to the file, under the
+    // pane's old name — so before anything is renamed.
+    destroyView(pane);
+    const shown = paneFiles(into)[paneActiveIndex(into)] || paneFiles(pane)[paneActiveIndex(pane)] || null;
+    const files = partitionPinned(mergeRightIntoLeft(paneFiles(into), paneFiles(pane)));
+    setPaneFiles(pane, []);
+    setPaneActiveIndex(pane, -1);
+    let next = removePaneFrom(tree, pane);
+
+    const renamed = pane === 'left' ? into : null;
+    if (renamed) {
+        destroyView(renamed);
+        setPaneFiles(renamed, []);
+        setPaneActiveIndex(renamed, -1);
+        for (const f of files) {
+            if (!f._cmViewState || !f._cmViewState[renamed]) continue;
+            f._cmViewState.left = f._cmViewState[renamed];
+            delete f._cmViewState[renamed];
+        }
+        next = renamePaneIn(next, renamed, 'left');
+        into = 'left';
+    }
+    setPaneFiles(into, files);
+    setPaneActiveIndex(into, files.length ? Math.max(0, files.indexOf(shown)) : -1);
+
+    State.splitLayout = typeof next === 'string' ? null : next;
+    State.splitMode = State.splitLayout ? State.splitLayout.dir : false;
+    State.activePane = into;
+    applySplitLayout();
+
+    renderTabs();
+    renderEditor();
+    updateToolbar();
+    // The watcher was following whatever the folded pane showed; re-point it
+    // at what is actually on screen now.
+    setupWatcher(getActiveFile());
+    return (p) => (p === renamed || p === pane ? into : p);
+}
+
+/**
+ * Fold every pane that has run out of tabs. A pane with nothing in it keeps
+ * stealing focus and looks like a broken window. Returns the new name of
+ * `pane`, or null when there was nothing to fold.
+ */
+function foldEmptyPanes(pane) {
+    let name = null;
+    for (;;) {
+        const empty = State.splitMode && openPanes().find((p) => !paneFiles(p).length);
+        if (!empty) return name;
+        name = foldPane(empty)(name || pane);
+    }
+}
+
+/** Reset split state + chrome. The tabs of every pane but the first are dropped. */
+function teardownSplit() {
+    State.splitMode = false;
+    State.splitLayout = null;
+    State.activePane = 'left';
+    for (const pane of PANE_IDS) {
+        if (pane === 'left') continue;
+        setPaneFiles(pane, []);
+        setPaneActiveIndex(pane, -1);
+        destroyView(pane);
+    }
+    applySplitLayout();
+}
+
+/**
+ * Put the panes and the dividers where the layout says.
+ *
+ * The panes are positioned, not nested in flex boxes: a pane then never has to
+ * move in the DOM when the arrangement changes, and moving one would reload
+ * every preview iframe in it and lose every scroll position.
+ */
+function applySplitLayout() {
+    const wrapper = EL.editorWrapper;
+    const { panes, dividers } = State.splitMode ? layoutRects(currentLayout()) : { panes: {}, dividers: [] };
+    // The active-pane stripe only means something once there are two panes.
     if (wrapper) {
-        wrapper.style.flexDirection = vertical ? 'column' : 'row';
-        wrapper.classList.toggle('split-vertical', vertical);
+        if (State.splitMode) wrapper.classList.add('is-split');
+        else wrapper.classList.remove('is-split');
     }
-    const resizer = EL.editorSplitResizer;
-    if (resizer) {
-        // The divider is a flex item: it must be thin along the split axis and
-        // stretch across the other one.
-        resizer.style.width = vertical ? '100%' : '4px';
-        resizer.style.height = vertical ? '4px' : '';
-        resizer.style.cursor = vertical ? 'row-resize' : 'col-resize';
-    }
-    const right = EL.editorContainerRight;
-    if (right) {
-        right.style.borderLeft = vertical ? 'none' : '1px solid var(--border-color)';
-        right.style.borderTop = vertical ? '1px solid var(--border-color)' : 'none';
-    }
-    // Both floors, both panes, whichever way they are stacked. A flex item
-    // defaults to min-width/min-height:auto, which refuses to shrink below its
-    // CONTENT — so a wide line or a book-mode page blew the pane out sideways
-    // and pushed the whole window into horizontal overflow. Releasing one floor
-    // because the split turned was simply wrong: the cross axis needs it too.
-    for (const pane of [EL.editorContainer, right]) {
+    const active = activePane();
+    for (const id of PANE_IDS) {
+        const pane = paneEl(id, 'container');
         if (!pane) continue;
+        const r = panes[id];
+        pane.style.display = r || id === 'left' ? 'flex' : 'none';
+        pane.classList.toggle('active', id === active);
+        pane.style.position = r ? 'absolute' : '';
+        pane.style.left = r ? percent(r.x) : '';
+        pane.style.top = r ? percent(r.y) : '';
+        pane.style.width = r ? percent(r.w) : '';
+        pane.style.height = r ? percent(r.h) : '';
+        // Both floors, whichever way the panes stand. The default min-width /
+        // min-height:auto refuses to shrink below the CONTENT, so a wide line
+        // or a book-mode page pushed the window into horizontal overflow.
         pane.style.minWidth = '0';
         pane.style.minHeight = '0';
     }
+    placeDividers(wrapper, dividers);
 }
 
-function setupSplitResizer() {
-    const resizer = EL.editorSplitResizer;
-    const leftPane = EL.editorContainer;
-    const rightPane = EL.editorContainerRight;
-    if (!resizer || !leftPane || !rightPane) return;
-    // splitEditor() can run many times per session; binding document-level
-    // listeners again each time would leave a growing pile of live handlers.
-    if (splitResizerBound) return;
-    splitResizerBound = true;
+const percent = (n) => `${+(n * 100).toFixed(4)}%`;
 
-    let isResizing = false;
+const dividerEls = [];
 
-    resizer.addEventListener('mousedown', (e) => {
-        isResizing = true;
-        document.body.style.cursor = State.splitMode === 'vertical' ? 'row-resize' : 'col-resize';
+/** One draggable bar per division. Kept, not redrawn: one may be mid-drag. */
+function placeDividers(wrapper, dividers) {
+    if (!wrapper) return;
+    while (dividerEls.length > dividers.length) dividerEls.pop().remove();
+    dividers.forEach((d, i) => {
+        if (!dividerEls[i]) {
+            dividerEls[i] = makeDivider();
+            wrapper.appendChild(dividerEls[i]);
+        }
+        const el = dividerEls[i];
+        el._divider = d;
+        const sideBySide = d.dir === 'horizontal';
+        el.classList.toggle('is-row', !sideBySide);
+        el.style.left = percent(d.x);
+        el.style.top = percent(d.y);
+        el.style.width = sideBySide ? '' : percent(d.length);
+        el.style.height = sideBySide ? percent(d.length) : '';
+    });
+}
+
+function makeDivider() {
+    const el = document.createElement('div');
+    el.className = 'editor-split-divider';
+    // Captured, so the drag goes on over a preview's iframe, which would
+    // otherwise take the mouse for itself.
+    el.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
         e.preventDefault();
+        el.setPointerCapture(e.pointerId);
+        el.classList.add('is-dragging');
     });
-
-    document.addEventListener('mousemove', (e) => {
-        if (!isResizing) return;
-        
-        const wrapper = document.getElementById('editor-wrapper');
-        if (!wrapper) return;
-        const wrapperRect = wrapper.getBoundingClientRect();
-        // Measure along whichever axis the panes are stacked on.
-        const vertical = State.splitMode === 'vertical';
-        const pointer = vertical ? e.clientY - wrapperRect.top : e.clientX - wrapperRect.left;
-        const total = vertical ? wrapperRect.height : wrapperRect.width;
-        if (!total) return;
-
-        const firstPercent = (pointer / total) * 100;
-        if (firstPercent > 10 && firstPercent < 90) {
-            leftPane.style.flex = `${firstPercent}`;
-            rightPane.style.flex = `${100 - firstPercent}`;
-        }
+    el.addEventListener('pointermove', (e) => {
+        if (!el.classList.contains('is-dragging') || !EL.editorWrapper) return;
+        const r = EL.editorWrapper.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        // Measured within the area this divider divides, not the whole editor.
+        const { node, area, dir } = el._divider;
+        setRatio(node, dir === 'horizontal'
+            ? ((e.clientX - r.left) / r.width - area.x) / area.w
+            : ((e.clientY - r.top) / r.height - area.y) / area.h);
+        applySplitLayout();
     });
-
-    document.addEventListener('mouseup', () => {
-        if (isResizing) {
-            isResizing = false;
-            document.body.style.cursor = 'default';
-        }
-    });
+    const end = () => {
+        if (!el.classList.contains('is-dragging')) return;
+        el.classList.remove('is-dragging');
+        scheduleSessionSave();
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    return el;
 }
 
 /**
@@ -3353,7 +3421,7 @@ const watchers = new Map();   // path -> unwatch()
  * to remember to pass, and passing one file is what caused the bug above.
  */
 export async function syncWatchers() {
-    const open = [...(State.openFiles || []), ...(State.rightOpenFiles || [])];
+    const open = allOpenFiles();
     const wanted = new Set();
     for (const f of open) {
         if (!f || !f.path) continue;
@@ -3616,7 +3684,9 @@ async function reopenWithEncoding(file, encoding) {
 }
 
 function setupContextMenu(file) {
-    EL.editorContent.oncontextmenu = (e) => {
+    const content = paneEl(activePane(), 'content');
+    if (!content) return;
+    content.oncontextmenu = (e) => {
         if (!file) return;
         // The same three functions Ctrl+C / X / V run, so the menu and the keys
         // cannot disagree about what is selected.
@@ -3807,7 +3877,7 @@ export async function createNewFileOfType(ext = 'txt', initialContent = '') {
     // Generate a default "Untitled.txt", "Untitled-1.txt", etc.
     let count = 1;
     let filename = `Untitled.${ext}`;
-    while (State.openFiles.some(f => f.name === filename)) {
+    while (allOpenFiles().some(f => f.name === filename)) {
         filename = `Untitled-${count}.${ext}`;
         count++;
     }
@@ -3828,8 +3898,7 @@ export async function createNewFileOfType(ext = 'txt', initialContent = '') {
         // history: ... initialized by view
     };
 
-    State.openFiles.push(file);
-    setActiveTab(State.openFiles.length - 1);
+    addTab(file);
     await renderTabs();
     // View will initialize and render
 }
@@ -3865,9 +3934,8 @@ export async function saveCurrentFile() {
 
 /** The view currently showing `file`, or null when its tab is not in front. */
 function viewShowing(file) {
-    if (leftView && State.openFiles[State.activeTabIndex] === file) return leftView;
-    if (rightView && State.splitMode && State.rightOpenFiles[State.rightActiveTabIndex] === file) return rightView;
-    return null;
+    const pane = openPanes().find((p) => views[p] && paneFiles(p)[paneActiveIndex(p)] === file);
+    return pane ? views[pane] : null;
 }
 
 /**
@@ -4186,7 +4254,7 @@ export async function triggerCopy() {
     }
 
     const sel = window.getSelection();
-    if (sel && !sel.isCollapsed && !EL.editorContent.contains(sel.anchorNode)) {
+    if (sel && !sel.isCollapsed && !paneEl(activePane(), 'content')?.contains(sel.anchorNode)) {
         const text = sel.toString();
         if (text) await writeText(text);
         return;
@@ -4608,7 +4676,7 @@ export function updateStatusBar(forFile = null) {
         }
     } else {
         const sel = window.getSelection();
-        if (sel && sel.rangeCount > 0 && !sel.isCollapsed && EL.editorContent.contains(sel.anchorNode)) {
+        if (sel && sel.rangeCount > 0 && !sel.isCollapsed && paneEl(activePane(), 'content')?.contains(sel.anchorNode)) {
             selectionValue = `Selected: ${sel.toString().length}`;
         } else {
             selectionValue = `Len: ${file.content.length}`;
@@ -4709,8 +4777,18 @@ async function pdfTab(path, stats) {
 
 async function restoreSessionInto(loading) {
     const session = loadSession();
-    if (!session || !Array.isArray(session.left) || session.left.length === 0) return 0;
+    if (!session || !Array.isArray(session.left)) return 0;
 
+    // What each of the other panes had. A session from before there could be
+    // more than two has only the second, and its direction for a layout.
+    const layout = session.splitMode ? validLayout(session.layout) || twoPanes(session.splitMode) : 'left';
+    const others = layoutPanes(layout).filter((pane) => pane !== 'left').map((pane) => {
+        const saved = pane === 'right'
+            ? { files: session.right, activeIndex: session.rightActiveIndex }
+            : (session.extra && session.extra[pane]) || {};
+        return { pane, entries: Array.isArray(saved.files) ? saved.files : [], activeIndex: saved.activeIndex };
+    });
+    if (!session.left.length && !others.some((o) => o.entries.length)) return 0;
 
     const drafts = loadDrafts();
     let restored = 0;
@@ -4719,8 +4797,7 @@ async function restoreSessionInto(loading) {
     // runs at STARTUP — the moment a silent pause is least explicable. Unlike a
     // single open there is a real count here, so the panel gets to say "3 of 7"
     // instead of only that it is busy.
-    const total = session.left.length
-        + (session.splitMode && Array.isArray(session.right) ? session.right.length : 0);
+    const total = session.left.length + others.reduce((n, o) => n + o.entries.length, 0);
     let done = 0;
     const step = (entry) => {
         done++;
@@ -4729,78 +4806,38 @@ async function restoreSessionInto(loading) {
         }));
     };
 
-    for (const entry of session.left) {
-        if (!entry || !entry.path) continue;
-        // Skip anything already open (e.g. a file passed on the command line).
-        if (State.openFiles.some(f => f.path === entry.path)) continue;
-        try {
-            step(entry);
-            const stats = await FS.getFileStats(entry.path);
-            if (!stats) continue; // gone since last run
-
-            // An Office tab is restored the way it was opened — re-parsed, not
-            // re-read as text. It can hold no draft, so the recovery below is
-            // skipped along with it.
-            if (isOfficeFile(entry.path)) {
-                State.openFiles.push(await restoredOfficeTab(entry.path, stats));
-                restored++;
-                continue;
-            }
-            if (isPdfFile(entry.path)) {
-                State.openFiles.push(await pdfTab(entry.path, stats));
-                restored++;
-                continue;
-            }
-
-            const { content, encoding, eol, lossy } = await FS.readFileAutoDetect(entry.path);
-            const file = {
-                path: entry.path,
-                content: FS.normalizeToLF(content),
-                encoding: encoding || entry.encoding || 'UTF-8',
-                eol: eol || getOsLineEnding(),
-                isDirty: false,
-                stats,
-            };
-            markSaved(file); // the disk text, before a recovered draft replaces it
-            if (lossy) file.decodeLossy = true;
-            if (entry.viewMode) file.viewMode = entry.viewMode;
-
-            // Unsaved edits win over the on-disk text.
-            const draft = drafts[entry.path];
-            if (draft && typeof draft.content === 'string' && draft.content !== file.content) {
-                file.content = draft.content;
-                file.isDirty = true;
-                file._recoveredDraft = true;
-            }
-            State.openFiles.push(file);
-            restored++;
-        } catch (e) {
-            console.warn('[Session] could not restore', entry.path, e);
-        }
-    }
-
-    restorePins(State.openFiles, session.left);
-
-    // The secondary pane, when the last session had one. Restored before the
-    // untitled buffers so those always land in the primary pane.
-    if (session.splitMode && Array.isArray(session.right) && session.right.length > 0) {
-        for (const entry of session.right) {
+    const restorePane = async (pane, entries) => {
+        const files = paneFiles(pane);
+        for (const entry of entries) {
             if (!entry || !entry.path) continue;
-            if (State.rightOpenFiles.some(f => f.path === entry.path)) continue;
+            // Skip anything already open (e.g. a file passed on the command line).
+            if (files.some(f => f.path === entry.path)) continue;
+            // Shown in an earlier pane too: the one buffer, as a split has it.
+            const shared = pane !== 'left' && findOpenFile(entry.path);
+            if (shared) {
+                step(entry);
+                files.push(shared.file);
+                continue;
+            }
             try {
                 step(entry);
                 const stats = await FS.getFileStats(entry.path);
-                if (!stats) continue;
+                if (!stats) continue; // gone since last run
+
+                // An Office tab is restored the way it was opened — re-parsed, not
+                // re-read as text. It can hold no draft, so the recovery below is
+                // skipped along with it.
                 if (isOfficeFile(entry.path)) {
-                    State.rightOpenFiles.push(await restoredOfficeTab(entry.path, stats));
+                    files.push(await restoredOfficeTab(entry.path, stats));
                     restored++;
                     continue;
                 }
                 if (isPdfFile(entry.path)) {
-                    State.rightOpenFiles.push(await pdfTab(entry.path, stats));
+                    files.push(await pdfTab(entry.path, stats));
                     restored++;
                     continue;
                 }
+
                 const { content, encoding, eol, lossy } = await FS.readFileAutoDetect(entry.path);
                 const file = {
                     path: entry.path,
@@ -4810,28 +4847,46 @@ async function restoreSessionInto(loading) {
                     isDirty: false,
                     stats,
                 };
+                markSaved(file); // the disk text, before a recovered draft replaces it
                 if (lossy) file.decodeLossy = true;
                 if (entry.viewMode) file.viewMode = entry.viewMode;
-                State.rightOpenFiles.push(file);
+
+                // Unsaved edits win over the on-disk text.
+                const draft = drafts[entry.path];
+                if (draft && typeof draft.content === 'string' && draft.content !== file.content) {
+                    file.content = draft.content;
+                    file.isDirty = true;
+                    file._recoveredDraft = true;
+                }
+                files.push(file);
                 restored++;
             } catch (e) {
                 console.warn('[Session] could not restore', entry.path, e);
             }
         }
-        restorePins(State.rightOpenFiles, session.right);
-        if (State.rightOpenFiles.length > 0) {
-            // seed:false — the pane already has its own tabs. The saved value
-            // is the DIRECTION, not a boolean: reopening a vertical split as a
-            // horizontal one was a silent downgrade.
-            splitEditor({
-                seed: false,
-                direction: session.splitMode === 'vertical' ? 'vertical' : 'horizontal',
-            });
-            const rIdx = Number.isInteger(session.rightActiveIndex)
-                ? Math.min(Math.max(session.rightActiveIndex, 0), State.rightOpenFiles.length - 1)
-                : 0;
-            State.rightActiveTabIndex = rIdx;
-        }
+        restorePins(files, entries);
+    };
+    const clampIndex = (index, files) => (Number.isInteger(index)
+        ? Math.min(Math.max(index, 0), files.length - 1) : 0);
+
+    await restorePane('left', session.left);
+    State.activeTabIndex = clampIndex(session.activeIndex, State.openFiles);
+
+    // The other panes, when the last session had them. Restored before the
+    // untitled buffers so those always land in the primary pane.
+    for (const { pane, entries, activeIndex } of others) {
+        await restorePane(pane, entries);
+        setPaneActiveIndex(pane, clampIndex(activeIndex, paneFiles(pane)));
+    }
+    if (others.some(({ pane }) => paneFiles(pane).length)) {
+        State.splitLayout = layout;
+        State.splitMode = layout.dir;
+        trackPaneFocus();
+        applySplitLayout();
+        // A pane none of whose files could be reopened.
+        foldEmptyPanes('left');
+        renderTabs();
+        renderEditor();
     }
 
     // Untitled buffers that only ever existed in memory.
@@ -4854,14 +4909,10 @@ async function restoreSessionInto(loading) {
     }
 
     if (restored > 0) {
-        const idx = Number.isInteger(session.activeIndex)
-            ? Math.min(Math.max(session.activeIndex, 0), State.openFiles.length - 1)
-            : 0;
-        // Focus the primary pane last: splitEditor() above leaves focus on the
-        // right, and a restored session should open where the user reads first.
-        setActiveTab(idx, 'left');
+        // A restored session opens where the user reads first.
+        setActiveTab(Math.max(0, State.activeTabIndex), 'left');
         await renderTabs();
-        const recovered = State.openFiles.filter(f => f._recoveredDraft).length;
+        const recovered = new Set(allOpenFiles().filter(f => f._recoveredDraft)).size;
         if (recovered > 0 && window.showToast) {
             window.showToast(t('Recovered {n} unsaved change(s)', { n: recovered }));
         }

@@ -283,16 +283,25 @@
             </div>
           </div>
 
-          <!-- Divider Handle -->
-          <div id="editor-split-resizer" class="resizer" style="display: none; width: 4px; cursor: col-resize; background: var(--border-color); z-index: 10;"></div>
-
-          <!-- Right Editor Pane -->
-          <div id="editor-container-right" class="editor-pane" style="display: none; flex: 1; flex-direction: column; min-width: 0; border-left: 1px solid var(--border-color);">
-            <div id="tab-bar-right" style="display: flex; align-items: center; background-color: var(--tab-bg); height: 35px; border-bottom: 1px solid var(--border-color);">
-              <div id="tabs-container-right" style="display: flex; flex: 1; overflow-x: auto; overflow-y: hidden;"></div>
-              <button id="new-tab-btn-right" title="New File" style="background: none; border: none; color: var(--text-color); cursor: pointer; padding: 0 10px; font-size: 16px;">+</button>
+          <!-- The other panes of a split, up to four in all. Where each stands, and the
+               dividers between them, come from Editor.js (applySplitLayout). -->
+          <div id="editor-container-right" class="editor-pane" style="display: none;">
+            <div id="tab-bar-right">
+              <div id="tabs-container-right"></div>
             </div>
-            <div id="editor-content-right" style="flex: 1; min-height: 0;"></div>
+            <div id="editor-content-right"></div>
+          </div>
+          <div id="editor-container-third" class="editor-pane" style="display: none;">
+            <div id="tab-bar-third">
+              <div id="tabs-container-third"></div>
+            </div>
+            <div id="editor-content-third"></div>
+          </div>
+          <div id="editor-container-fourth" class="editor-pane" style="display: none;">
+            <div id="tab-bar-fourth">
+              <div id="tabs-container-fourth"></div>
+            </div>
+            <div id="editor-content-fourth"></div>
           </div>
         </div>
         </div>

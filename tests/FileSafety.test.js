@@ -278,7 +278,7 @@ describe('structural', () => {
         // Labels go through t() now, so match the key rather than the literal.
         expect(block).toContain("label: t('Save all and quit'), value: 'save', primary: true");
         expect(block).toContain('saveFiles(dirty)');
-        expect(block).toContain('State.rightOpenFiles');
+        expect(block).toContain('allOpenFiles()');
         expect(block).toContain('names.slice(0, 6)');
         // Quitting after a failed save loses exactly the work the user just
         // asked to keep.

@@ -159,7 +159,7 @@ describe('the heading scale', () => {
 
 describe('the scroll view uses the width it is given', () => {
     const PAGE = blocksFor(editor,
-        '#editor-content.markdown-mode,\n#editor-content-right.markdown-mode');
+        '#editor-content.markdown-mode,\n:is(#editor-content-right, #editor-content-third, #editor-content-fourth).markdown-mode');
 
     it('keeps the left inset and gives the right one back', () => {
         /* 40px on every side meant 53px of empty page beside every line. The
@@ -218,7 +218,7 @@ describe('the scroll view uses the width it is given', () => {
         // `.markdown-mode` alone loses to `#editor-content` on specificity, so
         // each pane's id has to be named or the rule does nothing at all.
         expect(editor).toContain('#editor-content.markdown-mode');
-        expect(editor).toContain('#editor-content-right.markdown-mode');
+        expect(editor).toContain(':is(#editor-content-right, #editor-content-third, #editor-content-fourth).markdown-mode');
     });
 
     it('leaves the toolbar floating, so widening cannot push text under it', () => {

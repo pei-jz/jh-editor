@@ -13,6 +13,7 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import { State } from '../core/Store.js';
+import { activePane, otherPane } from '../core/Panes.js';
 import { fileOps } from '../core/Explorer.js';
 import { t } from '../utils/I18n.js';
 import * as FS from '../utils/FileSystem.js';
@@ -409,7 +410,7 @@ export class FolderListView {
         if (external) row.classList.add('flv-external');
 
         const name = document.createElement('span');
-        name.className = 'flv-cell flv-name';
+        name.className = `flv-cell flv-name${entry.is_directory ? ' is-folder' : ''}`;
         name.appendChild(iconEl(iconForFile(entry.name, entry.is_directory, false), { size: 14 }));
         const label = document.createElement('span');
         label.className = 'flv-label';
@@ -657,7 +658,7 @@ export class FolderListView {
         const external = externalKind(entry.name);
         if (!external) {
             // Beside the list when the editor is split, so the list stays put.
-            if (State.splitMode) State.activePane = State.activePane === 'right' ? 'left' : 'right';
+            if (State.splitMode) State.activePane = otherPane(activePane());
             if (this.options.openFile) this.options.openFile(entry.path);
             return;
         }

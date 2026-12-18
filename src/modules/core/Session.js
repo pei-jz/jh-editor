@@ -1,4 +1,5 @@
 import { State } from './Store.js';
+import { allOpenFiles, openPanes } from './Panes.js';
 
 /**
  * Session.js — restore what the user was doing, and never lose unsaved work.
@@ -92,6 +93,12 @@ export function saveSession() {
         right: State.rightOpenFiles.filter(_isRestorable).map(_describe),
         rightActiveIndex: State.rightActiveTabIndex,
         splitMode: State.splitMode,
+        // Panes three and four, and how all of them stand. Absent with two.
+        ...(State.splitMode && State.splitLayout ? { layout: State.splitLayout } : {}),
+        ...(openPanes().length > 2 ? {
+            extra: Object.fromEntries(Object.entries(State.extraPanes).map(([id, p]) =>
+                [id, { files: p.files.filter(_isRestorable).map(_describe), activeIndex: p.activeIndex }])),
+        } : {}),
     };
     _writeJson(SESSION_KEY, all);
 }
@@ -142,8 +149,7 @@ export function saveDrafts() {
             };
         }
     };
-    collect(State.openFiles);
-    collect(State.rightOpenFiles);
+    collect(new Set(allOpenFiles()));
     _writeJson(DRAFTS_KEY, drafts);
 }
 

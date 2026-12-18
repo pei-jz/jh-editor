@@ -6,9 +6,13 @@
  * selected element up to fill the window, with zoom (wheel / +- / buttons) and
  * drag-to-pan, and leaves the document untouched — the content is cloned.
  */
+import { naturalSize } from '../utils/DiagramFit.js';
 
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 8;
+// How far "fit" may enlarge a diagram past its natural size. It is vector, so
+// it stays sharp; an image is never enlarged, only shown at its own pixels.
+const MAX_FIT_DIAGRAM = 3;
 // How far the pointer may travel and still count as a click, not a pan.
 const CLICK_SLOP = 4;
 
@@ -18,7 +22,7 @@ function _injectStyles() {
     style.id = 'lightbox-styles';
     style.textContent = `
     #jh-lightbox {
-        position: fixed; inset: 0; z-index: 4000;
+        position: fixed; inset: 0; z-index: 12000; /* over the title bar (9999), which hid the zoom buttons */
         background: rgba(0, 0, 0, 0.72);
         display: flex; flex-direction: column;
     }
@@ -50,9 +54,30 @@ function _injectStyles() {
     }
     /* The clone must be free of the document's width limits. */
     .lb-inner svg, .lb-inner img { max-width: none !important; max-height: none !important; height: auto; }
+    /* A diagram is drawn in the theme's colours, so it goes on the theme's page. */
+    .lb-inner.lb-diagram { background: var(--bg-color, #fff); }
+    .lb-inner.lb-diagram .mermaid { margin: 0; padding: 0; max-width: none; overflow: visible; }
     .lb-hint { padding: 6px 12px; color: rgba(255,255,255,0.6); font-size: 11px; text-align: center; user-select: none; }
     `;
     document.head.appendChild(style);
+}
+
+/**
+ * Give a cloned diagram its own size back. In the document the SVG is
+ * `width: 100%` of its block (utils/DiagramFit.js); in here that is 100% of a
+ * box sized by its content, which came out SMALLER than the diagram clicked on.
+ * Returns whether there was a diagram to size.
+ */
+export function sizeDiagram(el) {
+    const svg = el.matches('svg') ? el : el.querySelector('.mermaid svg, :scope > svg');
+    const n = svg && naturalSize(svg);
+    if (!n) return false;
+    svg.removeAttribute('height');
+    svg.setAttribute('width', String(n.w));
+    svg.style.width = `${n.w}px`;
+    svg.style.height = `${n.h}px`;
+    svg.style.maxWidth = 'none';
+    return true;
 }
 
 export const Lightbox = {
@@ -87,8 +112,11 @@ export const Lightbox = {
         const inner = document.createElement('div');
         inner.className = 'lb-inner';
         // Clone so zooming can never disturb the document.
-        inner.appendChild(sourceEl.cloneNode(true));
+        const clone = sourceEl.cloneNode(true);
+        inner.appendChild(clone);
         stage.appendChild(inner);
+        const isDiagram = sizeDiagram(clone);
+        inner.classList.toggle('lb-diagram', isDiagram);
 
         const hint = document.createElement('div');
         hint.className = 'lb-hint';
@@ -112,7 +140,7 @@ export const Lightbox = {
             inner.style.transform = 'translate(0,0) scale(1)';
             const r = inner.getBoundingClientRect();
             if (r.width > 0 && r.height > 0) {
-                setZoom(Math.min(sw / r.width, sh / r.height, 1));
+                setZoom(Math.min(sw / r.width, sh / r.height, isDiagram ? MAX_FIT_DIAGRAM : 1));
             } else {
                 setZoom(1);
             }

@@ -144,7 +144,7 @@ class TerminalManager {
         const host = document.createElement('div');
         host.className = 'terminal-instance';
         host.dataset.termId = id;
-        host.style.cssText = 'position:absolute; inset:0; display:none;';
+        host.style.display = 'none'; // placed by .terminal-instance (terminal.css)
         EL.terminal.container.style.position = 'relative';
         EL.terminal.container.appendChild(host);
 

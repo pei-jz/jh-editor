@@ -112,6 +112,32 @@ describe('Ctrl+Z inside a table cell', () => {
         expect(cell.classList.contains('md-cell-editing')).toBe(true);
     });
 
+    it('moves to the cell in that direction with Ctrl+Arrow, wherever the caret is', () => {
+        const editing = () => table.querySelector('.md-cell-editing');
+        table.rows[1].cells[1].textContent = '22';
+        const cell = open(1, 1);
+        caretAt(cell, 1);
+        expect(press(editing(), 'ArrowLeft', { ctrlKey: true }).defaultPrevented).toBe(true);
+        expect(editing()).toBe(table.rows[1].cells[0]);
+        press(editing(), 'ArrowDown', { ctrlKey: true });
+        expect(editing()).toBe(table.rows[2].cells[0]);
+        press(editing(), 'ArrowRight', { ctrlKey: true });
+        expect(editing()).toBe(table.rows[2].cells[1]);
+        press(editing(), 'ArrowUp', { ctrlKey: true });
+        expect(editing()).toBe(table.rows[1].cells[1]);
+        // At the edge it stays, and does not wrap to the next row.
+        press(editing(), 'ArrowRight', { ctrlKey: true });
+        expect(editing()).toBe(table.rows[1].cells[1]);
+    });
+
+    it('does not jump to the end of the cell on two quick presses', () => {
+        const cell = open(1, 0);
+        cell.textContent = 'long text';
+        caretAt(cell, 2);
+        expect(press(cell, 'ArrowRight').defaultPrevented).toBe(false);
+        expect(press(cell, 'ArrowRight').defaultPrevented).toBe(false);
+    });
+
     it('leaves Shift+Arrow to the text while there is text left to select', () => {
         table.rows[1].cells[1].textContent = '2';
         const cell = open(1, 1);

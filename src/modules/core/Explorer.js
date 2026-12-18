@@ -1,6 +1,7 @@
 import { EL } from './Constants.js';
 import { t } from '../utils/I18n.js';
 import { State } from './Store.js';
+import { allOpenFiles } from './Panes.js';
 import { iconEl, iconForFile, setIcon } from '../ui/Icons.js';
 import * as FS from '../utils/FileSystem.js';
 import { VirtualScroll } from '../utils/VirtualScroll.js';
@@ -810,7 +811,7 @@ class VirtualExplorer {
         }
 
         const icon = document.createElement('span');
-        icon.className = 'tree-icon';
+        icon.className = isDir ? 'tree-icon is-folder' : 'tree-icon';
         icon.replaceChildren(iconEl(iconForFile(item.name, isDir, item.expanded), { size: 14 }));
 
         const label = document.createElement('span');
@@ -1937,7 +1938,7 @@ function retargetTabs(oldPath, newPath) {
     if (!retargetOpenFileCallback) return;
     const o = String(oldPath).replace(/\\/g, '/');
     const n = String(newPath).replace(/\\/g, '/');
-    const open = [...(State.openFiles || []), ...(State.rightOpenFiles || [])];
+    const open = allOpenFiles();
     const seen = new Set();
     for (const f of open) {
         if (!f || !f.path || seen.has(f.path)) continue;
@@ -2068,7 +2069,15 @@ async function handlePaste(targetDir) {
     if (!sources.length) return [];
 
     const done = await transferInto(targetDir, sources, type === 'cut' ? 'move' : 'copy');
-    if (type === 'cut' && clipboardAction === ours) clipboardAction = null;
+    // Stopped at the question: what was not moved is still cut, to paste again.
+    if (type === 'cut' && clipboardAction === ours) {
+        if (done.cancelled) {
+            const left = [];
+            for (const p of ours.paths) if (await FS.exists(p)) left.push(p);
+            ours.paths = left;
+        }
+        if (!done.cancelled || !ours.paths.length) clipboardAction = null;
+    }
     await loadExplorer(true);
     if (done.length) focusPath(done[done.length - 1]);
     filesChanged();
@@ -2076,46 +2085,110 @@ async function handlePaste(targetDir) {
 }
 
 /**
- * Copy or move `sources` into `targetDir`. Returns the paths created.
+ * Ask what to do about a name already taken in the destination.
+ * Resolves to { choice: 'overwrite' | 'both' | 'cancel', all }, where `all`
+ * answers for the `remaining` items after this one too.
+ */
+async function askNameConflict(name, isDir, remaining) {
+    let box = null;
+    let content = null;
+    if (remaining > 0) {
+        content = document.createElement('label');
+        content.style.cssText = 'display:flex; align-items:center; gap:7px; margin-top:12px; cursor:pointer;';
+        box = document.createElement('input');
+        box.type = 'checkbox';
+        content.append(box, document.createTextNode(t('Do the same for the remaining {n}', { n: remaining })));
+    }
+    const taken = isDir
+        ? t('A folder named {name} is already in the destination.', { name })
+        : t('{name} is already in the destination.', { name });
+    const choice = await showDialog({
+        title: t('Name already taken'),
+        kind: 'warning',
+        message: `${taken}\n${t('Overwriting moves the existing one to the Recycle Bin and puts the new one in its place.')}`,
+        content,
+        buttons: [
+            { label: t('Cancel'), value: 'cancel', cancel: true },
+            { label: t('Overwrite'), value: 'overwrite' },
+            // The answer that loses nothing is the one Enter gives.
+            { label: t('Keep both (as a copy)'), value: 'both', primary: true },
+        ],
+    });
+    return { choice: choice || 'cancel', all: !!(box && box.checked) };
+}
+
+/**
+ * Put `src` in the place of `dest`, which goes to the Recycle Bin.
  *
- * A copy never overwrites: a name already taken gets " copy" added, which
- * also makes Ctrl+C, Ctrl+V in the same folder a duplicate. A move onto a
- * taken name is refused and reported — quietly replacing a file is the one
- * thing a move must not do.
+ * The new one is brought in under a free name first. Only once it is all there
+ * does the old one go, so a copy that fails half-way has replaced nothing.
+ */
+async function replaceWith(src, dest, isDir, mode) {
+    const dir = FS.getParentDir(dest);
+    const temp = FS.joinPath(dir, await freeCopyName(dir, FS.getBasename(dest), isDir));
+    await (mode === 'copy' ? FS.copyPath(src, temp) : FS.movePath(src, temp));
+    try {
+        await FS.trashPaths([dest]);
+    } catch (err) {
+        // The old one stays, so take the new one back out.
+        try { await (mode === 'copy' ? FS.trashPaths([temp]) : FS.movePath(temp, src)); } catch (_) { /* left beside it */ }
+        throw err;
+    }
+    await FS.movePath(temp, dest);
+}
+
+/**
+ * Copy or move `sources` into `targetDir`. Returns the paths created, with
+ * `cancelled` set on the list when the user stopped it part-way.
+ *
+ * A name already taken is asked about: overwrite, or keep both (" copy" added).
+ * Copying a file into the folder it is already in is not asked about — there is
+ * nothing to overwrite but itself, so Ctrl+C, Ctrl+V stays a duplicate.
  */
 async function transferInto(targetDir, sources, mode) {
     const errors = [];
     const created = [];
-    for (const src of outermostPaths(sources)) {
+    let forAll = null;
+    const list = outermostPaths(sources);
+    for (const [i, src] of list.entries()) {
         const fwd = String(src).replace(/\\/g, '/');
         const name = FS.getBasename(fwd);
         try {
-            if (mode === 'copy') {
-                if (isSameOrInside(fwd, targetDir)) {
-                    errors.push(t('{name}: cannot copy a folder into itself', { name }));
-                    continue;
-                }
-                let isDir = false;
-                try { isDir = await invoke('path_is_dir', { path: fwd }); } catch (_) { /* treat as a file */ }
-                const dest = FS.joinPath(targetDir, await freeCopyName(targetDir, name, isDir));
-                await FS.copyPath(fwd, dest);
-                created.push(dest);
-            } else {
-                // Already where it is going: nothing to do, nothing to report.
-                if (normPath(FS.getParentDir(fwd)) === normPath(targetDir)) continue;
-                if (isSameOrInside(fwd, targetDir)) {
-                    errors.push(t('{name}: cannot move a folder into itself', { name }));
-                    continue;
-                }
-                const dest = FS.joinPath(targetDir, name);
-                if (await FS.exists(dest)) {
-                    errors.push(t('{name} already exists in the destination', { name }));
-                    continue;
-                }
-                await FS.movePath(fwd, dest);
-                retargetTabs(fwd, dest);
-                created.push(dest);
+            const sameFolder = normPath(FS.getParentDir(fwd)) === normPath(targetDir);
+            // Already where it is going: nothing to do, nothing to report.
+            if (mode === 'move' && sameFolder) continue;
+            if (isSameOrInside(fwd, targetDir)) {
+                errors.push(mode === 'copy'
+                    ? t('{name}: cannot copy a folder into itself', { name })
+                    : t('{name}: cannot move a folder into itself', { name }));
+                continue;
             }
+            let isDir = false;
+            try { isDir = await invoke('path_is_dir', { path: fwd }); } catch (_) { /* treat as a file */ }
+
+            let dest = FS.joinPath(targetDir, name);
+            let overwrite = false;
+            if (await FS.exists(dest)) {
+                if (!sameFolder) {
+                    let choice = forAll;
+                    if (!choice) {
+                        const answer = await askNameConflict(name, isDir, list.length - i - 1);
+                        choice = answer.choice;
+                        if (answer.all) forAll = choice;
+                    }
+                    if (choice === 'cancel') {
+                        created.cancelled = true;
+                        break;
+                    }
+                    overwrite = choice === 'overwrite';
+                }
+                if (!overwrite) dest = FS.joinPath(targetDir, await freeCopyName(targetDir, name, isDir));
+            }
+            if (overwrite) await replaceWith(fwd, dest, isDir, mode);
+            else if (mode === 'copy') await FS.copyPath(fwd, dest);
+            else await FS.movePath(fwd, dest);
+            if (mode === 'move') retargetTabs(fwd, dest);
+            created.push(dest);
         } catch (err) {
             errors.push(`${name}: ${(err && err.message) || err}`);
         }
@@ -2171,8 +2244,8 @@ async function handleDropEvent(e, targetDir) {
 
 /**
  * The tree's file operations, for the folder list (views/FolderListView.js).
- * One set of rules for both: the same clipboard, the same "copy never
- * overwrites", and a drag from either side is a move on the other.
+ * One set of rules for both: the same clipboard, the same question
+ * when a name is taken, and a drag from either side is a move on the other.
  */
 export const fileOps = {
     newFile: handleNewFile,

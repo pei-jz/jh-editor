@@ -3,12 +3,17 @@ export const State = {
     currentDir: '.',
     gitRoot: '.',
     gitRepos: [], // [{ name, path }] when the workspace has multiple git repos
-    splitMode: false, // false | 'horizontal' (split right)
-    activePane: 'left', // 'left' | 'right'
+    splitMode: false, // false | 'horizontal' | 'vertical' (how the area is divided first)
+    splitLayout: null, // the whole arrangement while split (core/PaneLayout.js)
+    activePane: 'left', // 'left' | 'right' | 'third' | 'fourth'
     openFiles: [], // Array of { path, content, isDirty } (Left/Primary Pane)
     activeTabIndex: -1,
     rightOpenFiles: [], // Right/Secondary Pane
     rightActiveTabIndex: -1,
+    extraPanes: { // Panes three and four, when the editor is split that far
+        third: { files: [], activeIndex: -1 },
+        fourth: { files: [], activeIndex: -1 },
+    },
     isExplorerVisible: true,
     isOutlineVisible: false,
     searchMatches: [],

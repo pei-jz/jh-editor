@@ -277,6 +277,27 @@ body.theme-solarized-dark .tree-icon {
     opacity: 0.9;
 }
 
+/* Folders against files, in the tree and in the folder list. Both were the same
+   thin outline in the text colour, and in a long list only the shape of a 14px
+   icon told them apart. A folder is filled and amber, as in most file managers;
+   files step back a little. On a dark theme amber glowed and belonged to no
+   palette there, so the folder takes the theme's own accent, quietened. */
+body {
+    --folder-color: color-mix(in srgb, #c98a12 78%, var(--text-color));
+    --folder-fill: color-mix(in srgb, #e0a030 38%, transparent);
+}
+:is(body.theme-dark, body.theme-paper-dark, body.theme-sumi-e-dark, body.theme-kakejiku-dark,
+    body.theme-latte-dark, body.theme-nord, body.theme-solarized-dark, body.theme-bamboo-ancient) {
+    --folder-color: color-mix(in srgb, var(--primary-color) 60%, var(--text-secondary));
+    --folder-fill: color-mix(in srgb, var(--primary-color) 24%, transparent);
+}
+:is(.tree-icon, .flv-name) > .jh-icon { color: var(--text-secondary); }
+:is(.tree-icon, .flv-name).is-folder > .jh-icon {
+    color: var(--folder-color);
+    fill: var(--folder-fill);
+}
+body .tree-icon.is-folder { filter: none; opacity: 1; }
+
 /* --- Explorer Tabs (Files / Git) --- */
 .explorer-tabs {
     display: flex;

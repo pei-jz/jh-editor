@@ -1,4 +1,5 @@
 import { State } from '../core/Store.js';
+import { activeFile } from '../core/Panes.js';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { icon as svgIcon } from './Icons.js';
@@ -60,11 +61,7 @@ function _injectStyles() {
 /** The file in the active editor pane (may be unsaved / in-memory). */
 function _getActiveFile() {
     try {
-        // Only trust 'right' while a split actually exists.
-        if (State.splitMode && State.activePane === 'right') {
-            return State.rightOpenFiles[State.rightActiveTabIndex] || null;
-        }
-        return State.openFiles[State.activeTabIndex] || null;
+        return activeFile();
     } catch (_) { return null; }
 }
 
