@@ -14,7 +14,7 @@ import { loadEngine, buildDoc, localDate } from './JhDocHost.js';
 /** 画面に出す分類と、その中で AI が選ぶひな形 */
 export const JHDOC_KINDS = [
     { id: 'document', type: 'document', blueprints: ['design-doc', 'architecture', 'business-flow', 'explainer'] },
-    { id: 'work', type: 'document', blueprints: ['procedure', 'checklist'] },
+    { id: 'work', type: 'document', blueprints: ['procedure', 'checklist', 'review'] },
     { id: 'slides', type: 'slides', blueprints: ['proposal', 'progress-report'] },
 ];
 

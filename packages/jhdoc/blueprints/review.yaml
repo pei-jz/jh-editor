@@ -1,0 +1,58 @@
+# ひな形: レビュー (点検の結果)。create_doc でこのひな形から文書を作ると、body が骨組みとして入る
+id: review
+label: レビュー (点検の結果)
+type: document
+use: コードの変更・設計・運用などを調べた結果を、直すべきことの重さの順に伝える
+rules:
+  - 最初の章で判定を言い切る (出してよいか。よくないなら、何を直せば出せるか)。重い指摘があるのに「問題なし」と書かない
+  - 件数は stats に 1 回だけ出す。diagram の枝に件数を書かない。数は表の行を数え直し、どこでも同じにする
+  - 一番重い指摘は、どこを通って起きるかを diagram (steps 付き) か seq-diagram で見せる。経路のない指摘なら図は要らない
+  - 指摘は 1 件 1 行の表にする。重さは [高]{.ng} [中]{.warn} [低]{.todo} の印、何が起きるか、直し方。ファイルと行番号は more の中の表に分ける
+  - 観点を頼まれているときは、指摘の章を観点ごとに分け、lead でその問いに答える
+  - 直すことは checklist にする。担当と期限は、与えられたときだけ書く
+  - 調べていないこと・確かめられなかったことを書く。今回の変更が原因のものと、前からあるものを分ける
+body:
+  - id: toc
+    part: toc
+    depth: 2
+  - id: verdict
+    part: section
+    title: 判定
+    children:
+      - id: verdict-stats
+        part: placeholder
+        intent: 重さごとの件数 (stats。高・中・低と、問題なしを確かめた数)
+      - id: verdict-body
+        part: placeholder
+        intent: 先に直さないと困ること (callout 1 つ)
+  - id: worst
+    part: section
+    title: (一番重い指摘を言い切る)
+    children:
+      - id: worst-path
+        part: placeholder
+        intent: どこを通って起きるか (diagram と steps、または seq-diagram) と、直し方 (code の diff か text)
+  - id: findings
+    part: section
+    title: 指摘
+    children:
+      - id: findings-table
+        part: placeholder
+        intent: 指摘の一覧 (table。重さ・何が起きるか・直し方。重い順)
+      - id: findings-where
+        part: placeholder
+        intent: ファイルと行番号・根拠 (more の中に table)
+  - id: actions
+    part: section
+    title: 直すこと
+    children:
+      - id: actions-list
+        part: placeholder
+        intent: 直す順に (checklist。出す前に要るものは required)
+  - id: scope
+    part: section
+    title: 調べた範囲
+    children:
+      - id: scope-body
+        part: placeholder
+        intent: 調べたもの・問題なしを確かめたもの・調べていないもの (2 列の table。長ければ more)

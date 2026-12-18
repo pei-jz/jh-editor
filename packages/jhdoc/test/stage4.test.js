@@ -26,10 +26,10 @@ const sec = (id, title, children) => ({ id, part: 'section', title, children });
 const text = (id, t) => ({ id, part: 'text', text: t });
 
 describe('ひな形 (仕様 15 章)', () => {
-  it('15.2 の 8 種類がそろい、どれから作った文書も検証を通り (未記入は注意だけ)、描画できる', () => {
+  it('15.2 の種類がそろい、どれから作った文書も検証を通り (未記入は注意だけ)、描画できる', () => {
     const { blueprints, errors } = listBlueprints();
     expect(errors).toEqual([]);
-    expect(blueprints.map((b) => b.id)).toEqual(['architecture', 'business-flow', 'checklist', 'design-doc', 'explainer', 'procedure', 'progress-report', 'proposal']);
+    expect(blueprints.map((b) => b.id)).toEqual(['architecture', 'business-flow', 'checklist', 'design-doc', 'explainer', 'procedure', 'progress-report', 'proposal', 'review']);
     for (const bp of blueprints) {
       expect(bp.use, bp.id).toBeTruthy();
       expect(bp.rules.length, bp.id).toBeGreaterThan(2);

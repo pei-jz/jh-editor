@@ -146,6 +146,19 @@ describe('jhdoc MCP', () => {
     expect(fs.readFileSync(path.join(dir, 'docs/plan.html'), 'utf8')).toContain('data-type="document"');
   });
 
+  it('get_guide を読まなくても、create_doc の返事と誤りの手がかりだけで書ける', async () => {
+    const made = await call('create_doc', { file: 'hint.jhdoc', type: 'document', title: '手がかり', points: ['言い切る'] });
+    expect(made.json.guide.parts.diagram).toContain('label');
+    expect(made.json.guide.parts.slide).toBeUndefined();
+    expect(JSON.stringify(made.json.guide).length).toBeLessThan(9000); // 全部のガイドより、ずっと短く
+    const put = (block) => call('patch_doc', { file: 'hint.jhdoc', dry_run: true, ops: [{ op: 'insert', parent: 'intro', block }] });
+    const unknown = await put({ id: 'p', part: 'paragraph', text: 'x' });
+    expect(unknown.json.availableParts).toEqual(expect.arrayContaining(['text', 'diagram', 'stats', 'more']));
+    const broken = await put({ id: 'd', part: 'diagram', text: 'a -> b' });
+    expect(broken.json.availableParts).toBeUndefined();
+    expect(broken.json.howToWrite.diagram.sample).toContain('label:');
+  });
+
   it('誤りのある書き換えは書き込まず、誤りをブロック id 付きで返す', async () => {
     await call('create_doc', { file: 'bad.jhdoc.yaml', type: 'slides', title: 'x', points: ['要点を言い切る'] });
     const before = fs.readFileSync(path.join(dir, 'bad.jhdoc.yaml'), 'utf8');
@@ -179,11 +192,11 @@ describe('jhdoc MCP', () => {
 describe('jhdoc MCP (第 4 段階: ひな形・版・差分・自作テーマ・roots)', () => {
   it('list_blueprints と get_guide の blueprint', async () => {
     const { json } = await call('list_blueprints', { type: 'document' });
-    expect(json.blueprints.map((b) => b.id)).toEqual(['architecture', 'business-flow', 'checklist', 'design-doc', 'explainer', 'procedure']);
+    expect(json.blueprints.map((b) => b.id)).toEqual(['architecture', 'business-flow', 'checklist', 'design-doc', 'explainer', 'procedure', 'review']);
     expect(json.blueprints.find((b) => b.id === 'design-doc').outline.map((n) => n.id)).toContain('open-issues');
     const g = await call('get_guide', { blueprint: 'procedure' });
     expect(g.json.blueprint.rules[0]).toMatch(/1 つの操作/);
-    expect(g.json.blueprints.length).toBe(8);
+    expect(g.json.blueprints.length).toBe(9);
   });
 
   it('ひな形から作り、中身を入れ、bump して前の版と比べる (diff_doc と render_doc の compare)', async () => {

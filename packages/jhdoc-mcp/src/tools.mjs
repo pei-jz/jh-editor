@@ -33,7 +33,7 @@ import {
 import { patchSource, PatchError } from '../../jhdoc/src/patch.js';
 import { walkBlocks } from '../../jhdoc/src/walk.js';
 import { partDataSchema, CATALOG_DIR } from '../../jhdoc/src/catalog.js';
-import { EMPHASIS, GUIDE_RULES } from '../../jhdoc/src/guide.js';
+import { EMPHASIS, GUIDE_RULES, quickGuide } from '../../jhdoc/src/guide.js';
 import { blockLabel } from '../../jhdoc/src/diff.js';
 
 const DOC_RE = DOC_NAME; // .jhdoc (正)。前の名前 .jhdoc.yaml / .yml / .json も読み書きできる
@@ -54,6 +54,14 @@ const isInside = (child, parent) => {
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 };
 const brief = (issues) => issues.map((e) => ({ code: e.code, id: e.id, message: e.message }));
+/** 部品の名前や欄の誤りに添える手がかり。次の 1 回で直せるように、使える部品の名前と、間違えた部品の書き方を返す */
+function partHints(errors, catalog) {
+  const out = {};
+  if (errors.some((e) => e.code === 'unknown-part')) out.availableParts = [...catalog.parts.keys()];
+  const names = new Set(errors.filter((e) => e.code === 'part-data' || e.code === 'data').map((e) => /^([a-z0-9-]+): /.exec(e.message)?.[1]).filter((n) => catalog.parts.get(n)?.guide));
+  if (names.size) out.howToWrite = Object.fromEntries([...names].map((n) => { const p = catalog.parts.get(n); return [n, p.custom ? { params: Object.keys(p.params) } : { ...(p.guide.keys ? { keys: p.guide.keys } : {}), sample: fs.readFileSync(path.join(CATALOG_DIR, 'parts', n, 'sample.yaml'), 'utf8') }]; }));
+  return out;
+}
 const STYLE_VALUES = {
   heading: ['plain', 'underline', 'band', 'bar', 'numbered-box'], card: ['flat', 'shadow', 'outline', 'tint'], table: ['lined', 'striped', 'grid', 'minimal'],
   density: ['compact', 'normal', 'relaxed'], radius: ['none', 'small', 'large'], cover: ['classic', 'band', 'split', 'image', 'minimal'], numbering: ['decimal', 'chapter', 'none'], width: ['narrow', 'normal', 'wide'],
@@ -272,7 +280,7 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
     },
 
     list_blueprints: {
-      description: '資料の種類ごとのひな形 (設計書・手順書・業務フロー・チェックリスト・解説・アーキテクチャ・提案・進捗報告など) の一覧。それぞれの構成 (章・スライドの並び) と書き方の規則を返す。資料を作るときは、合うひな形を選んで create_doc の blueprint に渡す。',
+      description: '資料の種類ごとのひな形 (設計書・手順書・業務フロー・チェックリスト・解説・アーキテクチャ・レビュー・提案・進捗報告など) の一覧。それぞれの構成 (章・スライドの並び) と書き方の規則を返す。資料を作るときは、合うひな形を選んで create_doc の blueprint に渡す。',
       inputSchema: { type: z.enum(['slides', 'document']).optional() },
       async handler({ type }, env) {
         const { blueprints, errors } = listBlueprints({ dirs: env.blueprintDirs });
@@ -345,6 +353,7 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
           file: env.rel(abs),
           outline: outline(doc, catalog),
           ...(bp ? { rules: bp.rules } : {}),
+          guide: quickGuide(catalog, doc.type),
           next: '1) 章ごとに lead (その章の結論を 1 文) を書く 2) 未記入の場所 (placeholder) を patch_doc の replace で中身に置き換える 3) 要点ごとに、根拠の章か図の id を set-doc の meta.focus.points.N.at に書く 4) skim_doc で、拾い読みだけで伝わるかを確かめる 5) render_doc → audit_doc',
         });
       },
@@ -416,7 +425,7 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
         });
         let r;
         try { r = patchSource(src, ops, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs, partDirs: env.partDirs, today: today() }); } catch (e) {
-          if (e instanceof PatchError) throw new ToolError(e.message, { ...(e.index != null ? { op: e.index } : {}), errors: brief(e.errors) });
+          if (e instanceof PatchError) throw new ToolError(e.message, { ...(e.index != null ? { op: e.index } : {}), errors: brief(e.errors), ...partHints(e.errors || [], withCustomParts(catalog, env.partDirs).catalog) });
           throw e;
         }
         if (!dry_run) writeDoc(abs, r.text, r.doc, catalog, env, read.html);
@@ -504,7 +513,7 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
         const engineWritten = writeEngineFiles(outAbs, r.engineFiles);
         const res = { html: env.rel(outAbs), bytes: Buffer.byteLength(r.html), engine: mode.engine, draw: r.draw, warnings: brief(r.warnings) };
         // skim_doc を呼ばずに終える書き手にも、文字ばかりになっていることを伝える
-        const heavy = skim(doc, withCustomParts(catalog, env.partDirs).catalog).issues.filter((i) => ['wall', 'no-figure', 'wordy-table', 'code-in-prose'].includes(i.code));
+        const heavy = skim(doc, withCustomParts(catalog, env.partDirs).catalog).issues.filter((i) => ['wall', 'no-figure', 'wordy-table', 'code-in-prose', 'count-diagram', 'unnamed-box', 'numbered-title'].includes(i.code));
         if (heavy.length) res.tooMuchText = heavy;
         if (r.engineFiles) res.engineFiles = r.engineFiles.map((f) => f.name);
         if (engineWritten.length) res.engineWritten = engineWritten.map((f) => env.rel(f));

@@ -14,3 +14,20 @@
     - { on: "user->web", text: 利用者が注文を入れる }
     - { on: "web->api", text: 注文 API に送る }
     - { on: "api->db", text: 検査した注文を保存する }
+- id: sample-diagram-loop
+  part: diagram
+  caption: 明細を 1 件ずつ調べ、全部そろってから確定する
+  nodes:
+    - { id: read, label: 明細を読む, state: 待機 }
+    - { id: check, label: 在庫を引く, state: 待機 }
+    - { id: fix, label: 注文を確定, state: 未確定 }
+  edges:
+    - { from: read, to: check }
+    - { from: check, to: read }
+    - { from: check, to: fix, label: 全件済み }
+  groups:
+    - { kind: loop, label: 明細の件数分, nodes: [read, check] }
+  steps:
+    - { on: "read->check", text: 1 件目の在庫を引く, round: 1/2, set: { read: { state: 読込中, tone: active }, check: { state: 引当中, tone: active } } }
+    - { on: "check->read", text: 次の明細へ戻る, round: 2/2 }
+    - { on: "check->fix", text: 全件そろったので確定する, set: { read: { state: 完了, tone: done }, check: { state: 引当済, tone: done }, fix: { state: 確定, tone: done } } }

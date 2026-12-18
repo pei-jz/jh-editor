@@ -135,8 +135,32 @@
     var last = msgs.reduce(function (m, q) { return q.from === q.to && at[q.from] === names.length - 1 ? Math.max(m, tw(q.label || '', 12.5) + 60) : m; }, 0);
     var slack = container.closest('.slide') ? 0 : Math.max(0, Math.min(560, container.clientWidth) - (boxes[0] / 2 + gaps.reduce(function (t, v) { return t + v; }, 0) + Math.max(boxes[names.length - 1] / 2, last)));
     var x = boxes[0] / 2 + 2, xs = names.map(function (_, i) { x += gaps[i] + (i ? slack / (names.length - 1) : 0); return x; });
-    var W = xs[names.length - 1] + Math.max(boxes[names.length - 1] / 2, last) + 2, H = TOP + 30 + msgs.length * STEP;
-    var svg = frame(container, 'seq', [0, 0, W, H]), defs = s('defs', null, svg);
+    // 繰り返し: 同じ loop が続くメッセージを、1 つの枠で囲む。loop が並びなら、外側から順の入れ子
+    var paths = msgs.map(function (m) { return [].concat(m.loop == null ? [] : m.loop); }), loops = [];
+    paths.forEach(function (p, i) {
+      p.forEach(function (name, d) {
+        var open = loops.filter(function (l) { return l.d === d && l.to === i - 1; })[0];
+        if (open && p.slice(0, d + 1).join('\n') === paths[i - 1].slice(0, d + 1).join('\n')) open.to = i;
+        else loops.push({ name: name, d: d, from: i, to: i, w: tw(name, 12) + 24 });
+      });
+    });
+    // 枠の上の辺と札・下の辺の分だけ、行の間を空ける
+    var ys = [], top = TOP + 40;
+    msgs.forEach(function (m, i) {
+      var heads = loops.filter(function (l) { return l.from === i; });
+      heads.forEach(function (l) { l.y = top - 14; top += 28; });
+      ys.push(top + (heads.length ? 4 : 0)); top += STEP + (heads.length ? 4 : 0);
+      loops.filter(function (l) { return l.to === i; }).reverse().forEach(function (l) { l.y2 = top - STEP + 16; top += 14; });
+    });
+    var deep = loops.reduce(function (m, l) { return Math.max(m, l.d + 1); }, 0), left = 0, right = 0;
+    loops.forEach(function (l) {
+      var on = msgs.slice(l.from, l.to + 1), idx = on.reduce(function (a, m) { return a.concat([at[m.from], at[m.to]]); }, []), lo = Math.min.apply(null, idx), hi = Math.max.apply(null, idx), pad = 22 + (deep - 1 - l.d) * 12;
+      var self = on.some(function (m) { return m.from === m.to && at[m.from] === hi; }) ? 34 + Math.max.apply(null, on.map(function (m) { return m.from === m.to && at[m.from] === hi ? tw(m.label || '', 12.5) + 30 : 0; })) : 0;
+      l.x = xs[lo] - pad; l.x2 = Math.max(xs[hi] + pad + self, l.x + l.w + 28);
+      left = Math.min(left, l.x - 2); right = Math.max(right, l.x2 + 2);
+    });
+    var W = xs[names.length - 1] + Math.max(boxes[names.length - 1] / 2, last) + 2, H = top - 10;
+    var svg = frame(container, 'seq', [left, 0, Math.max(W, right) - left, H]), defs = s('defs', null, svg);
     [['n', 'dg-arrow-n'], ['a', 'dg-arrow-a']].forEach(function (k) {
       var m = s('marker', { id: uid + k[0], viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, markerUnits: 'userSpaceOnUse', orient: 'auto' }, defs);
       s('path', { d: 'M0 0.5L8 4L0 7.5z', class: k[1] }, m);
@@ -147,11 +171,13 @@
       s('rect', { class: 'dg-shape', x: xs[i] - boxes[i] / 2, y: 1, width: boxes[i], height: TOP - 1, rx: 8 }, g);
       s('text', { class: 'dg-label', x: xs[i], y: 22.5 }, g).textContent = n;
     });
+    loops.forEach(function (l) { l.g = s('g', { class: 'dg-group is-loop' }, svg); s('rect', { x: l.x, y: l.y, width: l.x2 - l.x, height: l.y2 - l.y, rx: 10 }, l.g); });
     var rows = msgs.map(function (m, i) {
-      var y = TOP + 40 + i * STEP, x1 = xs[at[m.from]], x2 = xs[at[m.to]], self = m.from === m.to, dir = x2 > x1 ? 1 : -1, mid = (x1 + x2) / 2;
+      var y = ys[i], x1 = xs[at[m.from]], x2 = xs[at[m.to]], self = m.from === m.to, dir = x2 > x1 ? 1 : -1, mid = (x1 + x2) / 2;
       var g = s('g', { class: 'dg-edge seq-msg is-' + (m.type || 'sync'), 'data-i': i, tabindex: 0, role: 'button' }, svg);
       var d = self ? 'M' + x1 + ' ' + (y - 9) + 'h26q7 0 7 7v4q0 7 -7 7h-25' : 'M' + x1 + ' ' + y + 'H' + (x2 - dir);
       var line = s('path', { class: 'dg-edge-line', d: d, 'marker-end': 'url(#' + uid + 'n)' }, g);
+      s('path', { class: 'fl-pulse', d: d, pathLength: 100 }, g);
       s('path', { class: 'dg-edge-hit', d: d }, g);
       var label = m.label || '', w = tw(label, 12.5), left = self ? x1 + 42 : mid - (w + 22) / 2, ty = self ? y - 4 : y - 13;
       s('circle', { class: 'fl-no', cx: left + 8, cy: ty, r: 8.5 }, g);
@@ -160,19 +186,27 @@
       return { g: g, line: line };
     });
 
-    var told = msgs.map(function (m, i) { return { text: m.text, no: i + 1, field: 'messages.' + i + '.text', i: i }; }).filter(function (t) { return t.text; }), chosen = null;
-    var notes = told.length ? kit.Notes(container, told, function (k) { show(chosen === told[k].i ? null : told[k].i); }) : null;
+    loops.forEach(function (l) { kit.Tag(l.g, l.x + 14 + l.w / 2, l.y, l.w, l.name); });
+
+    var told = msgs.map(function (m, i) { return { text: m.text, no: i + 1, field: 'messages.' + i + '.text', i: i }; }).filter(function (t) { return t.text; }), chosen = null, now = null;
+    var player = kit.Player(container, {}, {
+      count: msgs.length, at: function () { return now && chosen == null ? now() : chosen == null ? -1 : chosen; }, text: function (i) { return (msgs[i].label || '') + (msgs[i].text || ''); },
+      go: function (i) { if (now) { show(null); kit.slideBy(i - now()); } else show(i < 0 ? null : i); },
+    });
+    var notes = told.length ? kit.Notes(container, told, function (k) { player.stop(); show(chosen === told[k].i ? null : told[k].i); }) : null;
     function show(i) {
       chosen = i;
       container.classList.toggle('has-focus', i != null);
-      rows.forEach(function (r, k) { r.g.classList.toggle('is-focus', k === i); r.line.setAttribute('marker-end', 'url(#' + uid + (k === i ? 'a' : 'n') + ')'); });
+      rows.forEach(function (r, k) { r.g.classList.toggle('is-focus', k === i); r.g.classList.toggle('is-flowing', k === i); r.line.setAttribute('marker-end', 'url(#' + uid + (k === i ? 'a' : 'n') + ')'); });
       if (notes) notes.mark(told.map(function (t) { return t.i; }).indexOf(i));
+      player.sync();
     }
     function pick(ev) {
       if (kit.editing()) return;
       var g = ev.target.closest('.seq-msg'), i = g ? Number(g.getAttribute('data-i')) : null;
       if (i == null && chosen == null) return;
       ev.stopPropagation();
+      player.stop();
       show(i === chosen ? null : i);
     }
     svg.addEventListener('click', pick);
@@ -180,9 +214,9 @@
     kit.instances.push({ container: container, reset: function () { if (chosen == null) return false; show(null); return true; } });
     // スライドでは 1 本ずつ出す
     if (container.closest('.slide') && data.reveal !== 'none' && !kit.isPrint) {
-      var now = kit.addStepMarkers(container, msgs.length - 1);
-      var apply = function () { var n = now(); rows.forEach(function (r, k) { r.g.classList.toggle('is-hidden', k > n); r.g.classList.toggle('is-current', k === n); }); };
-      kit.onSlideState(container, apply);
+      now = kit.addStepMarkers(container, msgs.length - 1);
+      var apply = function () { var n = now(); loops.forEach(function (l) { l.g.classList.toggle('is-hidden', l.from > n); }); player.sync(); rows.forEach(function (r, k) { r.g.classList.toggle('is-hidden', k > n); r.g.classList.toggle('is-current', k === n); }); };
+      kit.onSlideState(container, apply, function () { player.stop(); });
       apply();
     }
     if (window.JhZoom) window.JhZoom(svg, container, { grow: true });

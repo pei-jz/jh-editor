@@ -3,6 +3,8 @@
  *   s・h          SVG・HTML の要素を作る
  *   Panel         箱を押したときに出す説明の枠
  *   Notes         図の下に並べる、番号付きの説明 (steps の text)。どの図でも同じ形
+ *   Player        図の下の再生バー (前へ・再生・次へ・位置)。説明を順に送る
+ *   Tag           繰り返し (loop) の条件を書く札
  *   autoLayout    矢印の向きに沿った自動の並べ方
  *   addStepMarkers・onSlideState  スライドの → キーとの連動
  * 資料に書かれた文字は、いつも文字として入れる (HTML にしない)
@@ -115,6 +117,7 @@
       li.setAttribute('role', 'button');
       h('span', 'fl-list-no', li, it.no || i + 1);
       editable(h('span', null, li, it.text), container, it.field);
+      if (it.changes && it.changes.length) changes(li, it.changes);
       function go(ev) { if (editing()) return; ev.stopPropagation(); ev.preventDefault(); pick(i); }
       li.addEventListener('click', go);
       li.addEventListener('keydown', function (ev) { if ((ev.key === 'Enter' || ev.key === ' ') && !ev.target.isContentEditable) go(ev); });
@@ -122,6 +125,85 @@
     });
     return { el: list, mark: function (at) { rows.forEach(function (li, i) { li.classList.toggle('is-on', i === at); li.setAttribute('aria-pressed', String(i === at)); }); } };
   }
+
+  /** 紙に出す、状態の変化 (注文: 受付済 → 確定)。画面では図の中で見せるので隠す */
+  function changes(parent, list) {
+    var box = h('span', 'fl-changes', parent);
+    list.forEach(function (c) { var el = h('span', 'is-' + c.tone, box, c.name + ': ' + (c.from ? c.from + ' → ' : '')); h('b', null, el, c.to); });
+  }
+
+  /** 繰り返しの札 (中心 x・y、幅 w)。set(回数) で「2/3」などを添える */
+  function Tag(parent, x, y, w, label) {
+    var g = s('g', { class: 'dg-loop-tag' }, parent);
+    s('rect', { x: x - w / 2, y: y - 11, width: w, height: 22, rx: 11 }, g);
+    var text = s('text', { x: x, y: y + 4.5 }, g);
+    text.textContent = label;
+    return { g: g, set: function (round) { text.textContent = round ? label + '  ' + round : label; } };
+  }
+
+  var ICON = { prev: 'M3 2h2v12H3zM14 2v12L6 8z', next: 'M11 2h2v12h-2zM2 2v12l8-6z', play: 'M4 2v12l10-6z', pause: 'M3 2h4v12H3zM9 2h4v12H9z' };
+  /**
+   * 再生バー。説明が 2 つ以上ある図に付ける。自分からは動き出さない
+   * run: 再生中かどうか。図を描き直しても続くように、図ごとに 1 つ持って渡す ({} で始める)
+   * opt: { count, at() 今の番号 (なければ -1), go(i) 移る (-1 は始める前), text(i) 説明 (読む時間を決める) }
+   * @returns {{ sync(), stop() }} sync: 今の番号が変わったとき、stop: ほかの操作をしたとき
+   */
+  function Player(container, run, opt) {
+    if (IS_PRINT || opt.count < 2) return { sync: function () {}, stop: function () {} };
+    var bar = h('div', 'fl-player', container), last = opt.count - 1;
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', '順に再生');
+    function icon(b, name, label) { b.textContent = ''; s('path', { d: ICON[name] }, s('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, b)); b.title = label; b.setAttribute('aria-label', label); }
+    function button(parent, cls, act) {
+      var b = h('button', cls, parent);
+      b.type = 'button';
+      b.addEventListener('click', function (ev) { ev.stopPropagation(); if (!editing()) act(); });
+      b.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation(); }); // スライドの「次へ」にしない
+      return b;
+    }
+    var prev = button(bar, '', function () { stop(); move(opt.at() - 1); }), play = button(bar, 'fl-play', toggle), next = button(bar, '', function () { stop(); move(opt.at() + 1); });
+    icon(prev, 'prev', '前へ'); icon(next, 'next', '次へ');
+    var track = h('div', 'fl-track', bar), ticks = [];
+    for (var i = 0; i < opt.count; i++) (function (n) { var b = button(track, '', function () { stop(); move(n); }); b.setAttribute('aria-label', (n + 1) + ' 番目へ'); ticks.push(b); })(i);
+    var num = h('span', 'fl-count', bar);
+    function move(n) { opt.go(Math.max(-1, Math.min(last, n))); sync(); }
+    function stop() { run.on = false; clearTimeout(run.timer); sync(); }
+    function toggle() {
+      if (run.on) { stop(); return; }
+      run.on = true;
+      move(opt.at() >= last ? 0 : opt.at() + 1);
+      run.wait(); // 移った先で図が描き直されていれば、新しいほうのバーが待つ
+    }
+    function wait() {
+      clearTimeout(run.timer);
+      if (opt.at() >= last) { stop(); return; }
+      run.timer = setTimeout(function () {
+        if (!run.on) return;
+        if (!run.step || !run.step()) run.on = false; // 図が描き直されていれば、新しいほうのバーが進める
+      }, Math.max(2000, Math.min(6000, 1200 + String(opt.text(Math.max(0, opt.at())) || '').length * 60)));
+    }
+    run.step = function () {
+      if (!bar.isConnected) return false;
+      if (editing()) { stop(); return true; }
+      move(opt.at() + 1);
+      run.wait();
+      return true;
+    };
+    run.wait = wait;
+    function sync() {
+      var n = opt.at();
+      icon(play, run.on ? 'pause' : 'play', run.on ? '一時停止' : '再生');
+      prev.disabled = n < (container.closest('.slide') ? 1 : 0);
+      next.disabled = n >= last;
+      ticks.forEach(function (b, k) { b.classList.toggle('is-past', k <= n); if (k === n) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+      num.textContent = (n + 1) + ' / ' + opt.count;
+    }
+    sync();
+    return { sync: sync, stop: stop };
+  }
+
+  /** スライドの段を、今の段から by だけ動かす (再生バーと → キーで、同じ段を使う) */
+  function slideBy(by) { if (by && Deck && Deck.goto) Deck.goto(Deck.index, Math.max(0, Deck.step + by)); }
 
   /** steps の on を読む: 「a->b」は線、ほかは箱 */
   function targets(on) {
@@ -280,7 +362,7 @@
   window.JhFigures = window.JhFigures || {};
   window.JhFigures.kit = {
     s: s, h: h, fmt: fmt, textWidth: textWidth, isPrint: IS_PRINT, inDoc: IN_DOC, readData: readData, track: track, editing: editing, instances: instances,
-    addStepMarkers: addStepMarkers, onSlideState: onSlideState, Panel: Panel, Notes: Notes, editable: editable, targets: targets, autoLayout: autoLayout, bounds: bounds,
+    addStepMarkers: addStepMarkers, onSlideState: onSlideState, Panel: Panel, Notes: Notes, Player: Player, Tag: Tag, changes: changes, slideBy: slideBy, editable: editable, targets: targets, autoLayout: autoLayout, bounds: bounds,
   };
 
   // Esc: 表示中のスライドで選んでいる図があれば、先に選択を外す (エンジンの一覧表示より優先)

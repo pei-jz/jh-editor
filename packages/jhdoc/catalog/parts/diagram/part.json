@@ -138,6 +138,20 @@
           "accent": {
             "type": "boolean"
           },
+          "state": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "wait",
+              "active",
+              "done",
+              "error"
+            ]
+          },
           "at": {
             "type": "array",
             "minItems": 2,
@@ -235,7 +249,8 @@
             "type": "string",
             "enum": [
               "inside",
-              "outside"
+              "outside",
+              "loop"
             ]
           }
         },
@@ -266,6 +281,38 @@
           "text": {
             "type": "string",
             "minLength": 1
+          },
+          "round": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12
+          },
+          "set": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 16
+                },
+                "tone": {
+                  "type": "string",
+                  "enum": [
+                    "wait",
+                    "active",
+                    "done",
+                    "error"
+                  ]
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
@@ -276,10 +323,10 @@
     }
   },
   "guide": {
-    "use": "箱と線の図。システムの構成・つながり、画面の移り変わり、状態の移り変わり、処理の流れは全部これで描く。箱の並びは線の向きから自動で決まる。順番を説明するときは steps に { on: user->web, text: 説明 } を順に書くと、線に番号が付き、図の下に同じ番号の説明が並ぶ。説明したい流れが 2 つ以上あるときは、steps の代わりに flows に { label, steps } を並べる (読む人がボタンで選ぶ)。囲み (利用者の PC・外部など) は groups に箱の id を書く。中に図を持つ箱は children に書く (押すと中の図に替わる)。view: 3d で、囲みが床、箱が立体の図になる (どこで動き、どの線が外へ出るかを見せたいとき)",
+    "use": "箱と線の図。システムの構成・つながり、画面の移り変わり、状態の移り変わり、処理の流れは全部これで描く。箱の並びは線の向きから自動で決まる。順番を説明するときは steps に { on: user->web, text: 説明 } を順に書くと、線に番号が付き、図の下に同じ番号の説明が並ぶ。説明したい流れが 2 つ以上あるときは、steps の代わりに flows に { label, steps } を並べる (読む人がボタンで選ぶ)。囲み (利用者の PC・外部など) は groups に箱の id を書く。繰り返しは groups に { kind: loop, label: 明細の件数分, nodes: [繰り返す箱の id...] } を書く (点線の枠で囲み、条件の札を戻りの線に載せる。終わりの箱から始めの箱へ戻る線も edges に書く。枠は入れ子にできる)。steps が 2 つ以上あれば、図の下に再生ボタンが付く。進むにつれて変わる状態は、箱に初めの state を書き、steps に set: { 箱の id: { state: 受付済, tone: active } } と、その時点で変わるものだけを書く (箱の色と文字が変わる)。中に図を持つ箱は children に書く (押すと中の図に替わる)。view: 3d で、囲みが床、箱が立体の図になる (どこで動き、どの線が外へ出るかを見せたいとき)",
     "avoid": "順番だけで枝分かれのない並び (flow)。担当者ごとに分かれる業務の流れ (swimlane)。1 往復ずつのやり取り (seq-diagram)。表の列の関係 (er-diagram)",
-    "limits": "1 つの階層の箱は 12 個まで (多ければ children に分ける)。線の label は 8 文字くらいまで (長い説明は steps の text に書く)。flows は 4 つまで",
-    "keys": "nodes[]: id, label, sub (名前の下の小さい字), text (押すと出る説明), kind (user 人 / screen 画面 / db 保存先 / queue 待ち行列 / ext 外部 / dev 開発中 / start / end), icon, accent (主役の箱 1 つ), at [列, 行], children { nodes, edges, groups }。at は、自動の並びが合わないときだけ、全部の箱に書く (0 から数える。0.5 刻みでもよい)。edges[]: from, to, label, style (solid / dashed), both (両向き)。groups[]: label, nodes [id...], kind (outside で外部の見た目)。steps[]: on (線は「from->to」、箱は id。複数なら並べる), text"
+    "limits": "1 つの階層の箱は 12 個まで (多ければ children に分ける)。線の label は 8 文字くらいまで (長い説明は steps の text に書く)。flows は 4 つまで。state は 8 文字くらいまで。繰り返しの入れ子は 2 段まで",
+    "keys": "nodes[]: id, label, sub (名前の下の小さい字), text (押すと出る説明), kind (user 人 / screen 画面 / db 保存先 / queue 待ち行列 / ext 外部 / dev 開発中 / start / end), icon, accent (主役の箱 1 つ), state (初めの状態), tone (wait 待ち = 省略時 / active 処理中 / done 完了 / error 失敗), at [列, 行], children { nodes, edges, groups }。at は、自動の並びが合わないときだけ、全部の箱に書く (0 から数える。0.5 刻みでもよい)。edges[]: from, to, label, style (solid / dashed), both (両向き)。groups[]: label, nodes [id...], kind (outside で外部の見た目、loop で繰り返し。loop の label は条件で、必ず書く)。steps[]: on (線は「from->to」、箱は id。複数なら並べる), text, set (状態の変化), round (繰り返しの何回目か。2/3 など。札に添える)"
   },
   "dataPanel": true
 }

@@ -43,6 +43,23 @@
                 "async",
                 "return"
               ]
+            },
+            "loop": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              ]
             }
           },
           "required": [
@@ -67,10 +84,10 @@
     "additionalProperties": false
   },
   "guide": {
-    "use": "やり取りの順番 (誰が誰に、何を、何番目に)。番号は自動で付く。text を書くと、図の下に同じ番号の説明が並ぶ。スライドでは 1 本ずつ出る (reveal: none で全部を最初から出す)",
+    "use": "やり取りの順番 (誰が誰に、何を、何番目に)。番号は自動で付く。text を書くと、図の下に同じ番号の説明が並ぶ。スライドでは 1 本ずつ出る (reveal: none で全部を最初から出す)。繰り返すやり取りには、その全部に同じ loop: 明細の件数分 (条件) を書く。続いているものが 1 つの枠で囲まれる。二重なら loop: [外側の条件, 内側の条件]。図の下の再生ボタンで、1 本ずつ順に見せられる",
     "avoid": "枝分かれ (diagram・swimlane)",
     "limits": "8 本まで。登場者は 5 つまで",
-    "keys": "participants [名前...]。messages[]: from, to (participants の名前), label, text, type (sync / async / return 返事)"
+    "keys": "participants [名前...]。messages[]: from, to (participants の名前), label, text, type (sync / async / return 返事), loop (繰り返しの条件)"
   },
   "dataPanel": true
 }

@@ -29,11 +29,26 @@ const VISUAL = new Set(['diagram', 'er-diagram', 'seq-diagram', 'swimlane', 'flo
 const FIGURE = new Set(['diagram', 'er-diagram', 'seq-diagram', 'swimlane', 'flow', 'timeline', 'chart', 'stats', 'layers', 'compare', 'image']);
 const FIGURE_GAP = 1200; // 図がないまま続く文の目安 (表・カードの中の文も数える)。読むのに 2〜3 分
 const CELL_CHARS = 30; // これより長いセルは、語ではなく文
+const COUNTED = /\d+\s*(件|個|つ|項目|本|点|人|%|ファイル|モジュール)|[^\d.:]\s\d+(?=\s*(\(|（|\/|、|$))/; // 「指摘 8」「健全 6 件」のような数
 const CODE_SPANS = 3; // 1 つの文章の中の `code` の目安
 
 const strings = (v) => (typeof v === 'string' ? [v] : typeof v === 'number' ? [String(v)] : Array.isArray(v) ? v.flatMap(strings)
   : v && typeof v === 'object' ? Object.entries(v).filter(([k]) => k !== 'id').flatMap(([, x]) => strings(x)) : []);
 const plain = (s) => String(s).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]+)\]\{[^}]*\}/g, '$1').replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim();
+
+/**
+ * 1 つの箱から枝を出して、件数を書いただけの図か。つながりも順番もないので、図で見せる意味がない
+ * (図がないと言われて、警告を消すためだけに足されることが多い)
+ */
+function countsOnly(b) {
+  if (b.part !== 'diagram' || b.steps || b.flows || (b.groups || []).length) return false;
+  const nodes = b.nodes || [], edges = b.edges || [];
+  if (nodes.length < 3 || edges.length !== nodes.length - 1 || nodes.some((n) => n.children)) return false;
+  const root = edges[0].from, leaves = new Set(edges.map((e) => e.to));
+  if (edges.some((e) => e.from !== root || e.label) || leaves.size !== edges.length || leaves.has(root)) return false;
+  const counted = nodes.filter((n) => leaves.has(n.id) && COUNTED.test([n.label, n.sub, n.text].filter(Boolean).join(' ')));
+  return counted.length * 2 > leaves.size;
+}
 
 /** ブロックが持つ読ませる文 (記法は残す) */
 function proseOf(b) {
@@ -124,6 +139,21 @@ export function skim(doc, catalog) {
   }
   wall();
 
+  // ---- 図として働いていない図 -------------------------------------------------------
+  const isFigure = (b) => FIGURE.has(b.part) && !countsOnly(b);
+  for (const { b } of open) {
+    if (countsOnly(b)) add('count-diagram', `図「${plain(b.caption || b.id)}」は、件数を枝に分けて並べただけです。件数は stats (1〜4 個) か chart の hbar で見せてください。図 (diagram) は、どこからどこへ・どの順で・どこで起きるかを見せるときに使います`, b.id);
+    if (b.part !== 'diagram' && b.part !== 'swimlane') continue;
+    const bare = (b.nodes || []).filter((n) => !n.label && n.kind !== 'start' && n.kind !== 'end');
+    if (bare.length) add('unnamed-box', `図「${plain(b.caption || b.id)}」の箱に名前 (label) がなく、id がそのまま出ます: ${bare.map((n) => n.id).join(', ')}`, b.id);
+  }
+
+  // ---- 手で書いた章番号: 自動の番号と二重になる -------------------------------------------
+  if (isDoc && doc.theme?.style?.numbering !== 'none') {
+    const typed = open.filter(({ b }) => b.part === 'section' && b.numbered !== false && /^\s*(第\s*\d+\s*[章節]|\d+(\.\d+)*\s*[.．、)）](\s+|(?=[^\x00-\x7F])))/.test(plain(b.title)));
+    if (typed.length) add('numbered-title', `章の題に番号が書かれています (${typed.map((x) => x.b.id).join(', ')})。番号は自動で付くので「2 1. …」のように二重になります。題から番号を消してください`, typed[0].b.id);
+  }
+
   // ---- 図がないまま続く: 表やカードに分けてあっても、文字を読ませ続けることは同じ -----------------
   if (isDoc) {
     let gap = 0, heads = [], at = null;
@@ -135,7 +165,7 @@ export function skim(doc, catalog) {
       gap = 0; heads = []; at = null;
     };
     for (const { b, chars } of open) {
-      if (FIGURE.has(b.part)) { flat(); continue; }
+      if (isFigure(b)) { flat(); continue; }
       if (b.part === 'section' && b.title) heads.push(plain(b.title));
       if (chars) { gap += chars; at = at || b.id; }
     }
@@ -183,7 +213,7 @@ export function skim(doc, catalog) {
       chars: total,
       folded: all.filter((x) => x.folded).reduce((n, x) => n + length(x.b.hidden ? [] : proseOf(x.b)), 0),
       visuals: open.filter((x) => VISUAL.has(x.b.part)).length,
-      figures: open.filter((x) => FIGURE.has(x.b.part)).length,
+      figures: open.filter((x) => FIGURE.has(x.b.part) && !countsOnly(x.b)).length,
       callouts: callouts.length,
       sections: groups.map((g) => ({ id: g.b.id, chars: charsIn.get(g.b), ...(proofs.has(g.b) ? { proof: true } : {}) })),
     },

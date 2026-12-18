@@ -136,6 +136,117 @@ describe('番号と説明を添える図', () => {
   });
 });
 
+describe('繰り返し (loop) の枠', () => {
+  const num = (e, k) => Number(e.getAttribute(k));
+  const rect = (e) => ({ x: num(e, 'x'), y: num(e, 'y'), x2: num(e, 'x') + num(e, 'width'), y2: num(e, 'y') + num(e, 'height') });
+  const inside = (a, b) => a.x >= b.x && a.y >= b.y && a.x2 <= b.x2 && a.y2 <= b.y2;
+  const apart = (a, b) => a.x2 <= b.x || b.x2 <= a.x || a.y2 <= b.y || b.y2 <= a.y;
+  const box = (el, id) => rect(el.querySelector(`.dg-node[data-id="${id}"] > .dg-shape`));
+  const frames = (el) => [...el.querySelectorAll('.dg-group.is-loop > rect')].map(rect);
+  const path = (el, i) => { // 角の点と行き先 (丸めた角は、曲がる点で読む)
+    const n = el.querySelector(`.dg-edge[data-idx="${i}"] .dg-edge-line`).getAttribute('d').match(/-?\d+(\.\d+)?/g).map(Number);
+    return { x: Math.min(...n.filter((_, k) => k % 2 === 0)), x2: Math.max(...n.filter((_, k) => k % 2 === 0)), y: Math.min(...n.filter((_, k) => k % 2)), y2: Math.max(...n.filter((_, k) => k % 2)) };
+  };
+  const nodes = ['o', 'r', 'c', 's', 'e'].map((id) => ({ id, label: id }));
+  const chain = [{ from: 'o', to: 'r' }, { from: 'r', to: 'c' }, { from: 'c', to: 's' }, { from: 's', to: 'e' }];
+  it.each(['LR', 'TB'])('二重でも、箱も戻りの線も自分の枠の内側に収まる (%s)', (direction) => {
+    const el = run({ id: 'd', part: 'diagram', direction, nodes, edges: [...chain, { from: 'c', to: 'r', label: '次の明細' }, { from: 's', to: 'o' }],
+      groups: [{ kind: 'loop', label: '明細の件数分', nodes: ['r', 'c'] }, { kind: 'loop', label: '受注の件数分', nodes: ['o', 'r', 'c', 's'] }] });
+    const [outer, inner] = frames(el);
+    expect(inside(inner, outer)).toBe(true);
+    for (const id of ['r', 'c']) expect(inside(box(el, id), inner), id).toBe(true);
+    for (const id of ['o', 's']) { expect(inside(box(el, id), outer), id).toBe(true); expect(apart(box(el, id), inner), id).toBe(true); }
+    expect(apart(box(el, 'e'), outer)).toBe(true);
+    expect(inside(path(el, 4), inner)).toBe(true);
+    expect(inside(path(el, 5), outer)).toBe(true);
+    expect([...el.querySelectorAll('.dg-loop-tag text')].map((t) => t.textContent).sort()).toEqual(['受注の件数分', '明細の件数分'].sort());
+    expect(el.innerHTML).not.toMatch(/NaN|Infinity|undefined/);
+  });
+  it('枝分かれした先の関係のない箱は、枠の外へ出す', () => {
+    const el = run({ id: 'd', part: 'diagram', nodes: [...nodes, { id: 'x', label: '通知' }], edges: [...chain, { from: 's', to: 'r' }, { from: 'c', to: 'x' }], groups: [{ kind: 'loop', label: '件数分', nodes: ['r', 'c', 's'] }] });
+    expect(apart(box(el, 'x'), frames(el)[0])).toBe(true);
+  });
+  it('戻りの線がない 1 つの箱の繰り返しにも、札の入る枠を付ける', () => {
+    const el = run({ id: 'd', part: 'diagram', nodes, edges: chain, groups: [{ kind: 'loop', label: 'とても長い繰り返しの条件', nodes: ['c'] }] });
+    const tag = rect(el.querySelector('.dg-loop-tag rect')), f = frames(el)[0];
+    expect(tag.x >= f.x && tag.x2 <= f.x2).toBe(true);
+  });
+  it('条件のない繰り返し・一部だけ重なる囲み・立体の図での繰り返しを誤りにする', () => {
+    const d = (data) => errors({ id: 'd', part: 'diagram', nodes, edges: chain, ...data });
+    expect(d({ groups: [{ kind: 'loop', nodes: ['r'] }] })).toContain('label がありません');
+    expect(d({ groups: [{ kind: 'loop', label: 'a', nodes: ['r', 'c'] }, { label: 'b', nodes: ['c', 's'] }] })).toContain('一部だけ重なっています');
+    expect(d({ groups: [{ kind: 'loop', label: 'a', nodes: ['r', 'c'] }, { label: 'b', nodes: ['r', 'c', 's'] }] })).toBe('');
+    expect(d({ view: '3d', groups: [{ kind: 'loop', label: 'a', nodes: ['r'] }] })).toContain('view: 3d では描けません');
+  });
+  it('やり取りの図は、同じ loop が続く所を 1 つの枠にし、並びで書けば入れ子にする', () => {
+    const m = (loop) => ({ from: 'A', to: 'B', label: 'x', ...(loop ? { loop } : {}) });
+    const el = run({ id: 'q', part: 'seq-diagram', participants: ['A', 'B'], messages: [m(), m('受注'), m(['受注', '明細']), m(['受注', '明細']), m('受注'), m(), m('受注')] });
+    expect([...el.querySelectorAll('.dg-loop-tag text')].map((t) => t.textContent)).toEqual(['受注', '明細', '受注']);
+    const [outer, inner, again] = frames(el);
+    expect(inside(inner, outer)).toBe(true);
+    expect(apart(outer, again)).toBe(true);
+  });
+});
+
+describe('再生と状態の変化', () => {
+  const nodes = [{ id: 'a', label: 'A', state: '待機' }, { id: 'b', label: 'B' }], edges = [{ from: 'a', to: 'b' }, { from: 'b', to: 'a' }];
+  const steps = [
+    { on: 'a->b', text: '送る', round: '1/2', set: { a: { state: '送信済' }, b: { state: '受付', tone: 'active' } } },
+    { on: 'a->b', text: 'もう一度', round: '2/2' },
+    { on: 'b->a', text: '返す', set: { b: { state: '完了', tone: 'done' } } },
+  ];
+  const data = { id: 'd', part: 'diagram', nodes, edges, steps, groups: [{ kind: 'loop', label: '2 回', nodes: ['b'] }] };
+  const states = (el) => [...el.querySelectorAll('.fl-state')].map((t) => t.textContent);
+  const button = (el, name) => el.querySelector(`.fl-player button[aria-label="${name}"]`);
+  it('状態は初めの状態に変化を重ねて出し、どの段へ飛んでも、戻っても同じになる', () => {
+    const el = run(data);
+    expect(states(el)).toEqual(['待機', '']);
+    button(el, '3 番目へ').click();
+    expect(states(el)).toEqual(['送信済', '完了']);
+    expect(el.querySelector('[data-id="b"]').classList.contains('tone-done')).toBe(true);
+    button(el, '前へ').click();
+    expect(states(el)).toEqual(['送信済', '受付']);
+    expect(el.querySelector('.dg-loop-tag text').textContent).toBe('2 回  2/2');
+    button(el, '1 番目へ').click(); button(el, '前へ').click();
+    expect(states(el)).toEqual(['待機', '']);
+    expect(el.querySelector('.fl-count').textContent).toBe('0 / 3');
+  });
+  it('自分からは動かず、押すと最後まで進んで止まる。途中で止められる', async () => {
+    const el = run(data), w = el.ownerDocument.defaultView, timers = [];
+    w.setTimeout = (fn) => timers.push(fn); w.clearTimeout = () => { timers.length = 0; };
+    const tick = () => timers.splice(0).forEach((fn) => fn()), count = () => el.querySelector('.fl-count').textContent;
+    expect(count()).toBe('0 / 3');
+    button(el, '再生').click(); tick();
+    expect(count()).toBe('2 / 3');
+    button(el, '一時停止').click(); tick();
+    expect(count()).toBe('2 / 3');
+    button(el, '再生').click(); tick();
+    expect(count()).toBe('3 / 3');
+    expect(button(el, '再生')).not.toBeNull();
+  });
+  it('紙には最後の状態と、変化の文を出し、印刷が終わると初めに戻す', () => {
+    const el = run(data), w = el.ownerDocument.defaultView;
+    w.dispatchEvent(new w.Event('beforeprint'));
+    expect(states(el)).toEqual(['送信済', '完了']);
+    expect(el.querySelector('.fl-changes').textContent).toBe('A: 待機 → 送信済B: 受付');
+    w.dispatchEvent(new w.Event('afterprint'));
+    expect(states(el)).toEqual(['待機', '']);
+  });
+  it('説明が 1 つだけの図には再生バーを付けない。やり取りの図は 1 本ずつ送れる', () => {
+    expect(run({ ...data, steps: [steps[0]] }).querySelector('.fl-player')).toBeNull();
+    const q = run({ id: 'q', part: 'seq-diagram', participants: ['A', 'B'], messages: [{ from: 'A', to: 'B', label: '1' }, { from: 'B', to: 'A', label: '2' }] });
+    button(q, '次へ').click(); button(q, '次へ').click();
+    expect([...q.querySelectorAll('.seq-msg')].map((g) => g.classList.contains('is-focus'))).toEqual([false, true]);
+  });
+  it('状態の変化が指す箱を調べる', () => {
+    const bad = (set, more = {}) => errors({ ...data, ...more, steps: [{ text: 'x', set }] });
+    expect(bad({ zzz: { state: 'x' } })).toContain('set の箱がありません: zzz');
+    expect(bad({ a: { state: 'x', tone: 'pink' } })).not.toBe('');
+    expect(bad({ a: { state: 'x' } }, { view: '3d', groups: [] })).toContain('状態 (state・set) を描けません');
+    expect(bad({ s: { state: 'x' } }, { nodes: [...nodes, { id: 's', kind: 'start' }] })).toContain('状態を出せません');
+  });
+});
+
 describe('中に図を持つ図 (children) と拡大', () => {
   const data = {
     direction: 'TB',

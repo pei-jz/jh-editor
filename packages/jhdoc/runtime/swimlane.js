@@ -223,9 +223,12 @@
       var t = kit.targets(st.on);
       return { text: st.text, field: 'steps.' + i + '.text', ids: t.nodes.concat([].concat.apply([], t.edges)), edges: t.edges };
     });
-    var chosen = null;
-    var notes = steps.length ? kit.Notes(container, steps, function (i) { show(chosen === steps[i] ? null : steps[i]); }) : null;
+    var chosen = null, now = null;
+    var notes = steps.length ? kit.Notes(container, steps, function (i) { player.stop(); show(chosen === steps[i] ? null : steps[i]); }) : null;
+    var player = kit.Player(container, {}, { count: steps.length, at: function () { return steps.indexOf(chosen); }, text: function (i) { return steps[i].text; }, go: go });
+    if (notes) container.appendChild(notes.el); // 再生バーを説明の上に置く
     var panel = kit.Panel(container, function () { show(null); });
+    function go(i) { if (now) kit.slideBy(i - now()); else show(i < 0 ? null : steps[i]); }
     /** what: 説明か、箱。なければ null */
     function show(what) {
       chosen = what;
@@ -245,6 +248,7 @@
         nodeEls[id].classList.toggle('is-selected', !!node && id === node.id);
       });
       if (notes) notes.mark(steps.indexOf(what));
+      player.sync();
       if (node && node.text) panel.show(node.label || node.id, node.text);
     }
     function pick(ev) {
@@ -252,14 +256,15 @@
       var g = ev.target.closest('.sl-node'), n = g && L.byId[g.getAttribute('data-id')];
       if (!n && chosen == null) return;
       ev.stopPropagation();
+      player.stop();
       show(n && chosen !== n ? n : null);
     }
     svg.addEventListener('click', pick);
     svg.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(ev); } });
     kit.instances.push({ container: container, reset: function () { if (chosen == null) return false; show(null); return true; } });
     if (container.closest('.slide') && steps.length > 1 && !kit.isPrint) {
-      var now = kit.addStepMarkers(container, steps.length - 1);
-      kit.onSlideState(container, function () { show(steps[now()]); }, function () { show(null); });
+      now = kit.addStepMarkers(container, steps.length - 1);
+      kit.onSlideState(container, function () { show(steps[now()]); }, function () { player.stop(); show(null); });
       show(steps[0]);
     }
     if (window.JhZoom) window.JhZoom(svg, container, { grow: true });

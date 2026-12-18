@@ -11,6 +11,32 @@ const sec = (id, children, extra = {}) => ({ id, part: 'section', title: id, chi
 const text = (id, t) => ({ id, part: 'text', text: t });
 const codes = (doc) => skim(doc, catalog).issues.map((x) => x.code);
 
+describe('図と題の使い方', () => {
+  const star = (labels) => ({ id: 'd', part: 'diagram', nodes: [{ id: 'r', label: '結果' }, ...labels.map((label, i) => ({ id: `n${i}`, label }))], edges: labels.map((_, i) => ({ from: 'r', to: `n${i}` })) });
+  const inDoc = (b, title = 'a') => make([sec('a', [b, text('t', long)], { lead: 'x', title })], { points: [{ text: 'p', at: 'a' }] });
+  const issues = (b, title) => codes(inDoc(b, title)).filter((c) => c !== 'no-keypoints');
+  it('件数を枝に分けただけの図を知らせ、図の数に入れない', () => {
+    const d = star(['要修正 2 件', '持ち越し 6', '健全 6 / 全部']);
+    expect(issues(d)).toEqual(['count-diagram']);
+    expect(skim(inDoc(d), catalog).weight.figures).toBe(0);
+    const walls = make([sec('a', Array.from({ length: 4 }, (_, i) => [text(`t${i}`, long + long), { ...d, id: `d${i}` }]).flat(), { lead: 'x' })]);
+    expect(codes(walls)).toContain('no-figure'); // 足しても、図がないという指摘は消えない
+  });
+  it('つながりを見せる図には言わない', () => {
+    expect(issues(star(['注文画面', '在庫', '通知']))).toEqual([]);
+    expect(issues({ ...star(['2 件', '3 件']), steps: [{ on: 'r->n0', text: '送る' }] })).toEqual([]);
+    const chain = star(['2 件', '3 件']); chain.edges[1] = { from: 'n0', to: 'n1' };
+    expect(issues(chain)).toEqual([]);
+  });
+  it('名前のない箱と、手で書いた章番号を知らせる', () => {
+    expect(issues({ id: 'd', part: 'diagram', nodes: [{ id: 'root' }, { id: 's', kind: 'start' }], edges: [] })).toEqual(['unnamed-box']);
+    for (const t of ['1. 目的', '第 2 章 設計', '3）範囲', '1.2. 内訳']) expect(issues(text('u', 'x'), t), t).toEqual(['numbered-title']);
+    for (const t of ['3 つの原因', '2.5 の新機能', '3.x 系への移行', '10 分で分かる']) expect(issues(text('u', 'x'), t), t).toEqual([]);
+    const none = inDoc(text('u', 'x'), '1. 目的'); none.theme.style = { numbering: 'none' };
+    expect(codes(none)).not.toContain('numbered-title');
+  });
+});
+
 describe('重点', () => {
   it('要点・一言・根拠がそろった文書には、何も言わない', () => {
     const doc = make([{ id: 'kp', part: 'keypoints' }, sec('a', [text('t', long)], { lead: '結論' })], { points: [{ text: '言い切る', at: 'a' }] });

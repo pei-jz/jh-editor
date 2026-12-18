@@ -35,10 +35,29 @@
 .dg-group.is-outside rect { fill: none; stroke: color-mix(in srgb, var(--muted) 60%, var(--bg)); stroke-width: 1.2; stroke-dasharray: 6 4; }
 .dg-group-label { font-size: 12px; font-weight: 700; fill: var(--muted); }
 
+/* 繰り返し (loop): 点線の枠と、条件を書いた札 */
+.dg-group.is-loop > rect { fill: none; stroke: var(--accent); stroke-width: 1.3; stroke-dasharray: 5 4; }
+.dg-group.is-hidden { visibility: hidden; }
+.dg-loop-tag { pointer-events: none; }
+.dg-loop-tag rect, .dg-group.is-loop .dg-loop-tag rect { fill: var(--accent); stroke: none; }
+.dg-loop-tag text { font-size: 12px; font-weight: 700; fill: var(--on-accent); text-anchor: middle; white-space: pre; }
+/* 箱の状態: 文字と色で示す */
+.dg-node.tone-wait { --tone: var(--muted); }
+.dg-node.tone-active { --tone: var(--accent); }
+.dg-node.tone-done { --tone: var(--success); }
+.dg-node.tone-error { --tone: var(--danger); }
+.dg-node:is(.tone-wait, .tone-active, .tone-done, .tone-error) > .dg-shape { fill: color-mix(in srgb, var(--tone) 13%, var(--bg)); stroke: var(--tone); stroke-width: 1.6; transition: fill .3s, stroke .3s; }
+.dg-node.is-focus:is(.tone-wait, .tone-active, .tone-done, .tone-error) > .dg-shape { stroke-width: 2.6; }
+/* ほかの所を説明しているあいだも、状態は読めるようにする */
+.dg.has-focus .dg-svg .dg-node:is(.tone-wait, .tone-active, .tone-done, .tone-error):not(.is-focus) { opacity: .7; }
+.fl-state { font-size: 12.5px; font-weight: 700; fill: color-mix(in srgb, var(--tone, var(--muted)) 88%, var(--fg)); text-anchor: middle; }
+.fl-state.is-left { text-anchor: start; }
+
 /* ---- 線と番号 ---------------------------------------------------------- */
 .dg-edge-line { fill: none; stroke: color-mix(in srgb, var(--muted) 75%, var(--bg)); stroke-width: 1.5; transition: stroke .2s; }
 .dg-edge.is-dashed .dg-edge-line { stroke-dasharray: 5 4; }
 .dg-edge-hit { fill: none; stroke: transparent; stroke-width: 18; pointer-events: stroke; }
+.dg-edge.is-back .dg-edge-line { stroke: var(--accent); stroke-width: 2; }
 .dg-arrow-n { fill: color-mix(in srgb, var(--muted) 85%, var(--bg)); }
 .dg-arrow-a { fill: var(--accent); }
 .dg-edge-label { font-size: 12px; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
@@ -65,10 +84,29 @@
 .fl-picks button:hover { color: var(--fg); }
 .fl-picks button[aria-pressed="true"] { font-weight: 700; color: var(--accent); border-bottom-color: var(--accent); }
 .fl-picks button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.fl-paper { display: none; }
-.jh-doc :is(.fl-list, .fl-picks, .fl-crumbs) { font-size: .92em; }
+.fl-paper, .fl-changes { display: none; }
+/* 再生バー: 前へ・再生・次へ・位置 */
+.fl-player { display: flex; align-items: center; gap: .35em; margin-top: .6em; font-size: 26px; }
+.fl-player button { flex: none; display: grid; place-items: center; width: 2.2em; height: 2.2em; padding: 0; border: 1px solid var(--border); border-radius: 6px; font: inherit; color: var(--fg); background: none; cursor: pointer; }
+.fl-player button:hover:not(:disabled) { border-color: var(--accent); }
+.fl-player button:disabled { opacity: .35; cursor: default; }
+.fl-player button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fl-player svg { width: 1em; height: 1em; fill: currentColor; }
+.fl-player .fl-play { border-color: var(--accent); border-radius: 50%; color: var(--on-accent); background: var(--accent); }
+.fl-player .fl-track { flex: 1; display: flex; gap: .25em; margin: 0 .5em; }
+.fl-player .fl-track button { position: relative; flex: 1; width: auto; min-width: 0; height: 1.6em; border: 0; }
+.fl-track button::after { content: ""; position: absolute; inset: calc(50% - .15em) 0; border-radius: .15em; background: var(--border); }
+.fl-track button:hover::after { background: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.fl-track button.is-past::after { background: var(--accent); }
+.fl-count { font-size: .9em; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+.jh-doc :is(.fl-list, .fl-picks, .fl-crumbs, .fl-player) { font-size: .92em; }
 @media (max-width: 560px) { .fl-list { grid-template-columns: 1fr; } }
 @media print {
+  .fl-level { animation: none !important; } /* 印刷の直前に描き直した図が、現れる途中 (透明) のまま紙に出ないように */
+  .fl-player { display: none; }
+  .fl-changes { display: inline; margin-left: .8em; font-size: .9em; color: var(--muted); }
+  .fl-changes > span { display: inline-block; margin-right: .8em; }
+  .fl-list:has(.fl-changes) { grid-template-columns: 1fr; }
   .fl-pulse { display: none !important; }
   .jh-doc .fl-paper { display: block; margin-top: .6em; font-size: .92em; }
   .fl-paper ol { margin: 0 0 .5em; padding-left: 1.8em; }

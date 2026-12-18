@@ -38,11 +38,25 @@ export const EMPHASIS = {
     '決めたことと理由': 'card か table を 1 件 1 行',
     '変える前と後': 'compare。コードの変更は code (diff: true)',
     '条件・設定値・前提': '2 列の table。多ければ filter: true',
-    '点検・レビューの結果': '件数と重さは stats か chart の hbar、どこに穴があるかは diagram か layers の印、指摘は 1 件 1 行の短い table (重さ・何が・直し方)、根拠のファイルと行は more',
+    '点検・レビューの結果': 'ひな形 review。件数と重さは stats か chart の hbar (diagram の枝に件数を書かない)、一番重い指摘がどこを通って起きるかは diagram か seq-diagram、指摘は 1 件 1 行の短い table (重さ・何が・直し方)、根拠のファイルと行は more',
     '誰が・いつまでに': 'checklist (owner・due)。進み具合は table に [済み]{.ok} の印',
   },
   limits: '文だけを 400 文字より長く続けない。図 (diagram・chart・stats・compare など) がないまま 1200 文字より長く続けない (表の中の文も数える)。3 列以上の表のセルは 30 文字まで。1 つの文章に `code` は 3 つまで (ファイル名と行番号の一覧は 2 列の table か more へ)。要点の根拠でない章を、全体の 3 割より大きくしない',
 };
+
+/**
+ * create_doc が返す、最小の書き方。get_guide を読まずに (道具を絞るクライアントでは、読めずに) 書き始めた AI が、
+ * 部品の名前を当てずっぽうで試さないようにする
+ */
+export function quickGuide(catalog, type) {
+  const forbid = catalog.types[type]?.forbid || [];
+  return {
+    read: 'get_guide をまだ読んでいなければ、書く前に読む。部品の見本は get_guide の parts に名前を渡す。get_guide が使えないときは、ここにある部品だけで書く',
+    forms: EMPHASIS.forms,
+    parts: Object.fromEntries([...catalog.parts.values()].filter((p) => !p.custom && !forbid.includes(p.name) && p.guide?.keys).map((p) => [p.name, p.guide.keys])),
+    others: [...catalog.parts.values()].filter((p) => !p.custom && !forbid.includes(p.name) && !p.guide?.keys).map((p) => p.name),
+  };
+}
 
 export const GUIDE_RULES = [
   'データ (YAML) だけを書く。HTML・CSS・JS は書けない (文字に書いた <b> などは文字のまま出る)',
@@ -56,6 +70,7 @@ export const GUIDE_RULES = [
   '版番号・環境名など読む人が決める値は vars で宣言し、本文・コマンド・expect では {{name}} と書く (読む人が入れた値に置き換わる)',
   '読む人が選ぶ分かれ道 (公開の方法・OS など) は tabs にする。並べて両方を読ませない。同じ選択の tabs には同じ group を付ける',
   '図とグラフの caption には、題ではなく「何が分かるか」を言い切って書く (「注文の流れ」より「注文は在庫を確かめてから保存される」)。グラフは、それを示す所の名前を highlight に書く',
+  '図の箱には必ず label (箱に出る短い名前) を書く。text は押したときに出る説明で、書いただけでは見えない。章の番号は自動で付くので、題に「1.」と書かない',
   '図の箱の並びは自動に任せる。screenshot_doc で見て、線が混み合うときだけ at か、children での入れ子にする',
   '画像は assets に名前で登録し、部品からは名前で参照する (URL を直接書かない)',
   'テーマと見た目は、ユーザーに頼まれたときだけ変える (同じフォルダの資料とそろう)。変えるのは theme (base・style・tokens) だけ。tokens は色・フォント・長さだけ。組織の見た目は create_theme で自作テーマにする',

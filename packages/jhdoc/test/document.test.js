@@ -119,6 +119,12 @@ describe('図の中の参照 (check.js)', () => {
     expect(errorsOf(deck([{ id: 'd', part: 'diagram', ...two, steps: [{ text: 'x' }], flows: [{ label: 'f', steps: [{ text: 'x' }] }] }]))[0].message).toContain('steps と flows は両方書けません');
   });
 
+  it('diagram: text だけで label のない箱を、図ごとに 1 つの誤りにする', () => {
+    const errs = errorsOf(deck([{ id: 'd', part: 'diagram', nodes: [{ id: 'root', text: '指摘 8 件' }, { id: 'fix', text: '直す' }, { id: 's', kind: 'start', text: '始まり' }], edges: [] }]));
+    expect(errs).toHaveLength(1);
+    expect(errs[0].message).toContain('label がない箱があります: root, fix。');
+  });
+
   it('diagram: 位置 (at) は全部の箱に書き、囲みが重ならないようにする', () => {
     const at = (nodes, groups = []) => errorsOf(deck([{ id: 'd', part: 'diagram', nodes, groups }])).map((e) => e.message).join('\n');
     expect(at([{ id: 'a', at: [0, 0] }, { id: 'b' }])).toContain('ない箱: b');

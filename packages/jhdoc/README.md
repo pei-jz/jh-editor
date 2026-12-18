@@ -62,6 +62,11 @@ AI からは MCP サーバー (`packages/jhdoc-mcp`) を通して使う。
   (箱と線の図は全部 `diagram`、層は `layers`、コマンドもコードも `code`、名前と値の組は 2 列の `table`)
 - キーの名前はどの部品でも同じ意味で使う: 題は `title`、並べる項目の名前は `label`、説明は `text`。図のデータも包まず、ブロックに直接書く
 - 図の説明は、どの図でも `steps: [{ on, text }]`。番号が付き、図の下に同じ番号の説明が並ぶ
+- 繰り返しは、`diagram` では `groups` の `kind: loop`、`seq-diagram` では繰り返すメッセージの全部に同じ `loop` (条件) を書く。
+  どちらも点線の枠と条件の札で描く。`diagram` の戻りの線は枠の内側を通る
+- 順を追う図 (`diagram`・`swimlane` の `steps` が 2 つ以上、`seq-diagram`) には再生バーが付く。自分からは動き出さず、スライドでは → キーと同じ段を動かす
+- 状態の変化は `diagram` の `steps[].set` に、その時点で変わる箱だけを書く (`{ 箱の id: { state, tone } }`)。前の状態に重ねて計算するので、どの段へ飛んでも同じ見た目になる。
+  紙には最後の状態の図と、「受付済 → 確定」の形の変化を出す
 - MCP の `patch_doc` は、AI が書きがちな似た名前 (`desc`・`detail`・`name`・`data:` など) を決まった名前に直してから書く (`src/tidy.js`)
 - `part.json` の `runtime` には、要るときだけ入れる実行部品を `{ "name": "iso", "when": { "view": "3d" } }` と書ける。
   `dataPanel: true` の部品は、エディタの「データ」で表の形で直せる
@@ -144,7 +149,7 @@ jh-editor は `.jhdoc` を JH Doc View (`src/modules/views/JhDocView.js`) で開
 
 ## ひな形・版・変更点・自作テーマ
 
-- **ひな形** (`blueprints/<id>.yaml`、仕様 15 章): design-doc / procedure / business-flow / checklist / explainer / architecture / proposal / progress-report。
+- **ひな形** (`blueprints/<id>.yaml`、仕様 15 章): design-doc / procedure / business-flow / checklist / explainer / architecture / review / proposal / progress-report。
   `{ id, label, type, style, use, rules, body }` で、body は placeholder 入りの骨組み。ワークスペースの `blueprints/` も読み、同じ id はそちらが優先する。
   `docFromBlueprint(bp, { title, ... })` で文書を作る (作った文書はひな形とつながりを持たない)
 - **版を上げる** (仕様 16.1, 16.2): `patchSource` の `{ op: 'bump' }` は、ほかの操作のあとに meta.version を進め、status を draft に戻し、

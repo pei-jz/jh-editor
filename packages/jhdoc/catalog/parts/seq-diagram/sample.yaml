@@ -7,3 +7,12 @@
     - { from: API, to: DB, label: 利用者を探す }
     - { from: DB, to: API, label: 利用者, type: return }
     - { from: API, to: ブラウザ, label: トークン, type: return, text: 1 時間で切れる }
+- id: sample-seq-loop
+  part: seq-diagram
+  caption: 明細ごとに在庫を確かめてから保存する
+  participants: [画面, API, DB]
+  messages:
+    - { from: 画面, to: API, label: 登録 }
+    - { from: API, to: DB, label: 在庫を確認, loop: 明細の件数分 }
+    - { from: DB, to: API, label: 在庫数, type: return, loop: 明細の件数分 }
+    - { from: API, to: 画面, label: 結果, type: return }

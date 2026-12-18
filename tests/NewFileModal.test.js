@@ -162,7 +162,7 @@ describe('NewFileModal', () => {
             expect([...overlay().querySelectorAll('.nf-jh-kind')].map((b) => b.dataset.kind)).toEqual(['document', 'work', 'slides']);
             expect(shapes()).toEqual(['', 'design-doc', 'architecture', 'business-flow', 'explainer']);
             $('[data-kind="work"]').click();
-            await vi.waitFor(() => expect(shapes()).toEqual(['', 'procedure', 'checklist']));
+            await vi.waitFor(() => expect(shapes()).toEqual(['', 'procedure', 'checklist', 'review']));
         }, 20000);
 
         it('asks for nothing without a request, and keeps what is typed when the pointer passes a card', async () => {

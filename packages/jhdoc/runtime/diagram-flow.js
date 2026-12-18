@@ -67,27 +67,73 @@
 
   function turn(data) { return Object.assign({}, data, { direction: data.direction === 'TB' ? 'LR' : 'TB' }); }
 
-  /** 囲みの中に、関係のない箱が入ってしまう並びなら、囲みごとの帯に分けて並べ直す */
-  function band(nodes, groups, tb, kit) {
-    var of = {}, size = function (n) { return tb ? n.w : n.h; }, at = function (n) { return tb ? n.x : n.y; };
-    groups.forEach(function (g, i) { (g.nodes || []).forEach(function (id) { of[id] = i; }); });
-    var mixed = groups.some(function (g, i) {
-      var b = kit.bounds(nodes.filter(function (n) { return of[n.id] === i; }));
-      return nodes.some(function (n) { return of[n.id] !== i && n.x < b[0] + b[2] + 20 && n.x + n.w > b[0] - 20 && n.y < b[1] + b[3] + 20 && n.y + n.h > b[1] - 36; });
+  /** 囲みを入れ子の木にする。同じ箱を囲むなら、繰り返し (loop) を内側にする */
+  function nest(groups, byId) {
+    var all = groups.map(function (g, i) {
+      return { g: g, i: i, loop: g.kind === 'loop', label: g.label || '', m: (g.nodes || []).map(function (id) { return byId[id]; }).filter(Boolean), kids: [], up: null, depth: 0 };
+    }).filter(function (f) { return f.m.length; });
+    function holds(a, b) { // a が b を含むか
+      if (a === b || !b.m.every(function (n) { return a.m.indexOf(n) >= 0; })) return false;
+      return a.m.length > b.m.length || (a.loop === b.loop ? a.i < b.i : b.loop);
+    }
+    all.forEach(function (f) {
+      var outer = all.filter(function (a) { return holds(a, f); });
+      f.depth = outer.length;
+      f.up = outer.filter(function (a) { return outer.every(function (b) { return a === b || holds(b, a); }); })[0] || null;
+      if (f.up) f.up.kids.push(f);
+    });
+    return all.sort(function (a, b) { return a.depth - b.depth || a.i - b.i; });
+  }
+
+  /**
+   * 囲みの中に、関係のない箱が入らないように並べ直す。内側の囲みから順に見る。
+   * 繰り返しの枠にかかる箱は枠の外へ押し出し、それでも重なるなら、囲みごとの帯に分ける
+   * ax: { M, C, half, move(箱, 横の位置の差), box(囲み) } 進む向きと横の向きでの位置
+   */
+  function settle(frames, nodes, tb, ax) {
+    if (!frames.length) return;
+    frames.forEach(function (f) { settle(f.kids, f.m, tb, ax); });
+    function loops(f) { return f.loop || f.kids.some(loops); }
+    function home(n) { return frames.filter(function (f) { return f.m.indexOf(n) >= 0; })[0]; }
+    function touches(n, b) { return ax.M(n)[0] < b.m1 + 6 && ax.M(n)[1] > b.m0 - 6; }
+    function inside(n, b) { return touches(n, b) && ax.C(n) - ax.half(n) < b.c1 + 6 && ax.C(n) + ax.half(n) > b.c0 - 6; }
+    frames.filter(function (f) { return f.loop; }).forEach(function (f) {
+      var b = ax.box(f), near = nodes.filter(function (n) { return !home(n) && touches(n, b); });
+      if (!near.some(function (n) { return inside(n, b); })) return;
+      var mid = f.m.reduce(function (t, n) { return t + ax.C(n); }, 0) / f.m.length;
+      [-1, 1].forEach(function (side) {
+        var edge = {};
+        near.filter(function (n) { return (ax.C(n) < mid ? -1 : 1) === side; }).sort(function (p, q) { return side * (ax.C(p) - ax.C(q)); }).forEach(function (n) {
+          var from = edge[n._rank] == null ? (side > 0 ? b.c1 : -b.c0) + 24 : edge[n._rank], at = side * ax.C(n) - ax.half(n);
+          if (at < from) { ax.move(n, side * (from - at)); at = from; }
+          edge[n._rank] = at + ax.half(n) * 2 + CROSS;
+        });
+      });
+    });
+    var boxes = frames.map(ax.box);
+    var mixed = frames.some(function (f, i) {
+      return nodes.some(function (n) { return f.m.indexOf(n) < 0 && inside(n, boxes[i]); })
+        || frames.some(function (g, k) { var a = boxes[i], b = boxes[k]; return k > i && (loops(f) || loops(g)) && a.m0 < b.m1 && b.m0 < a.m1 && a.c0 < b.c1 + 8 && b.c0 < a.c1 + 8; });
     });
     if (!mixed) return;
     var bands = {};
-    nodes.forEach(function (n) { var k = of[n.id] == null ? 'x' : of[n.id]; (bands[k] = bands[k] || []).push(n); });
+    nodes.forEach(function (n) { var f = home(n), k = f ? f.i : 'x'; (bands[k] = bands[k] || { f: f, list: [] }).list.push(n); });
     var pos = 0;
     Object.keys(bands).map(function (k) { return bands[k]; }).sort(function (p, q) {
-      var mid = function (l) { return l.reduce(function (t, n) { return t + at(n) + size(n) / 2; }, 0) / l.length; };
-      return mid(p) - mid(q);
-    }).forEach(function (list) {
+      var mid = function (l) { return l.reduce(function (t, n) { return t + ax.C(n); }, 0) / l.length; };
+      return mid(p.list) - mid(q.list);
+    }).forEach(function (band) {
+      if (band.f && (band.f.kids.length || band.f.loop)) { // 中の並びを保ったまま、枠ごと動かす
+        var b = ax.box(band.f), by = pos - 22 - b.c0;
+        band.list.forEach(function (n) { ax.move(n, by); });
+        pos = b.c1 + by + 42;
+        return;
+      }
       var ranks = {}, tall = 0;
-      list.slice().sort(function (p, q) { return at(p) - at(q); }).forEach(function (n) { var r = ranks[n._rank] = ranks[n._rank] || { list: [], len: -CROSS }; r.list.push(n); r.len += size(n) + CROSS; tall = Math.max(tall, r.len); });
+      band.list.slice().sort(function (p, q) { return ax.C(p) - ax.half(p) - ax.C(q) + ax.half(q); }).forEach(function (n) { var r = ranks[n._rank] = ranks[n._rank] || { list: [], len: -CROSS }; r.list.push(n); r.len += ax.half(n) * 2 + CROSS; tall = Math.max(tall, r.len); });
       Object.keys(ranks).forEach(function (k) {
         var p = pos + (tall - ranks[k].len) / 2;
-        ranks[k].list.forEach(function (n) { if (tb) n.x = p; else n.y = p; p += size(n) + CROSS; });
+        ranks[k].list.forEach(function (n) { ax.move(n, p + ax.half(n) - ax.C(n)); p += ax.half(n) * 2 + CROSS; });
       });
       pos += tall + 64;
     });
@@ -114,10 +160,10 @@
     var fixed = data.nodes.every(function (n) { return n.at; });
     var nodes = data.nodes.map(function (n) {
       var lines = String(n.label == null ? n.id : n.label).split('\n'), icon = ICONS[n.icon] ? n.icon : KIND_ICON[n.kind] || '';
-      var w = Math.max.apply(null, lines.map(function (l) { return tw(l, 14); }).concat([tw(n.sub || '', 12)])), dot = n.kind === 'start' || n.kind === 'end';
+      var w = Math.max.apply(null, lines.map(function (l) { return tw(l, 14); }).concat([tw(n.sub || '', 12)], (n._states || []).map(function (q) { return tw(q, 12.5); }))), dot = n.kind === 'start' || n.kind === 'end';
       return {
-        id: String(n.id), lines: dot && n.label == null ? [] : lines, sub: n.sub || '', text: n.text || '', kind: n.kind || '', dot: dot, accent: !!n.accent, icon: dot ? '' : icon, kids: n._kids || 0, out: !!n._out, at: n.at,
-        w: dot ? DOT : Math.max(96, Math.ceil(w) + (icon ? 50 : 30)), h: dot ? DOT : 22 + lines.length * 18 + (n.sub ? 18 : 0),
+        id: String(n.id), lines: dot && n.label == null ? [] : lines, sub: n.sub || '', text: n.text || '', kind: n.kind || '', dot: dot, accent: !!n.accent, icon: dot ? '' : icon, kids: n._kids || 0, out: !!n._out, at: n.at, stated: !dot && !!n._states,
+        w: dot ? DOT : Math.max(96, Math.ceil(w) + (icon ? 50 : 30)), h: dot ? DOT : 22 + lines.length * 18 + (n.sub ? 18 : 0) + (!dot && n._states ? 18 : 0),
       };
     });
     var byId = {};
@@ -128,7 +174,7 @@
     var items = (data.steps || []).map(function (st) {
       var t = kit.targets(st.on);
       return {
-        text: st.text, field: st._field, step: st._step, nodes: t.nodes,
+        text: st.text, field: st._field, step: st._step, round: st.round, states: st._states, changes: st._changes, nodes: t.nodes,
         edges: edges.filter(function (e) { return t.edges.some(function (p) { return p[0] === e.a.id && p[1] === e.b.id || e.e.both && p[0] === e.b.id && p[1] === e.a.id; }); }),
       };
     });
@@ -138,24 +184,77 @@
     var label = function (e) { return e.e.label ? String(e.e.label).replace(/\n/g, ' ') : ''; };
     var widest = Math.max.apply(null, edges.map(function (e) { return label(e) ? tw(label(e), 12) : 0; }).concat([0]));
     var ws = nodes.map(function (n) { return n.w; }), bulge = widest ? Math.min(40, (Math.max.apply(null, ws) - Math.min.apply(null, ws)) / 2) : 0; // 同じ列の幅の広い箱が、線の場所に食い込む分
-    var gapMain = tb ? 68 : Math.max(GAP, widest + bulge + STUB * 2 + 14 + (fanOut(edges) - 1) * LANE);
+    // 進む向き (main) と横の向き (cross) で考え、最後に x・y へ直す
+    var M = function (n) { return tb ? [n.y, n.y + n.h] : [n.x, n.x + n.w]; }, C = function (n) { return tb ? n.x + n.w / 2 : n.y + n.h / 2; }, half = function (n) { return (tb ? n.w : n.h) / 2; };
+    var P = function (m, c) { return tb ? [c, m] : [m, c]; };
+    var frames = nest(data.groups || [], byId), roots = frames.filter(function (f) { return !f.up; }), deep = Math.max.apply(null, frames.map(function (f) { return f.depth; }).concat([0]));
+    frames.filter(function (f) { return f.loop; }).forEach(function (f) { // 札: 条件と、再生中の回数 (2/3 など)
+      var rounds = items.filter(function (it) { return it.round && loopOf(it) === f; }).map(function (it) { return tw(it.round, 12) + 10; });
+      f.tag = tw(f.label, 12) + 24 + Math.max.apply(null, rounds.concat([0]));
+    });
+    /** 箱を全部含む、一番内側の繰り返し */
+    function loopAround(list) { return frames.filter(function (f) { return f.loop && list.length && list.every(function (n) { return f.m.indexOf(n) >= 0; }); }).pop() || null; }
+    /** 説明が指す所の繰り返し。線の片方だけが枠の中のときも、その枠とする */
+    function loopOf(it) {
+      var list = it.nodes.map(function (id) { return byId[id]; }).filter(Boolean).concat(it.edges.map(function (e) { return e.b; }));
+      return loopAround(list) || loopAround(it.edges.map(function (e) { return e.a; }));
+    }
+    /** 囲み f の中で、箱 n と戻りの線の間に別の箱があるか */
+    function under(n, f) { return f.m.some(function (o) { return o !== n && C(o) > C(n) && M(o)[0] < M(n)[1] && M(o)[1] > M(n)[0]; }); }
+    /** 囲みの外枠 (進む向き m0〜m1、横 c0〜c1)。繰り返しは、戻りの線 (lanes) を枠の内側に通す */
+    function frameBox(f) {
+      var inner = f.kids.map(frameBox), min = function (k, list) { return Math.min.apply(null, list.concat(inner.map(function (b) { return b[k]; }))); }, max = function (k, list) { return Math.max.apply(null, list.concat(inner.map(function (b) { return b[k]; }))); };
+      var b = { m0: min('m0', f.m.map(function (n) { return M(n)[0]; })), m1: max('m1', f.m.map(function (n) { return M(n)[1]; })), c0: min('c0', f.m.map(function (n) { return C(n) - half(n); })), c1: max('c1', f.m.map(function (n) { return C(n) + half(n); })), lanes: [] };
+      if (!f.loop) { var top = f.label ? 30 : 14; b.m0 -= tb ? top : 14; b.c0 -= tb ? 14 : top; b.m1 += 14; b.c1 += 14; return b; }
+      var span = function (e) { return M(e.a)[1] - M(e.b)[0]; };
+      var backs = edges.filter(function (e) { return M(e.b)[1] <= M(e.a)[0] - 10 && loopAround([e.a, e.b]) === f; }).sort(function (p, q) { return span(p) - span(q) || p.idx - q.idx; });
+      if (!backs.length) {
+        // 縦の並びでは、上の辺に入ってくる線があるので、下から線が出ていなければ札を下の辺に載せる
+        f.foot = tb && !edges.some(function (e) { return f.m.indexOf(e.a) >= 0 && f.m.indexOf(e.b) < 0 && M(e.b)[0] > b.m0; });
+        b.c0 -= tb ? 14 : 24; b.m0 -= tb && !f.foot ? 24 : 14; b.m1 += f.foot ? 24 : 14; b.c1 += 14;
+        var lo = tb ? 'c0' : 'm0', hi = tb ? 'c1' : 'm1', lack = Math.max(0, f.tag + 28 - (b[hi] - b[lo])) / 2; // 札が入る幅にする
+        b[lo] -= lack; b[hi] += lack;
+        return b;
+      }
+      var from = b.c1, main = backs[backs.length - 1]; // 札は、一番長く戻る線に載せる
+      backs.forEach(function (e) {
+        var w = label(e) ? tw(label(e), 12) : 0, note = w + (e.nos.length ? 26 : 0);
+        var lane = from + (e !== main ? 20 : tb ? Math.max(f.tag, note) / 2 + 10 : 24);
+        b.lanes.push({ e: e, at: lane, main: e === main, note: note });
+        from = lane + (e !== main ? (tb ? note + 4 : note ? 18 : 2) : tb ? Math.max(f.tag, note) / 2 : note ? 34 : 11);
+      });
+      b.c1 = from + 12; b.c0 -= 14;
+      b.m0 -= backs.some(function (e) { return under(e.b, f); }) ? 28 : 14;
+      b.m1 += backs.some(function (e) { return under(e.a, f); }) ? 28 : 14;
+      return b;
+    }
+    var gapMain = deep * 28 + (tb ? 68 : Math.max(GAP, widest + bulge + STUB * 2 + 14 + (fanOut(edges) - 1) * LANE));
     if (fixed) {
       // 書かれた位置: 1 列は一番幅の広い箱、1 行は一番高い箱に合わせる
       var colW = Math.max.apply(null, ws) + Math.max(GAP, widest + STUB * 2 + 14), rowH = Math.max.apply(null, nodes.map(function (n) { return n.h; })) + 58;
+      if (frames.some(function (f) { return f.loop; })) { if (tb) colW += 40 * (deep + 1); else rowH += 40 * (deep + 1); }
       nodes.forEach(function (n) { n.x = n.at[0] * colW - n.w / 2; n.y = n.at[1] * rowH - n.h / 2; });
     } else {
       kit.autoLayout(nodes, forward(nodes, edges).map(function (e) { return e.e; }), dir, gapMain, CROSS);
-      if ((data.groups || []).length) band(nodes, data.groups, tb, kit);
+      settle(roots, nodes, tb, { M: M, C: C, half: half, box: frameBox, move: function (n, d) { if (tb) n.x += d; else n.y += d; } });
     }
 
-    // ---- 線の道筋。進む向き (main) と横の向き (cross) で考え、最後に x・y へ直す -----------------
-    var M = function (n) { return tb ? [n.y, n.y + n.h] : [n.x, n.x + n.w]; }, C = function (n) { return tb ? n.x + n.w / 2 : n.y + n.h / 2; }, half = function (n) { return (tb ? n.w : n.h) / 2; };
-    var P = function (m, c) { return tb ? [c, m] : [m, c]; };
+    // ---- 線の道筋 -------------------------------------------------------------------
+    frames.forEach(function (f) {
+      f.box = frameBox(f);
+      f.box.lanes.forEach(function (l) { l.e.loop = f; l.e.lane = l.at; l.e.tagged = l.main; l.e.note = l.note; });
+    });
+    // 同じ箱で折り返す戻りの線は、互いに交わらない順に離す (外側を回る線ほど外)
+    nodes.forEach(function (n) {
+      var out = edges.filter(function (e) { return e.loop && e.a === n; }).sort(function (p, q) { return p.lane - q.lane; }), into = edges.filter(function (e) { return e.loop && e.b === n; }).sort(function (p, q) { return q.lane - p.lane; });
+      var all = out.concat(into), gap = Math.min(18, (M(n)[1] - M(n)[0] - 12) / Math.max(1, all.length - 1));
+      all.forEach(function (e, i) { e[e.a === n ? 'ma' : 'mb'] = (M(n)[0] + M(n)[1]) / 2 + (i - (all.length - 1) / 2) * gap; });
+    });
     var kindOf = function (e) { return M(e.b)[0] >= M(e.a)[1] + 10 ? 'go' : M(e.b)[1] <= M(e.a)[0] - 10 ? 'back' : 'side'; };
     // A・B は道筋を作る向き。行き来する矢印の帰りは、行きの隣に並べて逆向きに描く
     edges.forEach(function (e) {
       e.way = kindOf(e); e.A = e.a; e.B = e.b;
-      if (e.way === 'back' && edges.some(function (o) { return o.a === e.b && o.b === e.a; })) { e.way = 'go'; e.A = e.b; e.B = e.a; e.rev = true; }
+      if (e.way === 'back' && !e.loop && edges.some(function (o) { return o.a === e.b && o.b === e.a; })) { e.way = 'go'; e.A = e.b; e.B = e.a; e.rev = true; }
     });
     /** 同じ箱の同じ側から出る (入る) 線を、相手の並び順に少しずつ離す */
     function ports(list, node, end, other) {
@@ -167,7 +266,7 @@
       ports(edges.filter(function (e) { return e.way === 'go' && e.A === n; }), n, 'pa', 'B');
       ports(edges.filter(function (e) { return e.way === 'go' && e.B === n; }), n, 'pb', 'A');
     });
-    var far = Math.max.apply(null, nodes.map(function (n) { return C(n) + half(n); })), backs = 0;
+    var far = Math.max.apply(null, nodes.map(function (n) { return C(n) + half(n); }).concat(frames.map(function (f) { return f.loop ? f.box.c1 : -Infinity; }))), backs = 0;
     /** 進む向きに m1〜m2、横の位置 c の線が箱にかかるか */
     function blocked(m1, m2, c, skip) { return nodes.some(function (n) { return skip.indexOf(n) < 0 && M(n)[0] < m2 && M(n)[1] > m1 && Math.abs(C(n) - c) < half(n) + 6; }); }
     function between(n, a, b) { return n !== a && n !== b && C(n) > Math.min(C(a), C(b)) && C(n) < Math.max(C(a), C(b)); }
@@ -189,6 +288,11 @@
           pts = [P(m1, e.pa), P(early, e.pa), P(early, lane), P(late, lane), P(late, e.pb), P(m2, e.pb)];
           seg = [early, late, lane];
         }
+      } else if (e.loop) { // 繰り返しの戻り: 枠の内側を通る。箱の下に別の箱があるときは、箱の脇から出て脇へ入る
+        var low = function (n) { return C(n) + Math.min(10, half(n) - 6); };
+        pts = (under(a, e.loop) ? [P(M(a)[1], low(a)), P(M(a)[1] + 14, low(a)), P(M(a)[1] + 14, e.lane)] : [P(e.ma, C(a) + half(a)), P(e.ma, e.lane)])
+          .concat(under(b, e.loop) ? [P(M(b)[0] - 14, e.lane), P(M(b)[0] - 14, low(b)), P(M(b)[0], low(b))] : [P(e.mb, e.lane), P(e.mb, C(b) + half(b))]);
+        seg = [e.mb, e.ma, e.lane];
       } else if (e.way === 'back') {
         var out = far + 20 + (backs++) * 22, ma = (M(a)[0] + M(a)[1]) / 2, mb = (M(b)[0] + M(b)[1]) / 2;
         pts = [P(ma, C(a) + half(a)), P(ma, out), P(mb, out), P(mb, C(b) + half(b))];
@@ -210,14 +314,21 @@
       e.flat = seg ? !tb : tb; // 番号とラベルを置く所で、線が横向きか
     });
 
+    // 繰り返しの札: 戻りの線の真ん中に載せる (線の番号とラベルは札の下)。戻りの線がなければ、枠の上の辺に載せる
+    frames.filter(function (f) { return f.loop; }).forEach(function (f) {
+      var e = f.box.lanes.filter(function (l) { return l.main; }).map(function (l) { return l.e; })[0], p = P(f.box.m0, f.box.c0);
+      f.at = e ? e.at.slice() : [p[0] + 14 + f.tag / 2, f.foot ? f.box.m1 : p[1]];
+      if (e && e.note) { e.flat = false; e.at = [f.at[0] - e.note / 2 + (e.nos.length ? 9 : -8), f.at[1] + 23]; }
+    });
     // ラベルと番号: 区間の真ん中で箱・ほかのラベル・ほかの線に重なるなら、区間に沿ってずらす (どこでも重なるなら、一番ましな所)
     var taken = nodes.map(function (n) { return [n.x - 2, n.y - 2, n.x + n.w + 2, n.y + n.h + 2]; });
+    frames.forEach(function (f) { if (f.at) taken.push([f.at[0] - f.tag / 2, f.at[1] - 11, f.at[0] + f.tag / 2, f.at[1] + 11]); });
     function spot(e, at, below) { // ラベルと番号を at に置いたときの外枠 (below: 横向きの線の下側に置く)
       var w = label(e) ? tw(label(e), 12) : 0, no = e.nos.length ? 11 : 0;
       return e.flat ? [at[0] - Math.max(w / 2, no), at[1] - (below ? no || 2 : no ? 25 : 19), at[0] + Math.max(w / 2, no), at[1] + (below ? (no ? 25 : 19) : no || 2)] : [at[0] - (no || 2), at[1] - 9, at[0] + no + 8 + w, at[1] + 9];
     }
     edges.forEach(function (e) {
-      if (!e.seg || e.rev || !label(e) && !e.nos.length) return;
+      if (!e.seg || e.rev || e.tagged || !label(e) && !e.nos.length) return;
       var tries = [];
       (e.flat ? [false, true] : [false]).forEach(function (below) { [0.5, 0.35, 0.65, 0.22, 0.78].forEach(function (t) { tries.push([P(e.seg[0] + (e.seg[1] - e.seg[0]) * t, e.seg[2]), below]); }); });
       var least = Infinity;
@@ -236,14 +347,12 @@
     // ---- 大きさ ----------------------------------------------------------------
     var x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
     function grow(a, b, c, d) { x1 = Math.min(x1, a); y1 = Math.min(y1, b); x2 = Math.max(x2, c); y2 = Math.max(y2, d); }
-    var groups = (data.groups || []).map(function (g) {
-      var m = (g.nodes || []).map(function (id) { return byId[id]; }).filter(Boolean);
-      if (!m.length) return null;
-      var b = kit.bounds(m);
-      return { g: g, label: g.label || '', x: b[0] - 14, y: b[1] - (g.label ? 30 : 14), w: b[2] + 28, h: b[3] + (g.label ? 44 : 28) };
-    }).filter(Boolean);
+    var groups = frames.map(function (f) {
+      var p = P(f.box.m0, f.box.c0), q = P(f.box.m1, f.box.c1);
+      return { g: f.g, f: f, label: f.label, x: p[0], y: p[1], w: q[0] - p[0], h: q[1] - p[1] };
+    });
     nodes.forEach(function (n) { var out = n.dot && n.lines.length ? Math.max(0, tw(n.lines.join(' '), 12) - n.w) / 2 : 0; grow(n.x - out, n.y - (n.kids ? 9 : 0), n.x + n.w + (n.kids ? 7 : 0) + out, n.y + n.h + (n.kids ? 4 : n.dot && n.lines.length ? 20 : 0)); });
-    groups.forEach(function (g) { grow(g.x, g.y, g.x + g.w, g.y + g.h); });
+    groups.forEach(function (g) { grow(g.x, g.y, g.x + g.w, g.y + g.h); if (g.f.at) grow(g.f.at[0] - g.f.tag / 2, g.f.at[1] - 12, g.f.at[0] + g.f.tag / 2, g.f.at[1] + 12); });
     edges.forEach(function (e) {
       var w = label(e) ? tw(label(e), 12) / 2 + 4 : 10;
       if (e.flat) grow(e.at[0] - w, e.at[1] - 26, e.at[0] + w, e.at[1] + (e.rev || e.below ? 26 : 11)); else grow(e.at[0] - 11, e.at[1] - 11, e.at[0] + 18 + w * 2, e.at[1] + 11);
@@ -265,14 +374,14 @@
     });
 
     groups.forEach(function (g) {
-      var el = s('g', { class: 'dg-group' + (g.g.kind === 'outside' ? ' is-outside' : '') }, svg);
+      var el = s('g', { class: 'dg-group' + (g.g.kind === 'outside' ? ' is-outside' : g.f.loop ? ' is-loop' : '') }, svg);
       s('rect', { x: g.x, y: g.y, width: g.w, height: g.h, rx: 10 }, el);
-      if (g.label) s('text', { x: g.x + 12, y: g.y + 19, class: 'dg-group-label' }, el).textContent = g.label;
+      if (g.label && !g.f.loop) s('text', { x: g.x + 12, y: g.y + 19, class: 'dg-group-label' }, el).textContent = g.label;
     });
     var edgeLayer = s('g', { class: 'dg-edges' }, svg), nodeLayer = s('g', { class: 'dg-nodes' }, svg);
     edges.forEach(function (e) {
-      var g = e.g = s('g', { class: 'dg-edge' + (e.e.style === 'dashed' ? ' is-dashed' : ''), 'data-idx': e.e._idx }, edgeLayer);
-      e.line = s('path', { class: 'dg-edge-line', d: e.d, 'marker-end': 'url(#' + uid + 'n)', 'marker-start': e.e.both ? 'url(#' + uid + 'n)' : null }, g);
+      var g = e.g = s('g', { class: 'dg-edge' + (e.e.style === 'dashed' ? ' is-dashed' : '') + (e.loop ? ' is-back' : ''), 'data-idx': e.e._idx }, edgeLayer);
+      e.line = s('path', { class: 'dg-edge-line', d: e.d, 'marker-end': 'url(#' + uid + (e.loop ? 'a' : 'n') + ')', 'marker-start': e.e.both ? 'url(#' + uid + 'n)' : null }, g);
       s('path', { class: 'fl-pulse', d: e.d, pathLength: 100 }, g);
       s('path', { class: 'dg-edge-hit', d: e.d }, g);
       var no = e.nos.join('·'), bw = no ? Math.max(18, tw(no, 11.5) + 11) : 0;
@@ -281,6 +390,10 @@
         s('text', { class: 'fl-no-text', x: e.at[0], y: e.at[1] + 4 }, g).textContent = no;
       }
       if (label(e)) s('text', { class: 'dg-edge-label', x: e.flat ? e.at[0] : e.at[0] + (no ? bw / 2 + 6 : 8), y: !e.flat ? e.at[1] + 4 : e.rev || e.below ? e.at[1] + (no ? 22 : 16) : e.at[1] - (no ? 13 : 7), 'text-anchor': e.flat ? 'middle' : 'start' }, g).textContent = label(e);
+    });
+    frames.filter(function (f) { return f.loop; }).forEach(function (f) {
+      f.el = kit.Tag(svg, f.at[0], f.at[1], f.tag, f.label);
+      svg.insertBefore(f.el.g, nodeLayer);
     });
     nodes.forEach(function (n) {
       var g = n.g = s('g', { class: 'dg-node' + (n.kind ? ' is-' + n.kind : '') + (n.accent ? ' is-accent' : '') + (n.text ? ' has-detail' : '') + (n.kids ? ' has-inside' : '') + (n.out ? ' is-outside' : ''), 'data-id': n.id, tabindex: 0, role: 'button' }, nodeLayer);
@@ -299,6 +412,7 @@
       var t = s('text', { class: 'dg-label' + (n.icon ? ' is-left' : ''), x: tx, y: n.y + 11 + 14 }, g);
       n.lines.forEach(function (l, i) { s('tspan', { x: tx, dy: i ? 18 : 0 }, t).textContent = l; });
       if (n.sub) s('text', { class: 'dg-sub' + (n.icon ? ' is-left' : ''), x: tx, y: n.y + 11 + n.lines.length * 18 + 12 }, g).textContent = n.sub;
+      if (n.stated) n.state = s('text', { class: 'fl-state' + (n.icon ? ' is-left' : ''), x: tx, y: n.y + n.h - 10 }, g);
       if (n.kids) {
         var tag = '中に ' + n.kids, gw = tw(tag, 11) + 14;
         s('rect', { class: 'fl-inside', x: n.x + n.w - gw + 6, y: n.y - 9, width: gw, height: 18, rx: 9 }, g);
@@ -307,16 +421,20 @@
     });
 
     // ---- 説明の並び --------------------------------------------------------------
-    var notes, panel, redraw, chosen = null;
+    var notes, panel, redraw, player, chosen = null, pos = -1;
     return finish();
     function finish() {
-      notes = items.length ? kit.Notes(container, items, function (i) { pickItem(items[i]); }) : null;
+      player = kit.Player(container, opt.run, {
+        count: items.length, at: function () { return pos; }, text: function (i) { return items[i].text; },
+        go: function (i) { if (opt.goto) opt.goto(items[Math.max(0, i)].step); else if (i < 0) show(null); else show(items[i], items[i].edges, items[i].nodes); },
+      });
+      notes = items.length ? kit.Notes(container, items, function (i) { player.stop(); pickItem(items[i]); }) : null;
       panel = kit.Panel(container, function () { show(null); });
       container.addEventListener('click', function (ev) { if (pick(ev)) ev.stopPropagation(); });
       container.addEventListener('keydown', function (ev) { if ((ev.key === 'Enter' || ev.key === ' ') && !ev.target.isContentEditable && pick(ev)) { ev.preventDefault(); ev.stopPropagation(); } });
       if (!opt.solid && window.JhZoom) window.JhZoom(svg, container, { grow: true });
       show(null);
-      return { step: step, reset: function () { if (chosen == null) return false; show(null); return true; } };
+      return { step: step, print: function (on) { if (on) show(null); paint(on || kit.isPrint ? data._last : data._first); }, reset: function () { if (chosen == null) return false; player.stop(); show(null); return true; } };
     }
 
     /** 立体で描く。並べ方は平らな図と同じ (列と行の順番を格子にする) */
@@ -340,25 +458,42 @@
       return finish();
     }
 
+    /** 箱の状態を描く (states: 箱の id → { state, tone }) */
+    function paint(states) {
+      nodes.forEach(function (n) {
+        if (!n.state) return;
+        var q = states && states[n.id] || {}, g = n.g;
+        n.state.textContent = q.state || '';
+        ['wait', 'active', 'done', 'error'].forEach(function (k) { g.classList.toggle('tone-' + k, !!q.state && (q.tone || 'wait') === k); });
+      });
+    }
+
     // ---- 目立たせる ---------------------------------------------------------------
     function show(what, on, ids) {
       chosen = what;
       panel.hide();
-      var any = what != null;
+      var any = what != null, i = items.indexOf(what);
+      if (i >= 0 || !any) { // 箱や線を押しただけなら、状態はそのまま
+        pos = i;
+        paint(any ? what.states : kit.isPrint ? data._last : data._first);
+        frames.forEach(function (f) { if (f.el) f.el.set(any && what.round && loopOf(what) === f ? what.round : ''); });
+      }
       container.classList.toggle('has-focus', any);
       edges.forEach(function (e) {
         var hot = any ? on.indexOf(e) >= 0 : false;
         e.g.classList.toggle('is-focus', hot);
         e.g.classList.toggle('is-flowing', hot);
-        e.line.setAttribute('marker-end', 'url(#' + uid + (hot ? 'a' : 'n') + ')');
+        e.line.setAttribute('marker-end', 'url(#' + uid + (hot || e.loop ? 'a' : 'n') + ')');
         if (e.e.both) e.line.setAttribute('marker-start', 'url(#' + uid + (hot ? 'a' : 'n') + ')');
       });
       nodes.forEach(function (n) { n.g.classList.toggle('is-focus', any && (ids.indexOf(n.id) >= 0 || on.some(function (e) { return e.a === n || e.b === n; }))); });
-      if (notes) notes.mark(items.indexOf(what));
+      if (notes) notes.mark(i);
+      player.sync();
       if (redraw) redraw();
     }
     function pickItem(it) { if (chosen === it) show(null); else show(it, it.edges, it.nodes); }
     function pickNode(n) {
+      player.stop();
       if (opt.enter && (n.kids || n.out)) { opt.enter(n.id); return; }
       if (chosen === n) { show(null); return; }
       show(n, edges.filter(function (e) { return e.a === n || e.b === n; }), [n.id]);
@@ -369,9 +504,10 @@
       var ng = ev.target.closest('.dg-node'), eg = ev.target.closest('.dg-edge');
       if (ng) pickNode(byId[ng.getAttribute('data-id')]);
       else if (eg) {
+        player.stop();
         var e = edges.filter(function (x) { return x.g === eg; })[0], it = items.filter(function (x) { return x.edges.indexOf(e) >= 0; })[0];
         if (it) pickItem(it); else if (chosen === e) show(null); else show(e, [e], []);
-      } else if (chosen != null && !ev.target.closest('.dg-panel')) show(null);
+      } else if (chosen != null && !ev.target.closest('.dg-panel, .fl-player')) { player.stop(); show(null); }
       else return false;
       return true;
     }
@@ -396,6 +532,28 @@
     edges = edges.filter(function (e) { return info[e.from] && info[e.to]; });
     // 説明する流れ。steps だけなら 1 つ (選ぶボタンは出さない)
     var flows = data.flows ? data.flows.map(function (f, i) { return { label: f.label, steps: f.steps, path: 'flows.' + i + '.steps.' }; }) : [{ steps: data.steps || [], path: 'steps.' }], now = 0;
+
+    // 箱の状態。初めの状態に、説明ごとの変化 (set) を順に重ねる。流れごとに初めから数える
+    var first = {}, everState = {};
+    Object.keys(info).forEach(function (id) { var r = info[id].raw; if (r && r.state) { first[id] = { state: r.state, tone: r.tone || 'wait' }; everState[id] = [r.state]; } });
+    function label(id) { return String(info[id].raw.label == null ? id : info[id].raw.label).replace(/\n/g, ' '); }
+    flows.forEach(function (f) {
+      var cur = first;
+      f.states = [];
+      f.changes = f.steps.map(function (st) {
+        var next = Object.assign({}, cur), list = [];
+        Object.keys(st.set || {}).forEach(function (id) {
+          if (!info[id]) return;
+          var to = { state: st.set[id].state, tone: st.set[id].tone || 'wait' };
+          list.push({ name: label(id), from: cur[id] ? cur[id].state : '', to: to.state, tone: to.tone });
+          next[id] = to;
+          (everState[id] = everState[id] || []).push(to.state);
+        });
+        f.states.push(cur = next);
+        return list;
+      });
+    });
+    var run = {}, printing = false; // 再生中かどうか、印刷しているところか
 
     /** id とその外側の箱 (一番外は '') */
     function chain(id) { var out = []; for (var x = id; x != null; x = info[x].parent) out.push(x); return out; }
@@ -434,15 +592,16 @@
           var a = shown(q[0], p), b = shown(q[1], p);
           return a && b && a !== b ? a + '->' + b : a === b ? a : a || b; // 同じ箱の中の線は、その箱を指す
         }));
-        return { text: st.text, _step: i, _field: flows[now].path + i + '.text', on: on.filter(function (x, j) { return x && on.indexOf(x) === j; }) };
+        return { text: st.text, round: st.round, _states: flows[now].states[i], _changes: flows[now].changes[i], _step: i, _field: flows[now].path + i + '.text', on: on.filter(function (x, j) { return x && on.indexOf(x) === j; }) };
       }).filter(Boolean);
       return {
-        direction: (memo[p] = memo[p] || {}).dir || box.direction || data.direction, groups: box.groups, edges: lines, steps: steps,
+        direction: (memo[p] = memo[p] || {}).dir || box.direction || data.direction, groups: box.groups, edges: lines, steps: steps, _first: first, _last: flows[now].states[flows[now].states.length - 1] || first,
         nodes: ids.map(function (id) {
           var n = info[id].raw, o = {};
           ['id', 'label', 'sub', 'text', 'kind', 'icon', 'accent'].forEach(function (k) { o[k] = n[k]; });
           if (!Object.keys(out).length) o.at = n.at; // 外の箱が加わる階層は、自動で並べる
           o._out = !!out[id];
+          o._states = everState[id];
           o._kids = out[id] ? 0 : info[id].kids.length;
           return o;
         }),
@@ -460,9 +619,9 @@
     }) : [];
     if (picks && flows.length > 1) { // 紙では選べないので、ほかの流れの説明も全部出す
       var paper = h('div', 'fl-paper', container);
-      flows.slice(1).forEach(function (f) { h('b', null, paper, f.label); var ol = h('ol', null, paper); f.steps.forEach(function (st) { h('li', null, ol, st.text); }); });
+      flows.slice(1).forEach(function (f) { h('b', null, paper, f.label); var ol = h('ol', null, paper); f.steps.forEach(function (st) { var li = h('li', null, ol, st.text), list = f.changes[f.steps.indexOf(st)]; if (list.length) kit.changes(li, list); }); });
     }
-    function choose(i) { now = i; open(cur || '', true); }
+    function choose(i) { run.on = false; clearTimeout(run.timer); now = i; open(cur || '', true); }
     crumbs.setAttribute('aria-label', '図の階層');
     function name(id) { return id === '' ? '全体' : String(info[id].raw.label == null ? id : info[id].raw.label).replace(/\n/g, ' '); }
     var drawnAt = 0; // 並べ方を決めたときの幅
@@ -476,7 +635,8 @@
       choices.forEach(function (b, i) { b.setAttribute('aria-pressed', String(i === now)); });
       drawnAt = container.clientWidth;
       var found = !!(memo[p] && memo[p].dir);
-      view = flow(stage, level(p), kit, { name: name3, solid: solid, memo: memo[p] = memo[p] || {}, turned: found ? 'back' : undefined, enter: function (id) { open(info[id].kids.length && inside(id, cur) ? id : info[id].parent); } });
+      view = flow(stage, level(p), kit, { name: name3, solid: solid, run: run, goto: slide && !kit.isPrint ? function (i) { if (jump) jump(i); } : null, memo: memo[p] = memo[p] || {}, turned: found ? 'back' : undefined, enter: function (id) { open(info[id].kids.length && inside(id, cur) ? id : info[id].parent); } });
+      if (printing) view.print(true); // 紙の幅に合わせて描き直したとき
       crumbs.textContent = '';
       crumbs.hidden = p === '';
       chain(p).reverse().forEach(function (id, i, all) {
@@ -501,10 +661,11 @@
     }
 
     // スライド: → キーで 1 つずつ説明する。話が中の図に入ったら、その図に替える
-    var all = [];
+    var all = [], jump = null;
     flows.forEach(function (f, i) { f.steps.forEach(function (_, k) { all.push([i, k]); }); });
     if (slide && all.length > 1 && !kit.isPrint) {
       var at = kit.addStepMarkers(container, all.length - 1);
+      jump = function (i) { kit.slideBy(all.findIndex(function (q) { return q[0] === now && q[1] === i; }) - at()); };
       var apply = function () {
         var q = all[at()], t = kit.targets(flows[q[0]].steps[q[1]].on), ids = t.nodes.concat([].concat.apply([], t.edges)).filter(function (id) { return info[id]; });
         // 指しているものを全部含む、一番内側の図
@@ -514,9 +675,12 @@
         open(home, other);
         view.step(q[1]);
       };
-      kit.onSlideState(container, apply, function () { now = 0; open('', true); });
+      kit.onSlideState(container, apply, function () { run.on = false; clearTimeout(run.timer); now = 0; open('', true); });
       apply();
     }
+    // 紙では動かないので、最後の状態で出す
+    window.addEventListener('beforeprint', function () { run.on = false; clearTimeout(run.timer); printing = true; view.print(true); });
+    window.addEventListener('afterprint', function () { printing = false; view.print(false); });
     kit.instances.push({
       container: container,
       reset: function () { return view.reset(); },
