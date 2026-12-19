@@ -27,7 +27,7 @@ meta:
       - at: open-issues
         text: 文書と実装の食い違いなど 7 件を「決める必要があること」に挙げた
 theme:
-  base: corporate
+  base: paper
 body:
   - id: keypoints
     part: keypoints

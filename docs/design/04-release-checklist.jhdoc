@@ -27,7 +27,7 @@ meta:
       - at: cl-after
         text: 公開後に latest.json が取れ、前の版から更新できることまで確かめる
 theme:
-  base: corporate
+  base: paper
   style:
     density: compact
 body:

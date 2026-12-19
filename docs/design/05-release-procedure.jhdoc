@@ -27,7 +27,7 @@ meta:
       - at: steps-key
         text: 鍵のパスフレーズはターミナルにだけ入力し、どこにも貼らない
 theme:
-  base: corporate
+  base: paper
 body:
   - id: keypoints
     part: keypoints
