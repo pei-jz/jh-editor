@@ -194,26 +194,26 @@ export const SHORTCUTS = {
         { key: 'Delete', cmd: 'csv:nav', description: 'Clear Selected Cells' },
         { key: 'Backspace', cmd: 'csv:nav', description: 'Clear Selected Cells' },
         { key: 'F2', cmd: 'csv:nav', description: 'Edit Cell' },
-        // Row/Col Operations — Excel's own keys, because this is a grid and
-        // everyone arriving at it already knows Excel's. Ctrl+Shift++ inserts,
-        // Ctrl+- deletes, and WHICH of a row or a column is decided the way
-        // Excel decides it: from the shape of the selection. Select a whole
-        // column first (Ctrl+Space) and you get a column; anything else is a
-        // row. They used to be Alt+; / Alt+- with Shift for columns, which is
-        // four combinations to remember and none of them from anywhere else.
+        // Row/Col Operations — one pair of keys for every table in the app
+        // (Markdown, JH Doc, CSV): ; adds and - removes, rows as they are and
+        // columns with Shift. Rows go in below, columns to the right. With
+        // whole columns selected (Ctrl+Space) the plain keys mean columns too.
         //
-        // The key arrives under several names. Shift+= is '+' on a US layout
-        // and Shift+; is '+' on a JIS one; some layouts report ':' or the
-        // unshifted '='. The numeric keypad sends a bare '+' and '-'. Match all
-        // of them rather than asking the user to own a particular keyboard.
-        { key: '+', ctrl: true, shift: true, cmd: 'csv:insert', description: 'Insert Row / Column' },
-        { key: ';', ctrl: true, shift: true, cmd: 'csv:insert' },
-        { key: ':', ctrl: true, shift: true, cmd: 'csv:insert' },
-        { key: '=', ctrl: true, shift: true, cmd: 'csv:insert' },
+        // The keys arrive under several names. Shift+; is '+' on a JIS layout
+        // and ':' on a US one, where '=' / '+' is a key of its own. Shift+- is
+        // '_' on US and '=' on JIS, so Ctrl+Shift+= is settled by the physical
+        // key (CsvController.handleShortcut). The keypad sends a bare '+' and '-'.
+        { key: ';', ctrl: true, cmd: 'csv:insert', description: 'Insert Row Below (columns when whole columns are selected)' },
+        { key: '=', ctrl: true, cmd: 'csv:insert' },
         { key: '+', ctrl: true, cmd: 'csv:insert' },              // keypad +
-        { key: '-', ctrl: true, cmd: 'csv:delete', description: 'Delete Row / Column' },
-        // Insert copied columns. Kept as its own key because a cell selection
-        // cannot say "as columns" — Ctrl+Shift++ on one reads as a row.
+        { key: '-', ctrl: true, cmd: 'csv:delete', description: 'Delete Row (or whole columns)' },
+        { key: ';', ctrl: true, shift: true, cmd: 'csv:insert-cols', description: 'Insert Column Right' },
+        { key: '+', ctrl: true, shift: true, cmd: 'csv:insert-cols' },
+        { key: ':', ctrl: true, shift: true, cmd: 'csv:insert-cols' },
+        { key: '=', ctrl: true, shift: true, cmd: 'csv:insert-cols' },
+        { key: '-', ctrl: true, shift: true, cmd: 'csv:delete-cols', description: 'Delete Column' },
+        { key: '_', ctrl: true, shift: true, cmd: 'csv:delete-cols' },
+        // Insert copied columns to the left of the selection.
         { key: 'v', ctrl: true, alt: true, cmd: 'csv:insert-copied-cols', description: 'Insert Copied Columns' }
     ],
 
@@ -276,10 +276,11 @@ export const SHORTCUTS = {
         { key: 'Space', shift: true, description: 'Select the whole rows' },
         { key: 'a', ctrl: true, description: 'Select the whole table' },
         { key: 'Delete', description: 'Clear the selected cells' },
-        { key: '+', ctrl: true, shift: true, description: 'Insert rows above (columns when whole columns are selected)' },
+        // Rows without Shift, columns with it.
+        { key: ';', ctrl: true, description: 'Insert rows below (columns when whole columns are selected)' },
         { key: '-', ctrl: true, description: 'Delete the selected rows (or whole columns)' },
-        { key: ';', ctrl: true, description: 'Insert a column to the right' },
-        { key: '-', ctrl: true, shift: true, description: 'Delete the column' },
+        { key: ';', ctrl: true, shift: true, description: 'Insert columns to the right' },
+        { key: '-', ctrl: true, shift: true, description: 'Delete the selected columns' },
         { key: 'Arrows', ctrl: true, description: 'Move to the cell in that direction' },
         { key: 'c', ctrl: true, description: 'Copy the selected cells (pastes into Excel)' },
         { key: 'x', ctrl: true, description: 'Cut the selected cells' },

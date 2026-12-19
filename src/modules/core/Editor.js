@@ -1178,18 +1178,16 @@ export function addViewUsageHint(container, file, options = {}) {
         ];
     } else if (isCsv) {
         title = 'Table View';
-        // The insert / delete pair is Excel's, and this panel is where anyone
-        // finds that out — it is the only place the grid says what its keys are.
-        // Select first (a row or a column), then insert or delete: which one it
-        // acts on comes from the selection, exactly as in Excel.
+        // This panel is where anyone finds the grid's keys. The insert / delete
+        // pairs are the ones every table in the app uses: rows, columns with Shift.
         lines = [
             ['Arrow keys', 'move cell'],
             ['F2 / Enter', 'edit cell'],
             ['Shift+Space', 'select row'],
             ['Ctrl+Space', 'select column'],
-            ['Ctrl+Shift++', 'insert row / column'],
-            ['Ctrl+-', 'delete row / column'],
-            ['Ctrl+;', 'insert column right'],
+            ['Ctrl+;', 'insert row below'],
+            ['Ctrl+-', 'delete row'],
+            ['Ctrl+Shift+;', 'insert column right'],
             ['Ctrl+Shift+-', 'delete column'],
             ['Ctrl+Shift+E', 'switch to text']
         ];

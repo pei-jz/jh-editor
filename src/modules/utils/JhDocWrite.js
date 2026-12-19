@@ -12,6 +12,7 @@
  *   {}                                   文書の終わり
  */
 import { isJoin } from '../../../packages/jhdoc/src/cells.js';
+import { parseTsv } from './MarkdownTableCells.js';
 import { findBlock, fieldValue, blockPlace } from './JhDocHost.js';
 
 const PREFIX = { section: 's', text: 't', list: 'list', num: 'list', check: 'check', callout: 'note', code: 'code', table: 'table', diagram: 'fig', step: 'proc' };
@@ -394,14 +395,43 @@ const ascii = (c) => /[\x21-\x7e]/.test(c || '');
 const joinLines = (a, b) => (ascii(a.slice(-1)) && ascii(b[0]) ? `${a} ${b}` : a + b);
 
 /** 表計算から写した文字を、行とセルに分ける */
-const gridOf = (text) => String(text).replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n').map((l) => l.split('\t').map((c) => c.trim().replace(/^"([\s\S]*)"$/, '$1').replace(/""/g, '"')));
+const gridOf = (text) => parseTsv(String(text).replace(/\r\n?/g, '\n').replace(/\n+$/, '')).map((l) => l.map((c) => c.trim()));
 
-/** 表のセルに、写してきた複数のセルを書き込む。足りない行と列は足す。field は rows.行.列 か columns.列 */
-export function cellsOps(doc, id, field, text) {
+/** field (rows.行.列 か columns.列) から、縦横 size の範囲の値。見出しの行は -1 行目。つながりの印は空にする */
+export function cellsAt(doc, id, field, size) {
     const block = findBlock(doc, id);
     const m = /^(?:rows\.(\d+)|columns)\.(\d+)/.exec(field || '');
     if (!block || block.part !== 'table' || !m) return null;
-    const grid = gridOf(text), c0 = Number(m[2]), head = m[1] == null;
+    const r0 = m[1] == null ? -1 : Number(m[1]), c0 = Number(m[2]);
+    const name = (x) => (x && typeof x === 'object' ? x.label : x);
+    return Array.from({ length: size[0] }, (_, i) => Array.from({ length: size[1] }, (_x, j) => {
+        const v = r0 + i < 0 ? name((block.columns || [])[c0 + j]) : (block.rows[r0 + i] || [])[c0 + j];
+        return v == null || isJoin(v) ? '' : v;
+    }));
+}
+
+/** 範囲のセルを空にする。つながりはそのまま残す */
+export function eraseOps(doc, id, field, size) {
+    const block = findBlock(doc, id);
+    const m = /^(?:rows\.(\d+)|columns)\.(\d+)/.exec(field || '');
+    if (!block || block.part !== 'table' || !m) return null;
+    const r0 = m[1] == null ? -1 : Number(m[1]), c0 = Number(m[2]), hit = (r, c) => r >= r0 && r < r0 + size[0] && c >= c0 && c < c0 + size[1];
+    const ops = [{ op: 'set', id, field: 'rows', value: block.rows.map((row, r) => row.map((v, c) => (hit(r, c) && !isJoin(v) ? '' : v))) }];
+    if (r0 < 0 && block.columns) ops.push({ op: 'set', id, field: 'columns', value: block.columns.map((v, c) => (!hit(-1, c) ? v : v && typeof v === 'object' ? { ...v, label: isJoin(v.label) ? v.label : '' } : isJoin(v) ? v : '')) });
+    return { ops };
+}
+
+/**
+ * 表のセルに、写してきた複数のセルを書き込む。足りない行と列は足す。field は rows.行.列 か columns.列
+ * size を渡すと範囲への貼り付け: 1 つのセルだけを写してあれば、範囲の全部に入れる。values は、写したときに覚えておいた元の値
+ */
+export function cellsOps(doc, id, field, text, { size = null, values = null } = {}) {
+    const block = findBlock(doc, id);
+    const m = /^(?:rows\.(\d+)|columns)\.(\d+)/.exec(field || '');
+    if (!block || block.part !== 'table' || !m) return null;
+    let grid = values || gridOf(text);
+    if (size && grid.length === 1 && grid[0].length === 1) grid = Array.from({ length: size[0] }, () => Array(size[1]).fill(grid[0][0]));
+    const c0 = Number(m[2]), head = m[1] == null;
     const cols = block.columns ? block.columns.slice() : null;
     const rows = block.rows.map((r) => r.slice());
     const width = Math.max(cols ? cols.length : 0, ...rows.map((r) => r.length), ...grid.map((g) => c0 + g.length));
@@ -410,12 +440,12 @@ export function cellsOps(doc, id, field, text) {
         const r = (head ? -1 : Number(m[1])) + i;
         if (r >= rows.length) rows.push([]);
         line.forEach((v, j) => {
-            if (r >= 0) { rows[r][c0 + j] = isJoin(v) ? `\\${v}` : typeof rows[r][c0 + j] === 'number' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v; return; }
-            cols[c0 + j] = typeof cols[c0 + j] === 'object' ? { ...cols[c0 + j], label: v } : v;
+            if (r >= 0) { rows[r][c0 + j] = typeof v === 'string' && isJoin(v) ? `\\${v}` : typeof rows[r][c0 + j] === 'number' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v; return; }
+            cols[c0 + j] = typeof cols[c0 + j] === 'object' ? { ...cols[c0 + j], label: String(v) } : String(v);
         });
     });
     for (const r of rows) for (let i = 0; i < width; i++) if (r[i] === undefined) r[i] = '';
-    return { ops: [...(cols ? [{ op: 'set', id, field: 'columns', value: cols }] : []), { op: 'set', id, field: 'rows', value: rows }], focus: { id, field, offset: 1e6 } };
+    return { ops: [...(cols ? [{ op: 'set', id, field: 'columns', value: cols }] : []), { op: 'set', id, field: 'rows', value: rows }], ...(size ? { range: [grid.length, Math.max(...grid.map((g) => g.length))] } : { focus: { id, field, offset: 1e6 } }) };
 }
 
 /** 貼り付けた文字を { kind, value, depth?, rows?, items? } の並びにする */

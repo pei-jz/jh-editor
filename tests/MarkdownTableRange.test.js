@@ -229,34 +229,43 @@ describe('cell ranges in a Markdown table', () => {
 
     describe('rows and columns from the keyboard (the CSV grid\'s Excel keys)', () => {
         const cellsOf = (text) => text.split('\n').map((l) => l.split('|').slice(1, -1).map((v) => v.trim()));
-        const plus = { ctrlKey: true, shiftKey: true };
+        const plus = { ctrlKey: true };
+        const shifted = { ctrlKey: true, shiftKey: true };
 
-        it('inserts as many rows above as are selected, and selects them', () => {
+        it('inserts as many rows below as are selected, and selects them', () => {
             select({ r: 2, c: 1 }, { r: 3, c: 1 });
-            const e = press('+', plus);
+            const e = press(';', plus);
             expect(e.defaultPrevented).toBe(true);
-            expect(cellsOf(file.content).map((r) => r[0])).toEqual(['a', '---', '1', '', '', '4', '7']);
-            expect(view.tableEdit.range.anchor).toEqual({ r: 2, c: 0 });
-            expect(view.tableEdit.range.focus).toEqual({ r: 3, c: 2 });
+            expect(cellsOf(file.content).map((r) => r[0])).toEqual(['a', '---', '1', '4', '7', '', '']);
+            expect(view.tableEdit.range.anchor).toEqual({ r: 4, c: 0 });
+            expect(view.tableEdit.range.focus).toEqual({ r: 5, c: 2 });
         });
 
-        it('takes the key under its other names (JIS ;, keypad +)', () => {
+        it('takes the key under its other names (US =, keypad +)', () => {
             select({ r: 1, c: 0 }, { r: 1, c: 0 });
-            press(';', plus);
+            press('=', plus);
             press('+', { ctrlKey: true });
             expect(cellsOf(file.content)).toHaveLength(7);
         });
 
         it('inserts below the header when the header is selected', () => {
             select({ r: 0, c: 0 }, { r: 0, c: 0 });
-            press('+', plus);
+            press(';', plus);
             expect(cellsOf(file.content)[2]).toEqual(['', '', '']);
         });
 
-        it('inserts columns to the left when whole columns are selected', () => {
+        it('is a column with Shift: added to the right, and deleted', () => {
+            select({ r: 1, c: 0 }, { r: 1, c: 1 });
+            press('+', shifted); // Shift+; on a JIS keyboard
+            expect(cellsOf(file.content)[0]).toEqual(['a', 'b', '', '', 'c']);
+            press('=', { ...shifted, code: 'Minus' });
+            expect(cellsOf(file.content)[0]).toEqual(['a', 'b', 'c']);
+        });
+
+        it('inserts columns to the right when whole columns are selected', () => {
             select({ r: 0, c: 1 }, { r: 3, c: 1 });
-            press('+', plus);
-            expect(cellsOf(file.content)[0]).toEqual(['a', '', 'b', 'c']);
+            press(';', plus);
+            expect(cellsOf(file.content)[0]).toEqual(['a', 'b', '', 'c']);
         });
 
         it('deletes the selected rows with Ctrl+-, never the header', () => {

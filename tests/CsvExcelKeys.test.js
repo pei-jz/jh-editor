@@ -1,17 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { ShortcutManager } from '../src/modules/core/ShortcutManager.js';
-import { CsvModel, CsvView } from '../src/modules/editors/CsvEditor.js';
+import { CsvController, CsvModel, CsvView } from '../src/modules/editors/CsvEditor.js';
 
-/* Row and column insert / delete used to be Alt+; and Alt+-, with Shift
-   switching between row and column — four combinations, none of them borrowed
-   from anywhere the user had already been, and reported as hard to remember.
-   They are Excel's keys now, which everyone arriving at a grid already knows:
+/* Row and column insert / delete were Alt+; and Alt+-, then Excel's keys with
+   the selection deciding between row and column. Excel's clashed with the other
+   tables here, where the same keys meant the opposite, so every table in the
+   app now shares one set:
 
-     Ctrl+Shift++   insert       Ctrl+-        delete
-     Shift+Space    select row   Ctrl+Space    select column
+     Ctrl+;         row below        Ctrl+-         delete row
+     Ctrl+Shift+;   column right     Ctrl+Shift+-   delete column
+     Shift+Space    select row       Ctrl+Space     select column
 
-   and WHICH of a row or a column is decided the way Excel decides it, from the
-   shape of the selection rather than from a modifier. */
+   With whole columns selected the plain pair still acts on the columns. */
 
 const csvShortcuts = () => new ShortcutManager().shortcuts.filter((s) => s.scope === 'CSV');
 
@@ -21,26 +21,22 @@ const boundTo = (key, { ctrl = false, shift = false, alt = false } = {}) =>
         .filter((s) => s.key === key && !!s.ctrl === ctrl && !!s.shift === shift && !!s.alt === alt)
         .map((s) => s.cmd);
 
-describe('the CSV grid uses Excel’s keys', () => {
-    it('inserts on Ctrl+Shift++', () => {
-        expect(boundTo('+', { ctrl: true, shift: true })).toContain('csv:insert');
+describe('the CSV grid uses the keys of every table in the app', () => {
+    it('adds and removes rows without Shift, columns with it', () => {
+        expect(boundTo(';', { ctrl: true })).toEqual(['csv:insert']);
+        expect(boundTo('-', { ctrl: true })).toEqual(['csv:delete']);
+        expect(boundTo(';', { ctrl: true, shift: true })).toEqual(['csv:insert-cols']);
+        expect(boundTo('-', { ctrl: true, shift: true })).toEqual(['csv:delete-cols']);
     });
 
-    it('deletes on Ctrl+-', () => {
-        expect(boundTo('-', { ctrl: true })).toContain('csv:delete');
-    });
-
-    /* The same physical key reaches the app under several names. Shift+= is '+'
-       on a US layout and Shift+; is '+' on a JIS one; some layouts report ':' or
-       leave it as '='. The numeric keypad sends a bare '+' and '-' with no
-       shift at all. Binding one spelling works on the machine it was written
-       on and nowhere else. */
+    /* The same physical key reaches the app under several names. Shift+; is '+'
+       on a JIS layout and ':' on a US one; Shift+- is '_' on US and '=' on JIS.
+       The numeric keypad sends a bare '+' and '-'. Binding one spelling works on
+       the machine it was written on and nowhere else. */
     it('answers to every spelling of the key, not just one keyboard’s', () => {
-        for (const k of ['+', ';', ':', '=']) {
-            expect(boundTo(k, { ctrl: true, shift: true }), k).toContain('csv:insert');
-        }
-        expect(boundTo('+', { ctrl: true }), 'keypad +').toContain('csv:insert');
-        expect(boundTo('-', { ctrl: true }), 'keypad -').toContain('csv:delete');
+        for (const k of [';', '=', '+']) expect(boundTo(k, { ctrl: true }), k).toEqual(['csv:insert']);
+        for (const k of [';', '+', ':', '=']) expect(boundTo(k, { ctrl: true, shift: true }), k).toEqual(['csv:insert-cols']);
+        expect(boundTo('_', { ctrl: true, shift: true })).toEqual(['csv:delete-cols']);
     });
 
     it('keeps the row and column selection Excel pairs them with', () => {
@@ -53,8 +49,7 @@ describe('the CSV grid uses Excel’s keys', () => {
         expect(csvShortcuts().filter((s) => s.alt && !s.ctrl)).toEqual([]);
     });
 
-    // A cell selection cannot express "as columns" — Ctrl+Shift++ on one reads
-    // as a row — so the explicit column paste keeps its own key.
+    // Inserting to the LEFT has no other key.
     it('leaves Ctrl+Alt+V for pasting copied columns', () => {
         expect(boundTo('v', { ctrl: true, alt: true })).toContain('csv:insert-copied-cols');
     });
@@ -105,5 +100,45 @@ describe('whether a selection means rows or columns', () => {
     // nothing left to take rather than quietly removing a column.
     it('treats a single-row file as rows', () => {
         expect(viewOver('a,b,c', box(0, 1, 0, 1)).isWholeColumns()).toBe(false);
+    });
+});
+
+/* What the commands do to the sheet. The clipboard is empty unless a test says
+   otherwise; the view is the few things the commands touch. */
+describe('what inserting and deleting do', () => {
+    const run = async (command, selection, { event = null, clipboard = [] } = {}) => {
+        const model = new CsvModel(['a,b,c', '1,2,3', '4,5,6'].join('\n'));
+        const view = Object.assign(Object.create(CsvView.prototype), { model, selection, cursor: {}, updateData() {}, refreshSelection() {}, scrollToCell() {} });
+        const editor = Object.assign(Object.create(CsvController.prototype), { model, view, mode: 'grid', isEditingField: () => false, debouncedSave() {}, _readClipboardMatrix: async () => clipboard });
+        editor.handleShortcut(command, event);
+        await new Promise((r) => setTimeout(r, 0));
+        return { rows: model.getData().map((r) => r.join(',')), selection: view.selection, model };
+    };
+
+    it('adds as many rows below as are selected, in one undo step', async () => {
+        const { rows, selection, model } = await run('csv:insert', box(0, 1, 1, 1));
+        expect(rows).toEqual(['a,b,c', '1,2,3', ',,', ',,', '4,5,6']);
+        expect(selection).toEqual(box(2, 0, 3, 2));
+        model.undo();
+        expect(model.getData()).toHaveLength(3);
+    });
+
+    it('adds columns to the right with Shift, or when whole columns are selected', async () => {
+        expect((await run('csv:insert-cols', cell(1, 0))).rows).toEqual(['a,,b,c', '1,,2,3', '4,,5,6']);
+        expect((await run('csv:insert', box(0, 1, 2, 1))).rows).toEqual(['a,b,,c', '1,2,,3', '4,5,,6']);
+    });
+
+    it('deletes the row, or the column with Shift', async () => {
+        expect((await run('csv:delete', cell(1, 1))).rows).toEqual(['a,b,c', '4,5,6']);
+        expect((await run('csv:delete-cols', cell(1, 1))).rows).toEqual(['a,c', '1,3', '4,6']);
+    });
+
+    it('takes Shift+- for a delete where the keyboard calls it =', async () => {
+        const event = { code: 'Minus', preventDefault() {} };
+        expect((await run('csv:insert-cols', cell(1, 1), { event })).rows).toEqual(['a,c', '1,3', '4,6']);
+    });
+
+    it('still inserts copied rows when there are any', async () => {
+        expect((await run('csv:insert', cell(0, 0), { clipboard: [['x', 'y', 'z']] })).rows).toEqual(['a,b,c', 'x,y,z', '1,2,3', '4,5,6']);
     });
 });

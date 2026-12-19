@@ -337,7 +337,7 @@ test.describe('表', () => {
     test('移動と、行・列の追加と削除', async ({ page: p }) => {
         await start(p); await field('tb', 'rows.0.0').click();
         await press('Control+ArrowRight'); await page.waitForTimeout(300); await press('Control+a'); await type('9'); await press('Enter'); await page.waitForTimeout(400); await press('Tab'); await page.waitForTimeout(500);
-        await type('もも'); await press('Control+;'); await page.waitForTimeout(600); await type('新'); await press('Enter');
+        await type('もも'); await press('Control+Shift++'); await page.waitForTimeout(600); await type('新'); await press('Enter');
         expect(await table()).toEqual([['品', '', '数'], ['りんご', '', 9], ['みかん', '', 5], ['もも', '新', '']]);
         await field('tb', 'columns.1').click(); await page.waitForTimeout(300); await press('Control+Shift+Minus'); await page.waitForTimeout(500); await press('Escape');
         expect((await table())[0]).toEqual(['品', '数']);
@@ -460,6 +460,126 @@ test.describe('リンク', () => {
         // リンクでない所は、今までどおり直せる
         await field('q', 'text').click();
         await expect(frame.locator('[data-jh-host-editing]')).toHaveCount(1);
+    });
+});
+
+test.describe('表のセルの範囲選択', () => {
+    const TB = `body:
+  - id: tb
+    part: table
+    columns: [品, 数, 産地]
+    rows:
+      - ["**りんご**", 3, 青森]
+      - [みかん, 5, 愛媛]
+      - [梨, 7, 鳥取]
+  - { id: t, part: text, text: つぎ }`;
+    const cell = (y, x) => field('tb', y < 0 ? `columns.${x}` : `rows.${y}.${x}`);
+    const rows = async () => (await doc()).body[0].rows;
+    const marked = () => frame.locator('.jh-host-range').count();
+    async function drag(from, to) {
+        const a = await from.boundingBox(), b = await to.boundingBox();
+        await page.mouse.move(a.x + 12, a.y + a.height / 2); await page.mouse.down();
+        await page.mouse.move(b.x + 12, b.y + b.height / 2, { steps: 8 }); await page.mouse.up();
+    }
+    test.beforeEach(async ({ context }) => { await context.grantPermissions(['clipboard-read', 'clipboard-write']); });
+
+    test('ドラッグで選んでコピーし、別のセルに貼ると、書式も数も保つ', async ({ page: p }) => {
+        await open(p, { body: TB });
+        await drag(cell(0, 0), cell(1, 1));
+        expect(await marked()).toBe(4);
+        await expect(frame.locator('[data-jh-host-editing]')).toHaveCount(0);
+        await press('Control+c');
+        expect((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r/g, '')).toBe('りんご\t3\nみかん\t5');
+        await cell(2, 1).click(); await press('Shift+ArrowRight', 'Shift+ArrowRight', 'Shift+ArrowRight');
+        await press('Escape');
+        await drag(cell(2, 1), cell(2, 2));
+        await press('Control+v');
+        await expect.poll(rows).toEqual([['**りんご**', 3, '青森'], ['みかん', 5, '愛媛'], ['梨', '**りんご**', 3], ['', 'みかん', 5]]);
+        await page.waitForTimeout(300);
+        expect(await marked()).toBe(4); // 貼った所が選ばれている
+        await press('Control+z');
+        await expect.poll(async () => (await rows()).length).toBe(3);
+    });
+    test('Shift+クリックと Shift+矢印で広げ、Delete で空に、Ctrl+X で切り取る', async ({ page: p }) => {
+        await open(p, { body: TB });
+        await cell(0, 1).click();
+        await cell(1, 2).click({ modifiers: ['Shift'] });
+        expect(await marked()).toBe(4);
+        await press('Shift+ArrowDown');
+        expect(await marked()).toBe(6);
+        await press('Delete');
+        await expect.poll(rows).toEqual([['**りんご**', '', ''], ['みかん', '', ''], ['梨', '', '']]);
+        await cell(0, 0).click(); await press('End', 'Shift+ArrowDown');
+        expect(await marked()).toBe(2);
+        await press('Control+x');
+        await expect.poll(rows).toEqual([['', '', ''], ['', '', ''], ['梨', '', '']]);
+        await press('Control+v');
+        await expect.poll(rows).toEqual([['**りんご**', '', ''], ['みかん', '', ''], ['梨', '', '']]);
+        await press('Escape');
+        expect(await marked()).toBe(0);
+    });
+    test('1 つの値は範囲の全部に入り、Excel の改行の入ったセルも貼れる', async ({ page: p }) => {
+        await open(p, { body: TB });
+        await page.evaluate(() => navigator.clipboard.writeText('済'));
+        await drag(cell(0, 2), cell(2, 2)); await press('Control+v');
+        await expect.poll(async () => (await rows()).map((r) => r[2])).toEqual(['済', '済', '済']);
+        await page.evaluate(() => navigator.clipboard.writeText('"一\n二"\t9\r\n'));
+        await drag(cell(0, 0), cell(0, 1)); await press('Control+v');
+        await expect.poll(async () => (await rows())[0]).toEqual(['一\n二', 9, '済']);
+    });
+    test('選んだ行の数だけ下に行を足し、選んだ行を消す。Ctrl+A は表の全体', async ({ page: p }) => {
+        await open(p, { body: TB });
+        await drag(cell(0, 0), cell(1, 0)); await press('Control+;');
+        await expect.poll(async () => (await rows()).map((r) => r[0])).toEqual(['**りんご**', 'みかん', '', '', '梨']);
+        await page.waitForTimeout(300);
+        expect(await marked()).toBe(6);
+        await press('Control+-');
+        await expect.poll(async () => (await rows()).map((r) => r[0])).toEqual(['**りんご**', 'みかん', '梨']);
+        await press('Control+a');
+        expect(await marked()).toBe(12);
+        await field('t', 'text').click();
+        expect(await marked()).toBe(0);
+        await expect(frame.locator('[data-jh-host-editing]')).toHaveCount(1);
+    });
+    test('1 つのセルの中では、今までどおり文字を選べる', async ({ page: p }) => {
+        await open(p, { body: TB });
+        await cell(1, 2).click(); await press('Home', 'Shift+ArrowRight');
+        expect(await marked()).toBe(0);
+        await type('北'); await press('Escape');
+        await cell(1, 2).click(); await press('Control+;');
+        await expect.poll(async () => (await rows()).map((r) => r[0])).toEqual(['**りんご**', 'みかん', '', '梨']);
+        await expect(cell(2, 2)).toHaveAttribute('data-jh-host-editing', /.*/);
+    });
+});
+
+test.describe('未記入の所', () => {
+    const PH = `body:
+  - id: s1
+    part: section
+    title: 一
+    children:
+      - { id: ph, part: placeholder, intent: 結果をどこに残すか }
+      - { id: z, part: text, text: 後ろ }`;
+    const kids = async () => ((f) => (f = (list) => list.flatMap((b) => [b, ...f(b.children || [])])))()((await doc()).body).map((b) => `${b.part}:${b.title ?? b.text ?? b.intent ?? (b.items || []).map((i) => i.label ?? i.text ?? i).join('/')}`);
+    for (const [name, typed, want] of [['見出し', '## 記録', 'section:記録'], ['箇条書き', '- 記録', 'list:記録'], ['チェック', '[] 記録', 'checklist:記録'], ['文', '記録', 'text:記録']]) {
+        test(`記号が効く: ${name}`, async ({ page: p }) => {
+            await open(p, { body: PH });
+            await frame.locator('.jh-placeholder').click();
+            await expect(draft()).toHaveAttribute('data-ph', '結果をどこに残すか');
+            await type(typed); await press('Control+Enter', 'Escape');
+            await expect.poll(kids).toContain(want);
+            expect((await kids()).join()).not.toContain('placeholder');
+            expect(await kids()).toContain('text:後ろ');
+        });
+    }
+    test('/ の一覧が開き、何も書かずにやめると枠が残る', async ({ page: p }) => {
+        await open(p, { body: PH });
+        const before = await src();
+        await frame.locator('.jh-placeholder').click(); await type('/');
+        await expect(pal()).toBeVisible();
+        await press('Escape', 'Backspace', 'Escape');
+        await expect(frame.locator('.jh-placeholder')).toBeVisible();
+        expect(await src()).toBe(before);
     });
 });
 

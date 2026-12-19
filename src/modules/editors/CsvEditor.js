@@ -853,8 +853,9 @@ export class CsvView {
 
     /**
      * Does the selection cover whole columns, and only whole columns? This is
-     * how Excel decides what Ctrl+Shift++ and Ctrl+- act on: select a column
-     * (Ctrl+Space) and they insert or delete a column; anything else is a row.
+     * how Excel decides what inserting and deleting act on, and what Ctrl+; and
+     * Ctrl+- go by: select a column (Ctrl+Space) and they insert or delete a
+     * column; anything else is a row.
      *
      * The `!fullWidth` half is not a detail. Selecting every row of a small
      * file — three rows of a three-row CSV, by their row headers or by Ctrl+A —
@@ -1040,7 +1041,7 @@ export class CsvView {
 }
 
 // --- Controller: Logic & Input ---
-class CsvController {
+export class CsvController {
     constructor(host, content, onSave, options = {}) {
         this.host = host; // Container
         this.onSave = onSave;
@@ -1358,18 +1359,20 @@ class CsvController {
             this.onKeyDown(e);
             return true;
         }
-        // Excel's Ctrl+Shift++ : insert above the selection, or to its left when
-        // whole columns are selected. With rows on the clipboard it inserts
-        // those (Excel's "Insert Copied Cells"); with nothing, blank ones.
-        if (command === 'csv:insert') {
+        // Rows below the selection, or columns to its right: with Shift, or when
+        // whole columns are selected. With cells on the clipboard it inserts
+        // those ("Insert Copied Cells"); with nothing, as many blank ones as
+        // are selected.
+        if (command === 'csv:insert' || command === 'csv:insert-cols' || command === 'csv:delete-cols') {
             if (e) e.preventDefault();
-            const { r1, c1 } = this.view.getNormalizedRange();
-            if (this.view.isWholeColumns()) this.insertCopiedCols(c1);
-            else this.insertCopiedRows(r1);
+            const { r1, r2, c1, c2 } = this.view.getNormalizedRange();
+            // Shift+- reads as '=' on a JIS keyboard, the same as a plus elsewhere.
+            if (command === 'csv:delete-cols' || (command === 'csv:insert-cols' && e && e.code === 'Minus')) this.deleteSelectedLines(true);
+            else if (command === 'csv:insert-cols' || this.view.isWholeColumns()) this.insertCopiedCols(c2 + 1, c2 - c1 + 1);
+            else this.insertCopiedRows(r2 + 1, r2 - r1 + 1);
             return true;
         }
-        // Excel's Ctrl+- : delete everything the selection covers, as rows or as
-        // columns. Excel deletes as MANY as are selected, so this does too — one
+        // Delete everything the selection covers, as rows or as columns — one
         // undo step for the lot, not one per row.
         if (command === 'csv:delete') {
             if (e) e.preventDefault();
@@ -1521,17 +1524,17 @@ class CsvController {
                 { icon: 'swap', label: t('Transpose'), action: () => this.transpose() },
                 { type: 'separator' },
                 { icon: 'plus', label: t('Insert Row Above'), action: () => { this.model.insertRow(r); this.view.updateData(); } },
-                { icon: 'plus', label: t('Insert Row Below'), action: () => { this.model.insertRow(r + 1); this.view.updateData(); } },
+                { icon: 'plus', label: t('Insert Row Below'), hint: 'Ctrl+;', action: () => { this.model.insertRow(r + 1); this.view.updateData(); } },
                 { icon: 'copy-table', label: t('Insert Copied Rows Above'), action: () => this.insertCopiedRows(r) },
                 { icon: 'copy-table', label: t('Insert Copied Rows Below'), action: () => this.insertCopiedRows(r + 1) },
                 { type: 'separator' },
                 { icon: 'plus', label: t('Insert Column Left'), action: () => { this.model.insertCol(c); this.view.updateData(); } },
-                { icon: 'plus', label: t('Insert Column Right'), action: () => { this.model.insertCol(c + 1); this.view.updateData(); } },
+                { icon: 'plus', label: t('Insert Column Right'), hint: 'Ctrl+Shift+;', action: () => { this.model.insertCol(c + 1); this.view.updateData(); } },
                 { icon: 'copy-table', label: t('Insert Copied Columns Left'), action: () => this.insertCopiedCols(c) },
                 { icon: 'copy-table', label: t('Insert Copied Columns Right'), action: () => this.insertCopiedCols(c + 1) },
                 { type: 'separator' },
-                { icon: 'trash', label: t('Delete Row'), action: () => { this.model.deleteRow(r); this.view.updateData(); } },
-                { icon: 'trash', label: t('Delete Column'), action: () => { this.model.deleteCol(c); this.view.updateData(); } }
+                { icon: 'trash', label: t('Delete Row'), hint: 'Ctrl+-', action: () => { this.model.deleteRow(r); this.view.updateData(); } },
+                { icon: 'trash', label: t('Delete Column'), hint: 'Ctrl+Shift+-', action: () => { this.model.deleteCol(c); this.view.updateData(); } }
             ];
         }
         ContextMenu.show(e, menuItems);
@@ -1597,13 +1600,6 @@ class CsvController {
             return;
         }
 
-        // Add Row and Paste (Ctrl+Shift+; or Ctrl+Shift++ or Ctrl+Shift+:)
-        if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === ';' || e.key === '+' || e.key === ':' || e.code === 'Semicolon' || e.code === 'NumpadAdd')) {
-            e.preventDefault();
-            this.handleAddRowWithPaste();
-            return;
-        }
-
         // Undo / Redo
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
             e.preventDefault();
@@ -1645,8 +1641,8 @@ class CsvController {
         // Row and column insert / delete used to live here on Alt+; and Alt+-,
         // with Shift switching between row and column: four combinations, none
         // of them borrowed from anywhere the user had already been. They are
-        // Excel's keys now — Ctrl+Shift++ and Ctrl+- — and they arrive as the
-        // `csv:insert` / `csv:delete` commands rather than being sniffed out of
+        // the keys every table in the app uses now, and they arrive as the
+        // `csv:insert` / `csv:delete` commands (and `-cols`) rather than being sniffed out of
         // the raw event here. See handleCommand and ShortcutDefinitions.
 
         if (e.key.startsWith('Arrow') || e.key === 'Enter' || e.key === 'Tab') {
@@ -1923,14 +1919,14 @@ class CsvController {
     }
 
     // Excel "Insert Copied Cells" for rows: insert the clipboard rows at `index`,
-    // pushing existing rows down. With an empty clipboard, inserts one blank row.
-    async insertCopiedRows(index) {
+    // pushing existing rows down. With an empty clipboard, inserts `blank` empty rows.
+    async insertCopiedRows(index, blank = 1) {
         if (this.mode === 'text' || this.isEditingField()) return;
         const matrix = await this._readClipboardMatrix();
-        if (matrix.length) this.model.insertRows(index, matrix);
-        else this.model.insertRow(index);
+        const rows = matrix.length ? matrix : Array.from({ length: blank }, () => []);
+        this.model.insertRows(index, rows);
 
-        const count = matrix.length || 1;
+        const count = rows.length;
         this.view.updateData();
         this.view.cursor = { r: index, c: 0 };
         this.view.selection.start = { r: index, c: 0 };
@@ -1941,13 +1937,13 @@ class CsvController {
     }
 
     /**
-     * Excel's Ctrl+- : remove what the selection covers — the columns when it
+     * Remove what the selection covers — the columns when asked to or when it
      * covers whole columns, the rows otherwise — in a single undo step.
      */
-    deleteSelectedLines() {
+    deleteSelectedLines(columns = false) {
         if (this.mode === 'text' || this.isEditingField()) return;
         const { r1, r2, c1, c2 } = this.view.getNormalizedRange();
-        const byColumn = this.view.isWholeColumns();
+        const byColumn = columns || this.view.isWholeColumns();
         const removed = byColumn
             ? this.model.deleteCols(c1, c2 - c1 + 1)
             : this.model.deleteRows(r1, r2 - r1 + 1);
@@ -1967,17 +1963,13 @@ class CsvController {
     }
 
     // Excel "Insert Copied Cells" for columns: insert the clipboard columns at
-    // `index`, pushing existing columns right. Empty clipboard → one blank column.
-    async insertCopiedCols(index) {
+    // `index`, pushing existing columns right. Empty clipboard → `blank` empty columns.
+    async insertCopiedCols(index, blank = 1) {
         if (this.mode === 'text' || this.isEditingField()) return;
         const matrix = await this._readClipboardMatrix();
-        let width = 1;
-        if (matrix.length) {
-            width = matrix.reduce((m, r) => Math.max(m, r.length), 0) || 1;
-            this.model.insertCols(index, matrix);
-        } else {
-            this.model.insertCol(index);
-        }
+        const cells = matrix.length ? matrix : [new Array(blank).fill('')];
+        const width = cells.reduce((m, r) => Math.max(m, r.length), 0) || 1;
+        this.model.insertCols(index, cells);
 
         this.view.updateData();
         this.view.cursor = { r: 0, c: index };
@@ -2012,45 +2004,6 @@ class CsvController {
         this.view.selection.end = { r: m.r, c: m.c };
         this.view.scrollToCell(m.r, m.c);
         this.view.refreshSelection();
-    }
-
-    async handleAddRowWithPaste() {
-        const { r, c } = this.view.cursor;
-        const insertPos = r + 1;
-        const startC = 0; // Paste copied row starting from column 0
-        
-        let text = '';
-        try {
-            text = await readText();
-        } catch (err) {
-            console.warn('Clipboard read failed:', err);
-        }
-
-        if (text && text.trim()) {
-            const rows = text.split(/\r?\n/).filter(line => line);
-            
-            // Insert necessary rows
-            for (let i = 0; i < rows.length; i++) {
-                this.model.insertRow(insertPos + i);
-                const cells = rows[i].split('\t');
-                for (let j = 0; j < cells.length; j++) {
-                    this.model.setValue(insertPos + i, startC + j, cells[j]);
-                }
-            }
-            
-            this.view.selection.start = { r: insertPos, c: startC };
-            this.view.selection.end = { r: insertPos + rows.length - 1, c: startC + (rows[0].split('\t').length - 1) };
-        } else {
-            // Just insert an empty row
-            this.model.insertRow(insertPos);
-            this.view.selection.start = { r: insertPos, c: 0 };
-            this.view.selection.end = { r: insertPos, c: this.model.getColCount() - 1 };
-        }
-        
-        this.view.updateData();
-        this.view.refreshSelection();
-        this.view.scrollToCell(insertPos, c); // keep original column in view
-        this.debouncedSave();
     }
 
     onCopy(e) {

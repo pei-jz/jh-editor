@@ -164,7 +164,7 @@ export function replaceCell(text, table, row, col, value) {
  * 削除は r..r2 行 / c..c2 列をまとめて消す (範囲選択からの削除)。見出し行は消さない。
  */
 const OPS = {
-    // 上 / 左への挿入は、r..r2 行 / c..c2 列と同じ数だけ足す (Excel の Ctrl+Shift++)。
+    // 上 / 左への挿入は、r..r2 行 / c..c2 列と同じ数だけ足す。
     'row-above': (data, r, _c, cols, r2) => {
         const count = Math.max(1, r2 - r + 1);
         const rows = Array.from({ length: count }, () => new Array(cols).fill(''));

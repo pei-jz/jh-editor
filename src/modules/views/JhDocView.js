@@ -15,7 +15,7 @@ import { readMarks, writeMark } from '../utils/JhDocMarks.js';
 import { withBridge, BRIDGE_TAG } from '../utils/JhDocBridge.js';
 import { hasDataPanel, itemShapes, itemList, itemOp, figureLabel, freshCopy, remapAccentRows, emptyTextOps } from '../utils/JhDocData.js';
 import { renderDataPanel } from '../ui/JhDocDataPanel.js';
-import { writeOps, turnOps, indentOps, joinOps, pasteOps, cellsOps, parseFigure, TURNABLE } from '../utils/JhDocWrite.js';
+import { writeOps, turnOps, indentOps, joinOps, pasteOps, cellsOps, cellsAt, eraseOps, parseFigure, TURNABLE } from '../utils/JhDocWrite.js';
 import { patchOf } from '../utils/JhDocPatch.js';
 import { addAsset, pickFile } from '../utils/JhDocImages.js';
 import { addRow, removeRow, addColumn, removeColumn, joinCells, splitCells, isJoin, UP } from '../../../packages/jhdoc/src/cells.js';
@@ -99,6 +99,9 @@ const ALSO = {
 /** 「よく使う」に出す数と、使った回数がまだないときの顔ぶれ。数回使われるまでは入れ替わらない */
 const FAVORITES = 5;
 const FAVORITE_START = { 'section-1': 3, list: 3, table: 3, diagram: 3, callout: 3 };
+
+/** 表から写したセルの元の値。枠の文字には太字などの記号がないので、同じ文字を貼ったときはこちらを使う */
+let copied = null;
 
 /** 目次を隠したか・目次の幅。印 (チェックなど) と違い、どの文書でも同じにする */
 const NAV_KEYS = ['jhdoc:nav-off', 'jhdoc:nav-width'];
@@ -725,6 +728,12 @@ export class JhDocView extends BaseView {
             case 'tour-spot':
                 if (Array.isArray(d.at) && d.at.length === 4 && d.at.every(Number.isFinite)) this._queue(null, () => this._applyOps([{ op: 'set', id: d.id, field: `steps.${Number(d.index)}.at`, value: d.at }]));
                 break;
+            case 'cells-copy': {
+                const doc = this.result && this.result.doc;
+                const values = doc && Array.isArray(d.size) && typeof d.text === 'string' ? cellsAt(doc, d.id, d.field, d.size) : null;
+                copied = values && { text: d.text.replace(/\n+$/, ''), values };
+                break;
+            }
             case 'part-used':
                 this._partUsed(d.id);
                 break;
@@ -757,7 +766,7 @@ export class JhDocView extends BaseView {
                 this._onFrameKey(d);
                 break;
             case 'block-action':
-                if (/^(row|col|cell)-(add|del|above|left|up|split)$/.test(d.action)) this._queue(d.key, () => this._tableAction(d.id, d.action, d.cell, !!d.blank));
+                if (/^(row|col|cell)-(add|del|left|up|split)$/.test(d.action)) this._queue(d.key, () => this._tableAction(d.id, d.action, d.cell, !!d.blank));
                 else if (d.action === 'turn') this._queue(d.key, (doc) => this._write(doc, { type: 'turn', id: d.id, kind: d.kind, depth: d.depth }));
                 else if (d.action === 'move-to') this._moveTo(d.id, d.target, d.pos);
                 else this._blockAction(d.id, d.action);
@@ -856,7 +865,11 @@ export class JhDocView extends BaseView {
         else if (d.type === 'indent') r = indentOps(doc, d.id, d.field, d.dir);
         else if (d.type === 'paste') r = pasteOps(doc, slots, place, d.text);
         else if (d.type === 'remove') r = findBlock(doc, d.id) ? { ops: [{ op: 'delete', id: d.id }] } : null;
-        else if (d.type === 'cells') r = cellsOps(doc, d.id, d.field, d.text);
+        else if (d.type === 'cells' && d.clear) r = eraseOps(doc, d.id, d.field, d.size);
+        else if (d.type === 'cells') {
+            const same = copied && copied.text === String(d.text).replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+            r = cellsOps(doc, d.id, d.field, d.text, { size: d.range ? d.size : null, values: same ? copied.values : null });
+        }
         else if (d.type === 'turn') {
             const ops = turnOps(doc, slots, d.id, d.kind, d.depth);
             r = ops ? { ops } : null;
@@ -879,7 +892,7 @@ export class JhDocView extends BaseView {
         }
         if (!r) return d.type === 'join' || d.type === 'indent' ? { ok: true } : null;
         if (r.ops.length && !await this._applyOps(r.ops)) { this._pendingHighlight = null; return null; }
-        const out = { ok: true, id: r.id, next: r.next, after: r.after, focus: r.focus || null, ...(d.type === 'paste' ? { open: r.after } : {}) };
+        const out = { ok: true, id: r.id, next: r.next, after: r.after, focus: r.focus || null, range: r.range || null, ...(d.type === 'paste' ? { open: r.after } : {}) };
         if (d.key) (this._places = this._places || new Map()).set(d.key, out);
         return out;
     }
@@ -1440,7 +1453,7 @@ export class JhDocView extends BaseView {
 
     /**
      * 表の行・列を足す・消す。cell はマウスを載せていたセルの欄 (rows.行.列 / columns.列 / columns.列.label)。
-     * セルを指していなければ、行は最後に、列は右端に足す。row-above は上に足す。blank なら、足した列の名前を空にする (すぐ書くため)
+     * セルを指していなければ、行は最後に、列は右端に足す。blank なら、足した列の名前を空にする (すぐ書くため)
      */
     async _tableAction(id, action, cell, blank = false) {
         const block = findBlock((this.result && this.result.doc) || {}, id);
@@ -1453,8 +1466,8 @@ export class JhDocView extends BaseView {
         const col = m ? Number(m[2]) : h ? Number(h[1]) : cols.length - 1;
         const ops = [];
         let accent = Array.isArray(block.accentRows) ? block.accentRows.slice() : null;
-        if (action === 'row-add' || action === 'row-above') {
-            const at = action === 'row-above' ? Math.max(0, row) : m ? row + 1 : (h ? 0 : rows.length);
+        if (action === 'row-add') {
+            const at = m ? row + 1 : (h ? 0 : rows.length);
             rows = addRow(rows, at, cols.length);
             if (accent) accent = accent.map((n) => (n > at ? n + 1 : n));
         } else if (action === 'row-del') {

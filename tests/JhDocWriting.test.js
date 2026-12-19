@@ -327,14 +327,14 @@ body:
         await open(TABLE);
         click(field('tb', 'rows.0.0'));
         put('梨');
-        key(now(), ';', { ctrlKey: true });                                // 右に列
+        key(now(), '+', { ctrlKey: true, shiftKey: true, code: 'Semicolon' }); // 右に列
         await started('rows.0.1');
         put('青森');
-        key(now(), '+', { ctrlKey: true, shiftKey: true, code: 'Semicolon' }); // 上に行
+        key(now(), ';', { ctrlKey: true, code: 'Semicolon' });               // 下に行
         await vi.waitFor(() => expect(body()[0].rows).toHaveLength(3), { timeout: 5000 });
-        await started('rows.0.1');
+        await started('rows.1.1');
         await settled();
-        expect(body()[0]).toMatchObject({ columns: ['品', '', '数'], rows: [['', '', ''], ['梨', '青森', 3], ['みかん', '', 5]] });
+        expect(body()[0]).toMatchObject({ columns: ['品', '', '数'], rows: [['梨', '青森', 3], ['', '', ''], ['みかん', '', 5]] });
         key(now(), '-', { ctrlKey: true, code: 'Minus' });                   // 行を消す
         await vi.waitFor(() => expect(body()[0].rows).toHaveLength(2), { timeout: 5000 });
         await settled();

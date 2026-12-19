@@ -1108,7 +1108,7 @@ window.addEventListener('keydown', function(ev){
     tell({ type: 'block-action', id: hoverEl.getAttribute('data-jh-id'), action: 'duplicate' });
     return;
   }
-  // 拡大・縮小・元の大きさ (Ctrl と + - 0)。表のセルを直している間の Ctrl+Shift++ などは、上で使われている
+  // 拡大・縮小・元の大きさ (Ctrl と + - 0)。表のセルを直している間の Ctrl+- や Ctrl+= などは、上で使われている
   if (mod && !ev.altKey && (/^[-=+0]$/.test(k) && !ev.shiftKey || k === '+')) {
     ev.preventDefault(); ev.stopPropagation();
     tell({ type: 'zoom', to: k === '0' ? 0 : k === '-' ? -1 : 1 });

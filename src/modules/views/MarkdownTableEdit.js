@@ -31,8 +31,9 @@
  *   Ctrl+C / X / V    コピー / 切り取り / 貼り付け (タブ区切り。Excel とやり取りできる)
  *   Enter / 矢印      選択をやめてセルの編集へ
  *   Esc               選択をやめてブロックの選択へ
- *   Ctrl+Shift++      選んだ行の数だけ上に行を足す (見出しから最終行まで選んだ列なら左に列)
- *   Ctrl+-            選んだ行を消す (見出しから最終行まで選んだ列なら列を消す)
+ *   Ctrl+; / Ctrl+-              選んだ行の数だけ下に行を足す / 選んだ行を消す
+ *   Ctrl+Shift+; / Ctrl+Shift+-  選んだ列の数だけ右に列を足す / 選んだ列を消す
+ *                     (見出しから最終行まで選んだ列なら、Shift がなくても列として扱う)
  *   右クリック        行と列の挿入、選択した行や列の削除、内容の消去
  *
  * 範囲選択のあいだは、見えない入力欄 (.md-range-sink) がキーを受ける。ブロックの
@@ -57,18 +58,16 @@ const MIN_COLUMN_WIDTH = 40;
 const WIDTH_STORE_KEY = 'md_table_col_widths';
 const WIDTH_STORE_FILES = 200;
 /**
- * Excel (と CSV の表) の行と列のキー。Ctrl+Shift++ は配列によって '+' / ';' / ':' / '='
+ * 行と列のキー。Shift がなければ行、あれば列。足すキー (; と +) は、配列と Shift によって '+' / ';' / ':' / '='
  * で届き、テンキーの + は Shift なしで来る。
  * @returns {'insert'|'delete'|null}
  */
 function structureKey(e) {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return null;
-    // 列の追加と削除。Ctrl+; は右に 1 列、Ctrl+Shift+- は今の列を消す。
     // Shift+- は配列で '_' (US) や '=' (JIS) になるので、物理キーで見る。
-    if (!e.shiftKey && e.key === ';') return 'insert-column';
     if (e.shiftKey && e.code === 'Minus') return 'delete-column';
-    if (e.shiftKey && ['+', ';', ':', '='].includes(e.key)) return 'insert';
-    if (!e.shiftKey && e.key === '+') return 'insert';
+    if (e.shiftKey && ['+', ';', ':', '='].includes(e.key)) return 'insert-column';
+    if (!e.shiftKey && ['+', ';', '='].includes(e.key)) return 'insert';
     if (!e.shiftKey && e.key === '-') return 'delete';
     return null;
 }
@@ -651,11 +650,11 @@ export class MarkdownTableEdit {
             }
             : () => view.copy();
         const items = [{ icon: 'copy', label: t('Copy'), action: copy }, { type: 'separator' }];
-        if (b.r1 > 0) items.push({ icon: 'plus', label: t('Insert Row Above'), hint: 'Ctrl+Shift++', action: op('row-above', b.r1, b.c1) });
+        if (b.r1 > 0) items.push({ icon: 'plus', label: t('Insert Row Above'), action: op('row-above', b.r1, b.c1) });
         items.push(
-            { icon: 'plus', label: t('Insert Row Below'), action: op('row-below', b.r2, b.c1) },
+            { icon: 'plus', label: t('Insert Row Below'), hint: 'Ctrl+;', action: op('row-below', b.r2, b.c1) },
             { icon: 'plus', label: t('Insert Column Left'), action: op('col-left', b.r1, b.c1) },
-            { icon: 'plus', label: t('Insert Column Right'), action: op('col-right', b.r1, b.c2) },
+            { icon: 'plus', label: t('Insert Column Right'), hint: 'Ctrl+Shift+;', action: op('col-right', b.r1, b.c2) },
         );
 
         // 見出し行は消さない。範囲に含まれていても数えない。
@@ -680,6 +679,7 @@ export class MarkdownTableEdit {
         if (colsToDelete < located.source.columns) {
             items.push({
                 icon: 'trash', label: colsToDelete > 1 ? t('Delete {n} Columns', { n: colsToDelete }) : t('Delete Column'),
+                hint: 'Ctrl+Shift+-',
                 action: op('col-delete', b.r1, b.c1, b.r2, b.c2),
             });
         }
@@ -887,9 +887,9 @@ export class MarkdownTableEdit {
     }
 
     /**
-     * Ctrl+Shift++ / Ctrl+- (CSV の表と同じ、Excel のキー)。範囲が見出しから最終行
+     * 行と列を足す・消すキー (structureKey)。範囲が見出しから最終行
      * まで縦に通っていれば列として、そうでなければ行として、選んだ数だけ足す / 消す。
-     * 行は選択の上に、列は左に足す。見出し行と最後の 1 列は消さない。
+     * 行は選択の下に、列は右に足す (Tab で行が増える向きと同じ)。見出し行と最後の 1 列は消さない。
      */
     _structureOp(where, b, kind) {
         const table = this._tableAt(where);
@@ -905,7 +905,7 @@ export class MarkdownTableEdit {
         let args;
         let anchor;
         let focus;
-        if (kind === 'insert-column') {
+        if (kind === 'insert-column' || (kind === 'insert' && wholeColumns)) {
             // 選んだ範囲の右に、選んだ列と同じ数だけ。
             op = 'col-left';
             args = [0, b.c2 + 1, 0, b.c2 + colCount];
@@ -917,16 +917,12 @@ export class MarkdownTableEdit {
             args = [0, b.c1, rows - 1, b.c2];
             anchor = { r: b.r1, c: Math.min(b.c1, cols - colCount - 1) };
             focus = anchor;
-        } else if (kind === 'insert' && wholeColumns) {
-            op = 'col-left';
-            args = [0, b.c1, 0, b.c2];
-            anchor = { r: 0, c: b.c1 };
-            focus = { r: rows - 1, c: b.c1 + colCount - 1 };
         } else if (kind === 'insert') {
+            const at = b.r2 + 1; // 見出しだけを選んでいれば、最初の行になる
             op = 'row-above';
-            args = [firstRow, b.c1, firstRow + rowCount - 1, b.c2];
-            anchor = { r: firstRow, c: 0 };
-            focus = { r: firstRow + rowCount - 1, c: cols - 1 };
+            args = [at, b.c1, at + rowCount - 1, b.c2];
+            anchor = { r: at, c: 0 };
+            focus = { r: at + rowCount - 1, c: cols - 1 };
         } else if (wholeColumns) {
             if (colCount >= cols) return;
             op = 'col-delete';
@@ -944,7 +940,7 @@ export class MarkdownTableEdit {
         this._rewrite((loc) => applyTableOp(loc.text, loc.source, op, ...args));
     }
 
-    /** Ctrl+; で編集中: 右に列を足して、同じ行の新しいセルの編集へ。 */
+    /** Ctrl+Shift+; で編集中: 右に列を足して、同じ行の新しいセルの編集へ。 */
     _insertColumnAndEdit(state) {
         const { blockEl, index, tableIndex, row, col } = state;
         const where = { blockEl, index, tableIndex };
