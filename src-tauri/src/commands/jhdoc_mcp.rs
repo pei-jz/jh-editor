@@ -21,7 +21,8 @@ pub struct JhDocMcpInfo {
     /// True for Node 20 or later, which the bundle targets.
     node_ok: bool,
     /// Claude Desktop's `claude_desktop_config.json`, or None when Claude Desktop
-    /// does not seem to be installed. The file itself may not exist yet.
+    /// does not seem to be installed. The file itself may not exist yet. Written
+    /// with %APPDATA% and the like, for reading: it names the user otherwise.
     desktop_config: Option<String>,
 }
 
@@ -103,14 +104,30 @@ fn desktop_config() -> Option<PathBuf> {
     dirs.iter().map(file).find(|f| f.is_file()).or_else(|| dirs.iter().find(|d| d.is_dir()).map(file))
 }
 
+/// The folder a variable stands for written as that variable: the same text on
+/// every PC, without the user's name in it. Explorer and the Run box open it.
+fn with_variables(path: &str, vars: &[(&str, Option<String>)]) -> String {
+    for (name, value) in vars {
+        let dir = value.as_deref().unwrap_or("").trim_end_matches('\\');
+        let (Some(head), Some(rest)) = (path.get(..dir.len()), path.get(dir.len()..)) else {
+            continue;
+        };
+        if !dir.is_empty() && head.eq_ignore_ascii_case(dir) && rest.starts_with('\\') {
+            return format!("%{name}%{rest}");
+        }
+    }
+    path.to_string()
+}
+
 #[command(async)]
 pub fn jhdoc_mcp_info(app: AppHandle) -> JhDocMcpInfo {
     let node = node_version();
+    let vars = ["APPDATA", "LOCALAPPDATA", "USERPROFILE"].map(|v| (v, std::env::var(v).ok()));
     JhDocMcpInfo {
         server: server_path(&app).map(plain),
         node_ok: node.as_deref().map_or(false, node_major_ok),
         node_version: node,
-        desktop_config: desktop_config().map(|p| p.to_string_lossy().to_string()),
+        desktop_config: desktop_config().map(|p| with_variables(&p.to_string_lossy(), &vars)),
     }
 }
 
@@ -124,6 +141,27 @@ mod tests {
         assert!(node_major_ok("22.14.0"));
         assert!(!node_major_ok("18.19.1"));
         assert!(!node_major_ok("garbage"));
+    }
+
+    #[test]
+    fn the_config_path_is_written_with_variables() {
+        let vars = [
+            ("APPDATA", Some(r"C:\Users\利用者\AppData\Roaming".to_string())),
+            ("LOCALAPPDATA", Some(r"C:\Users\利用者\AppData\Local\".to_string())),
+            ("USERPROFILE", Some(r"C:\Users\利用者".to_string())),
+        ];
+        let short = |p: &str| with_variables(p, &vars);
+        assert_eq!(short(r"C:\Users\利用者\AppData\Roaming\Claude\a.json"), r"%APPDATA%\Claude\a.json");
+        // The Microsoft Store build
+        assert_eq!(
+            short(r"c:\users\利用者\appdata\local\Packages\Claude_x\a.json"),
+            r"%LOCALAPPDATA%\Packages\Claude_x\a.json"
+        );
+        assert_eq!(short(r"C:\Users\利用者\x\a.json"), r"%USERPROFILE%\x\a.json");
+        // Only a whole folder name, and only where there is something to replace
+        assert_eq!(short(r"C:\Users\利用者\AppData\Roaming2\a.json"), r"%USERPROFILE%\AppData\Roaming2\a.json");
+        assert_eq!(short(r"D:\a.json"), r"D:\a.json");
+        assert_eq!(with_variables(r"C:\a.json", &[("APPDATA", None), ("X", Some(String::new()))]), r"C:\a.json");
     }
 
     #[test]

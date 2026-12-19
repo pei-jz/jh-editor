@@ -485,6 +485,8 @@
     border-bottom: 1px solid var(--border-color);
 }
 .jhdoc-mcp-where span { overflow-wrap: anywhere; }
+.jhdoc-mcp-where .jhdoc-mcp-need { flex: none; color: var(--primary-color); }
+.jhdoc-mcp-need[hidden] { display: none; }
 .jhdoc-mcp-config pre {
     margin: 0;
     padding: 10px;

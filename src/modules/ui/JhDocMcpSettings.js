@@ -12,6 +12,7 @@
  * the paste it saves.
  */
 import { invoke } from '@tauri-apps/api/core';
+import { State } from '../core/Store.js';
 import { t } from '../utils/I18n.js';
 import { Toast } from './Toast.js';
 
@@ -118,6 +119,7 @@ export async function renderJhDocMcpSettings(el) {
         <div class="jhdoc-mcp-config">
             <div class="jhdoc-mcp-where">
                 <span id="jhdoc-mcp-where"></span>
+                <span class="jhdoc-mcp-need" id="jhdoc-mcp-need">${t('Choose a work folder first.')}</span>
                 <button type="button" class="jhdoc-mcp-btn" id="jhdoc-mcp-copy">${t('Copy')}</button>
             </div>
             <pre id="jhdoc-mcp-text" tabindex="0"></pre>
@@ -129,29 +131,39 @@ export async function renderJhDocMcpSettings(el) {
     const where = el.querySelector('#jhdoc-mcp-where');
     const text = el.querySelector('#jhdoc-mcp-text');
     const copyBtn = el.querySelector('#jhdoc-mcp-copy');
+    const need = el.querySelector('#jhdoc-mcp-need');
 
-    root.value = localStorage.getItem(ROOT_KEY) || '';
+    // The folder open in the editor is the likely one. It is remembered only
+    // once it is chosen here.
+    const opened = State.currentDir && State.currentDir !== '.' ? State.currentDir : '';
+    root.value = localStorage.getItem(ROOT_KEY) || opened;
     const saved = localStorage.getItem(CLIENT_KEY);
     if (CLIENTS.some((c) => c.id === saved)) client.value = saved;
 
     const sync = () => {
         const c = CLIENTS.find((x) => x.id === client.value) || CLIENTS[0];
         const dir = root.value.trim();
-        localStorage.setItem(ROOT_KEY, dir);
-        localStorage.setItem(CLIENT_KEY, c.id);
         where.textContent = c.where(info);
-        text.textContent = dir ? c.text(info.server, dir) : t('Choose a work folder first.');
+        // Without a folder the text is still shown, to say what is to be added
+        // where; it is only not ready to copy.
+        text.textContent = c.text(info.server, dir || `<${t('Work folder')}>`);
         text.classList.toggle('is-empty', !dir);
         copyBtn.hidden = !dir;
+        need.hidden = !!dir;
     };
-    root.addEventListener('input', sync);
-    client.addEventListener('change', sync);
+    const keep = () => {
+        localStorage.setItem(ROOT_KEY, root.value.trim());
+        localStorage.setItem(CLIENT_KEY, client.value);
+        sync();
+    };
+    root.addEventListener('input', keep);
+    client.addEventListener('change', keep);
     sync();
 
     el.querySelector('#jhdoc-mcp-browse').addEventListener('click', async () => {
         const { open } = await import('@tauri-apps/plugin-dialog');
         const dir = await open({ directory: true, defaultPath: root.value.trim() || undefined });
-        if (typeof dir === 'string') { root.value = dir; sync(); }
+        if (typeof dir === 'string') { root.value = dir; keep(); }
     });
     copyBtn.addEventListener('click', async () => {
         try {
