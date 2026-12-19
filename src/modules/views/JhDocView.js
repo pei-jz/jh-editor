@@ -91,6 +91,10 @@ const ALSO = {
     card: 'かーど', compare: 'ひかく', tabs: 'たぶ', more: 'おりたたみ 詳細', group: 'まとめ', vars: 'へんすう 変数', glossary: 'ようご', keypoints: 'ようてん', toc: 'もくじ', 'revision-history': 'かいてい', markdown: 'まーくだうん',
 };
 
+/** 「よく使う」に出す数と、使った回数がまだないときの顔ぶれ。数回使われるまでは入れ替わらない */
+const FAVORITES = 5;
+const FAVORITE_START = { 'section-1': 3, list: 3, table: 3, diagram: 3, callout: 3 };
+
 export class JhDocView extends BaseView {
     constructor(container, options = {}) {
         super(container);
@@ -527,7 +531,7 @@ export class JhDocView extends BaseView {
                 if (this.state.compare && this.result && this.result.diff) this._post({ type: 'show-changes' });
                 this._post({
                     type: 'labels', up: t('Move up'), down: t('Move down'), add: t('Add a block after this'), request: t('Ask AI to change this block'), delete: t('Delete this block'),
-                    'row-add': t('Add a row below'), 'row-del': t('Delete this row'), 'col-add': t('Add a column to the right'), 'col-del': t('Delete this column'),
+                    flip: t('Switch between vertical and horizontal'), 'flip.s': t('Vertical / horizontal'), 'row-add': t('Add a row below'), 'row-del': t('Delete this row'), 'col-add': t('Add a column to the right'), 'col-del': t('Delete this column'),
                     'row-add.s': t('Row+'), 'row-del.s': t('Row−'), 'col-add.s': t('Col+'), 'col-del.s': t('Col−'),
                     'cover-add': t('Add this to the cover'),
                 data: t('Edit the data of this figure in a table'), 'data.s': t('Data'),
@@ -545,7 +549,7 @@ export class JhDocView extends BaseView {
                     'm.duplicate': t('Duplicate the block'), 'm.copy-block': t('Copy the block'), 'm.paste-block': t('Paste a block below'), 'm.source': t('Show in the source'),
                     'meta.subtitle': t('+ Subtitle'), 'meta.docNo': t('+ Document number'), 'meta.date': t('+ Cover date'), 'meta.author': t('+ Cover author'),
                 });
-                this._post({ type: 'labels', palette: this._palette(), ...this._writeLabels() });
+                this._post({ type: 'labels', palette: this._palette(), cats: this._paletteCats(), ...this._writeLabels() });
                 this._postRequests();
                 this._beginBlank();
                 if (this._pendingHighlight) { this._post({ type: 'highlight', id: this._pendingHighlight }); this._pendingHighlight = null; }
@@ -569,6 +573,9 @@ export class JhDocView extends BaseView {
             }
             case 'write': case 'join': case 'indent': case 'turn': case 'paste': case 'cells': case 'remove':
                 this._queue(d.key, (doc) => this._write(doc, d));
+                break;
+            case 'part-used':
+                this._partUsed(d.id);
                 break;
             case 'figure-preview':
                 this._figurePreview(d.text);
@@ -731,7 +738,7 @@ export class JhDocView extends BaseView {
         const doc = this.result && this.result.doc, catalog = this.result && this.result.catalog;
         if (!doc || !catalog || doc.type !== 'document') return '[]';
         const groups = [
-            [t('Basics'), [
+            [t('Text and headings'), [
                 { kind: 'text', icon: 'file-text', name: t('Paragraph') },
                 { kind: 'section', depth: 1, icon: 'flag', name: t('Chapter'), use: t('The content below goes into it'), mark: '#' },
                 { kind: 'section', depth: 2, icon: 'tag', name: t('Subsection'), use: t('A heading inside a chapter'), mark: '##' },
@@ -746,8 +753,8 @@ export class JhDocView extends BaseView {
             ]],
             [t('Side by side'), [['columns', 'layout-columns', t('Columns')], ['card', 'copy', t('Card')], ['compare', 'swap', t('Before and after')], ['tabs', 'layout-rows', t('Tabs')], ['more', 'plus', t('Collapsible')], ['group', 'copy', t('Group')]]],
             [t('Work'), [{ kind: 'step', icon: 'tool', name: t('Procedure steps'), use: t('One action per step') }, ['vars', 'pencil', t('Values to fill in')]]],
-            [t('Document frame'), [['keypoints', 'lightbulb', t('Key points')], ['toc', 'scroll', t('Contents')], ['revision-history', 'commit', t('Revision history')]]],
-            [t('Free blocks'), [['markdown', 'file-code', 'Markdown'], ['html', 'file-globe', 'HTML']]],
+            [t('Contents and key points'), [['toc', 'scroll', t('Contents')], ['keypoints', 'lightbulb', t('Key points')], ['revision-history', 'commit', t('Revision history')]]],
+            [t('Other'), [['markdown', 'file-code', 'Markdown'], ['html', 'file-globe', 'HTML']]],
         ];
         const rules = (catalog.types && catalog.types.document) || {};
         const hasAssets = !!(doc.assets && Object.keys(doc.assets).length);
@@ -758,7 +765,7 @@ export class JhDocView extends BaseView {
             for (const it of items) {
                 if (!Array.isArray(it)) { out.push({ group, ...it }); continue; }
                 const p = catalog.parts.get(it[0]);
-                if (usable(p)) out.push({ group, part: it[0], icon: it[1], name: it[2], use: useOf(p) });
+                if (usable(p)) out.push({ group, part: it[0], icon: it[1], name: it[2], use: useOf(p) === it[2] ? '' : useOf(p) });
             }
         }
         // ここに並べていない部品 (足した部品・自作部品) も選べるようにする
@@ -767,7 +774,39 @@ export class JhDocView extends BaseView {
             if (known.has(p.name) || !usable(p)) continue;
             out.push({ group: p.custom ? t('Custom parts') : t('Other'), part: p.name, icon: 'bolt', name: p.custom ? p.label || p.name : p.name, use: useOf(p) });
         }
-        return JSON.stringify(out.map((c) => ({ ...c, also: ALSO[c.part || c.kind] || '' })));
+        const used = JhDocView._partUse(), score = (c) => (used[c.id] || 0) + (FAVORITE_START[c.id] || 0);
+        for (const c of out) c.id = c.part || (c.depth ? `${c.kind}-${c.depth}` : c.kind);
+        // 並びは一覧と同じにする (使うたびに順番が変わると、手が覚えられない)
+        const fav = new Set([...out].sort((a, b) => score(b) - score(a)).slice(0, FAVORITES));
+        return JSON.stringify(out.map((c) => ({ ...c, fav: fav.has(c), also: ALSO[c.part || c.kind] || '' })));
+    }
+
+    /** 一覧の左に並べる種類。key は、打つとその種類が開く文字 (also はその読み) */
+    _paletteCats() {
+        return JSON.stringify([
+            { fav: true, name: t('Often used'), icon: 'clock' },
+            { name: t('Text and headings'), key: t('text'), also: 'text ぶん', icon: 'file-text' },
+            { name: t('Numbers and tables'), key: t('table'), also: 'table ひょう', icon: 'file-table' },
+            { name: t('Flows and figures'), key: t('figure'), also: 'figure ず', icon: 'branch' },
+            { name: t('Side by side'), key: t('side'), also: 'side はいち ならべる', icon: 'layout-columns' },
+            { name: t('Work'), key: t('work'), also: 'work てじゅん さぎょう', icon: 'tool' },
+            { name: t('Contents and key points'), key: t('contents'), also: 'contents もくじ', icon: 'scroll' },
+            { name: t('Other'), key: t('other'), also: 'other そのた', icon: 'plus' },
+            { name: t('Custom parts'), key: t('custom'), also: 'custom じさく', icon: 'bolt' },
+        ]);
+    }
+
+    static _partUse() {
+        try { return JSON.parse(localStorage.getItem('jhdoc.partUse') || '{}') || {}; } catch { return {}; }
+    }
+
+    /** 一覧から選んだ回数を数える (「よく使う」に出すため) */
+    _partUsed(id) {
+        if (!JSON.parse(this._palette()).some((c) => c.id === id)) return;
+        const used = JhDocView._partUse();
+        used[id] = (used[id] || 0) + 1;
+        try { localStorage.setItem('jhdoc.partUse', JSON.stringify(used)); } catch { /* 覚えられなくても動く */ }
+        this._post({ type: 'labels', palette: this._palette() });
     }
 
     _writeLabels() {
@@ -775,7 +814,7 @@ export class JhDocView extends BaseView {
         return {
             ...Object.fromEntries(Object.entries(names).map(([k, v]) => [`k.${k}`, v])),
             'h.text': t('Write, or press / for parts'), 'h.section': t('Heading'), 'h.code': t('Code. Ctrl+Enter to finish'), 'h.diagram': t('Screen -> API: send (one arrow per line, Ctrl+Enter to finish)'),
-            'pal.none': t('No part matches'), 'pal.keys': t('↑↓ choose · Enter insert · Esc close'), 'ph.write': t('Write as {kind}', { kind: '{kind}' }), 'write.failed': t('This line could not be written. Click to edit it again.'),
+            'pal.none': t('No part matches'), 'pal.more': t('In other groups'), 'pal.keys': t('←→ group · ↑↓ part · Enter insert · or type the underlined letters'), 'ph.write': t('Write as {kind}', { kind: '{kind}' }), 'write.failed': t('This line could not be written. Click to edit it again.'),
             'm.turn': t('Change to'), turnable: TURNABLE.join(','),
             starter: this._starterText || '',
         };
@@ -1029,6 +1068,9 @@ export class JhDocView extends BaseView {
                     if (!await this._applyOps([{ op: 'insert', block, ...where, after: id }])) this._pendingHighlight = null;
                 },
             });
+        } else if (action === 'flip') {
+            const b = findBlock(doc, id);
+            if (b && b.part === 'timeline') await this._applyOps([{ op: 'set', id, field: 'view', value: b.view === 'row' ? null : 'row' }]);
         } else if (action === 'data') {
             this._openData(id);
         } else if (action === 'duplicate' || action === 'paste') {

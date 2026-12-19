@@ -56,7 +56,7 @@ export const BRIDGE_TAG = 'jhdocHost';
 
 // 右クリックのメニューの絵。iframe からはアプリの部品を呼べないので、使う分だけ SVG の文字で埋め込む
 const MENU_ICONS = Object.fromEntries(
-    ['ai', 'copy', 'pencil', 'file-table', 'arrow-up', 'arrow-down', 'plus', 'flag', 'trash', 'layers', 'clipboard', 'file-code']
+    ['ai', 'copy', 'pencil', 'file-table', 'arrow-up', 'arrow-down', 'plus', 'flag', 'trash', 'layers', 'clipboard', 'file-code', 'swap']
         .map((name) => [name, icon(name, { size: 14 })]),
 );
 
@@ -76,7 +76,7 @@ window.JhDocHostCopy = function(text){ tell({ type: 'copy-text', text: String(te
 var root = document.documentElement;
 var kind = document.querySelector('.deck') ? 'slides' : 'document';
 var editOn = false, cur = null, pending = null, pendingCaret = null, quiet = 0, hoverEl = null, lastCell = null, barKind = '';
-var L = { up: 'Up', down: 'Down', add: 'Add after', request: 'Ask AI', 'delete': 'Delete',
+var L = { flip: 'Switch between vertical and horizontal', up: 'Up', down: 'Down', add: 'Add after', request: 'Ask AI', 'delete': 'Delete',
   'row-add': 'Add a row below', 'row-del': 'Delete this row', 'col-add': 'Add a column to the right', 'col-del': 'Delete this column',
   'cover-add': 'Add this to the cover', 'meta.subtitle': '+ Subtitle', 'meta.docNo': '+ Document number', 'meta.date': '+ Date', 'meta.author': '+ Author',
   grip: 'Drag to move this block. Click for the menu.', igrip: 'Drag to move within this part. Click for more.',
@@ -217,6 +217,8 @@ function barButtons(kind){
   // 表: マウスを載せているセルを基準に、行・列を足す・消す
   // 図・グラフ: データを表で直す枠を開く (どの部品かはエディタが dataParts で知らせる)
   if (barKind === 'data') list.push(['data', 'Data']);
+  // 年表: 縦と横を切り替える
+  if (barKind === 'timeline') list.push(['data', 'Data'], ['flip', 'Flip']);
   if (barKind === 'table') list = list.concat([['|'], ['row-add', 'Row+'], ['row-del', 'Row−'], ['col-add', 'Col+'], ['col-del', 'Col−']]);
   list.push(['delete', '×']);
   list.forEach(function(a){
@@ -290,7 +292,7 @@ function showBar(el, y){
   lastCell = null;
   attach(bar);
   var part = el.getAttribute('data-jh-part') || '';
-  var k = el.classList.contains('jh-cover') ? 'cover' : part === 'table' ? 'table'
+  var k = el.classList.contains('jh-cover') ? 'cover' : part === 'table' ? 'table' : part === 'timeline' && kind === 'document' ? 'timeline'
     : (',' + (L.dataParts || '') + ',').indexOf(',' + part + ',') >= 0 ? 'data' : '';
   if (k !== barKind || k === 'cover') barButtons(k);
   grip.style.display = 'none';
@@ -930,6 +932,7 @@ function openMenu(ev, b){
     else add('pencil', L['m.edit-mode'], function(){ tell({ type: 'key', key: 'e', ctrl: false, shift: false, alt: false }); }, { key: 'E' });
   }
   if (fig) { var fg = fig; add('pencil', L['m.edit-label'], function(){ figStart(fg); }); }
+  if (part === 'timeline' && kind === 'document') add('swap', L.flip, block('flip'));
   if (isDataPart(b)) add('file-table', L['m.data'], block('data'));
   if (it) {
     sep();

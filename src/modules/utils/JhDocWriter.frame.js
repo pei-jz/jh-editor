@@ -24,7 +24,7 @@
   var ITEMS = { list: 1, num: 1, check: 1, step: 1 };
   var D = null;              // 書きかけの行 { root, el, kind, place, depth, indent, shown, lang, hides }
   var ghosts = {}, seq = 0, inflight = {}, waiting = [], held = [], composing = false;
-  var pal = null, palEl = null, palList = null, starter = null, wasActive = false, wasBusy = false, idleTimer = 0, figTimer = 0;
+  var pal = null, palEl = null, palList = null, palCats = null, starter = null, wasActive = false, wasBusy = false, idleTimer = 0, figTimer = 0;
 
   var css = document.createElement('style');
   css.textContent = [
@@ -37,10 +37,20 @@
     'pre.jh-host-draft,.jh-host-fig .jh-host-draft{font:14px/1.6 ui-monospace,Consolas,monospace;padding:10px 12px;border-radius:6px;background:rgba(127,127,127,.12);margin:8px 0}',
     '.jh-host-hidden{display:none !important}',
     // 部品の一覧: 資料のテーマの色で出す (暗いテーマでは暗く)
-    '#jh-host-pal{position:fixed;z-index:2147483647;display:none;flex-direction:column;box-sizing:border-box;width:400px;max-width:calc(100vw - 16px);max-height:min(400px,calc(100vh - 16px));border:1px solid var(--border,#d9dde4);border-radius:10px;background:var(--bg,#fff);color:var(--fg,#1e2530);box-shadow:0 2px 6px rgba(0,0,0,.08),0 12px 32px rgba(0,0,0,.16);font:14px/1.4 system-ui,"Yu Gothic UI",Meiryo,sans-serif;overflow:hidden}',
+    '#jh-host-pal{position:fixed;z-index:2147483647;display:none;flex-direction:column;box-sizing:border-box;width:440px;max-width:calc(100vw - 16px);border:1px solid var(--border,#d9dde4);border-radius:10px;background:var(--bg,#fff);color:var(--fg,#1e2530);box-shadow:0 2px 6px rgba(0,0,0,.08),0 12px 32px rgba(0,0,0,.16);font:14px/1.4 system-ui,"Yu Gothic UI",Meiryo,sans-serif;overflow:hidden}',
     '#jh-host-pal .list{position:relative;flex:1;min-height:0;overflow:auto;padding:6px}',
     '#jh-host-pal .group{padding:10px 8px 4px;font-size:12px;font-weight:600;color:var(--muted,#646e7d)}',
     '#jh-host-pal .group:first-child{padding-top:4px}',
+    '#jh-host-pal .panes{display:flex;min-height:0}',
+    '#jh-host-pal .cats{flex:none;width:128px;box-sizing:border-box;overflow:auto;padding:6px;border-right:1px solid var(--border,#d9dde4);scrollbar-width:none}',
+    '#jh-host-pal .cats button{height:32px;font-size:13px;color:var(--muted,#646e7d);white-space:nowrap}',
+    '#jh-host-pal .cats button:hover{background:var(--surface,rgba(127,127,127,.1))}',
+    '#jh-host-pal .cats button.is-on{background:var(--accent-soft,rgba(37,99,235,.1));color:var(--fg,#1e2530);font-weight:600}',
+    '#jh-host-pal .cats .i{display:none}',
+    '#jh-host-pal .cats u{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}',
+    '#jh-host-pal.is-narrow .cats{width:46px}',
+    '#jh-host-pal.is-narrow .cats .i{display:grid}',
+    '#jh-host-pal.is-narrow .cats .c{display:none}',
     '#jh-host-pal button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;height:34px;padding:0 8px;border-radius:6px;cursor:pointer}',
     '#jh-host-pal button.is-at{background:var(--accent-soft,rgba(37,99,235,.1))}',
     '#jh-host-pal .i{flex:none;display:grid;place-items:center;width:18px;height:18px;color:var(--muted,#646e7d)}',
@@ -50,7 +60,7 @@
     '#jh-host-pal .u{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted,#646e7d);font-size:12px}',
     '#jh-host-pal .k{flex:none;min-width:22px;padding:1px 6px;border:1px solid var(--border,#d9dde4);border-radius:4px;color:var(--muted,#646e7d);font:12px/1.4 ui-monospace,Consolas,monospace;text-align:center;box-sizing:border-box}',
     '#jh-host-pal .none{padding:10px 8px;color:var(--muted,#646e7d)}',
-    '#jh-host-pal .foot{flex:none;padding:6px 14px;border-top:1px solid var(--border,#d9dde4);color:var(--muted,#646e7d);font-size:12px}',
+    '#jh-host-pal .foot{flex:none;padding:6px 14px;border-top:1px solid var(--border,#d9dde4);color:var(--muted,#646e7d);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.jh-host-starter{max-width:none !important;margin:8px 0 20px;padding:14px 0;border-block:1px solid rgba(127,127,127,.35);font-size:14px;cursor:default}',
     '.jh-host-starter p{margin:0 0 10px;opacity:.75}',
     '.jh-host-starter div{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}',
@@ -303,56 +313,102 @@
     if (D && textOf(D.el) === '\n') D.el.textContent = '';
     auto();
     if (D && D.kind === 'diagram') { clearTimeout(figTimer); figTimer = setTimeout(preview, 250); }
-    showStarter();
+    showStarter(); placePal(); // 始め方の案内が消えると、行の位置が変わる
   }, true);
   function preview() { if (D && D.kind === 'diagram') H.tell({ type: 'figure-preview', text: textOf(D.el) }); }
 
   // ---- 部品の一覧 -----------------------------------------------------------------
-  function choices() { try { return JSON.parse(H.L.palette || '[]'); } catch (e) { return []; } }
-  /** from: 絞り込む文字の始まり (/ の位置)。fixed: Ctrl+Space で開いた (/ はない) */
+  function parts(key) { try { return JSON.parse(H.L[key] || '[]'); } catch (e) { return []; } }
+  function iconEl(name) { var ic = make('span', 'i'); ic.innerHTML = (H.icons || {})[name] || ''; return ic; }
+  function buildPal() {
+    palEl = make('div'); palEl.id = 'jh-host-pal'; document.body.appendChild(palEl);
+    var panes = make('div', 'panes'); palEl.appendChild(panes);
+    palCats = make('div', 'cats'); panes.appendChild(palCats);
+    palList = make('div', 'list'); palList.setAttribute('role', 'listbox'); panes.appendChild(palList);
+    palEl.appendChild(make('div', 'foot', H.L['pal.keys'] || ''));
+    var at = function (ev, box) { var b = ev.target.closest('button'); return pal && b && box.contains(b) ? Number(b.getAttribute('data-i')) : -1; };
+    palEl.addEventListener('mousedown', function (ev) { ev.preventDefault(); ev.stopPropagation(); }, true);
+    palEl.addEventListener('mousemove', function (ev) { var i = at(ev, palList); if (i >= 0) markPal(i, false); });
+    palEl.addEventListener('click', function (ev) {
+      ev.preventDefault(); ev.stopPropagation();
+      var i = at(ev, palList), c = at(ev, palCats);
+      if (i >= 0) pick(pal.items[i]); else if (c >= 0) showCat(c);
+    }, true);
+  }
+  /** 種類を切り替える。そこまでに打った文字は絞り込みに使わない (入れるときに / と一緒に消える) */
+  function showCat(i) { pal.home = i; pal.skip = pal.typed; pal.at = 0; openPal(pal.from, pal.fixed); }
+  /**
+   * 左に種類、右に部品。/ の直後は「よく使う」。打った文字が種類の文字 (図・表など) ならその種類を、ほかは全部の種類から名前で探す。
+   * from: 絞り込む文字の始まり (/ の位置)。fixed: Ctrl+Space で開いた (/ はない)
+   */
   function openPal(from, fixed) {
     var el = writing(); if (!el) return;
-    if (!palEl) {
-      palEl = make('div'); palEl.id = 'jh-host-pal'; document.body.appendChild(palEl);
-      palList = make('div', 'list'); palList.setAttribute('role', 'listbox'); palEl.appendChild(palList);
-      palEl.appendChild(make('div', 'foot', H.L['pal.keys'] || ''));
-      palEl.addEventListener('mousedown', function (ev) { ev.preventDefault(); ev.stopPropagation(); }, true);
-      palEl.addEventListener('mousemove', function (ev) { var b = ev.target.closest('button'); if (b && pal) markPal(Number(b.getAttribute('data-i')), false); });
-      palEl.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); var b = ev.target.closest('button'); if (b && pal) pick(pal.items[Number(b.getAttribute('data-i'))]); }, true);
-    }
+    if (!palEl) buildPal();
     var text = textOf(el), to = offsetIn(el), slash = !fixed && /[/／]/.test(text.charAt(from));
-    var q = text.slice(from + (fixed ? 0 : 1), to).trim().toLowerCase();
-    var has = function (v) { return String(v || '').toLowerCase().indexOf(q) >= 0; };
-    // 名前が合うものを先に、説明だけが合うものは後に。絞り込んでいる間は、まとまりの見出しを出さない
-    var all = choices(), items = !q ? all : all.filter(function (c) { return has(c.name) || has(c.part || c.kind) || has(c.also); }).concat(all.filter(function (c) { return !has(c.name) && !has(c.part || c.kind) && !has(c.also) && has(c.use); }));
-    if (q) items.sort(function (a, b) { return (b.name.toLowerCase().indexOf(q) === 0) - (a.name.toLowerCase().indexOf(q) === 0); });
+    var typed = text.slice(from + (fixed ? 0 : 1), to), same = pal && pal.from === from && pal.el === el ? pal : null;
+    var skip = same && typed.length >= same.skip ? same.skip : 0, q = typed.slice(skip).trim().toLowerCase();
+    var all = parts('palette'), cats = parts('cats').filter(function (g) { return g.fav || all.some(function (c) { return c.group === g.name; }); });
+    var home = same ? same.home : 0, cat = home, inCat = function (c) { return cats[cat].fav ? c.fav : c.group === cats[cat].name; };
+    var has = function (v) { return String(v || '').toLowerCase().indexOf(q) >= 0; }, named = function (c) { return has(c.name) || has(c.part || c.kind) || has(c.also); };
+    var items, extra = -1, word = !q ? -1 : cats.findIndex(function (g) { return !g.fav && [g.key].concat((g.also || '').split(' ')).some(function (w) { return w && w.toLowerCase() === q; }); });
+    if (!cats.length) { closePal(); return; }
+    if (!q) items = all.filter(inCat); else {
+      // 名前が合うものを先に、説明だけが合うものは後に
+      items = all.filter(named).concat(all.filter(function (c) { return !named(c) && has(c.use); }));
+      items.sort(function (a, b) { return (b.name.toLowerCase().indexOf(q) === 0) - (a.name.toLowerCase().indexOf(q) === 0); });
+      if (word >= 0) {
+        cat = word;
+        var own = all.filter(inCat); extra = own.length;
+        items = own.concat(items.filter(function (c) { return named(c) && !inCat(c); }));
+      }
+    }
     if (!items.length && !slash) { closePal(); return; } // ・ や 、 で始まるふつうの文
-    var left = pal && pal.from === from && pal.el === el ? pal.left : null; // 打つたびに横へ動かない
-    pal = { items: items, at: pal && pal.q === q ? pal.at : 0, q: q, from: from, to: to, fixed: !!fixed, el: el };
-    palList.textContent = '';
-    var group = null;
+    pal = { items: items, at: same && same.q === q && same.cat === cat ? same.at : 0, q: q, typed: typed.length, skip: skip, home: home, cat: cat, cats: cats, from: from, to: to, fixed: !!fixed, el: el, left: same ? same.left : null }; // 左の位置は打つたびに動かさない
+    palCats.textContent = '';
+    cats.forEach(function (g, i) {
+      var b = make('button'), n = make('span', 'c'), k = g.key ? g.name.toLowerCase().indexOf(g.key.toLowerCase()) : -1;
+      b.type = 'button'; b.title = g.name; b.setAttribute('data-i', String(i)); b.appendChild(iconEl(g.icon));
+      if (k < 0) n.textContent = g.name; else { // 打てば開く文字に下線を付ける
+        n.appendChild(document.createTextNode(g.name.slice(0, k))); n.appendChild(make('u', '', g.name.slice(k, k + g.key.length))); n.appendChild(document.createTextNode(g.name.slice(k + g.key.length)));
+      }
+      b.appendChild(n); palCats.appendChild(b);
+    });
+    palList.textContent = ''; palList.scrollTop = 0;
     items.forEach(function (c, i) {
-      if (!q && c.group !== group) { group = c.group; palList.appendChild(make('div', 'group', group)); }
-      var b = make('button'), ic = make('span', 'i'); b.type = 'button'; b.setAttribute('data-i', String(i)); b.setAttribute('role', 'option');
-      ic.innerHTML = (H.icons || {})[c.icon] || '';
-      b.appendChild(ic); b.appendChild(make('span', 'n', c.name)); b.appendChild(make('span', 'u', c.use || '')); if (c.mark) b.appendChild(make('span', 'k', c.mark));
+      if (i === extra) palList.appendChild(make('div', 'group', H.L['pal.more'] || ''));
+      var b = make('button'); b.type = 'button'; b.setAttribute('data-i', String(i)); b.setAttribute('role', 'option');
+      b.appendChild(iconEl(c.icon)); b.appendChild(make('span', 'n', c.name)); b.appendChild(make('span', 'u', c.use || '')); if (c.mark) b.appendChild(make('span', 'k', c.mark));
       b.title = c.use || '';
       palList.appendChild(b);
     });
     if (!items.length) palList.appendChild(make('div', 'none', H.L['pal.none'] || ''));
+    palEl.classList.toggle('is-narrow', window.innerWidth < 420);
     palEl.style.display = 'flex';
+    placePal();
     markPal(pal.at, true);
-    // カーソルの下に出す。下に入らなければ上に
+  }
+  function placePal() {
+    if (!pal) return;
+    var el = pal.el, cats = pal.cats;
+    // カーソルの下に出す。下に入らなければ広いほうに。高さは種類の列に合わせ、中身が替わっても変えない
     var s = window.getSelection(), c = s && s.rangeCount ? s.getRangeAt(0).getBoundingClientRect() : null, r = el.getBoundingClientRect();
     if (!c || !c.height) c = r;
-    var h = palEl.offsetHeight, top = c.bottom + 8;
-    if (top + h > window.innerHeight - 8) top = Math.max(8, c.top - h - 8);
-    pal.left = left == null ? Math.max(8, Math.min((c === r ? r.left : c.left) - 12, window.innerWidth - palEl.offsetWidth - 8)) : left;
-    H.place(palEl, pal.left, top);
+    var panes = palCats.parentNode; panes.style.height = '';
+    var foot = palEl.lastChild.offsetHeight + 2, want = Math.max(cats.length * 32, 8 * 34) + 12, below = window.innerHeight - c.bottom - 16, above = c.top - 16;
+    var under = want + foot <= below || below >= above, h = Math.max(110, Math.min(want, (under ? below : above) - foot));
+    panes.style.height = h + 'px';
+    if (pal.left == null) pal.left = Math.max(8, Math.min((c === r ? r.left : c.left) - 12, window.innerWidth - palEl.offsetWidth - 8));
+    H.place(palEl, pal.left, under ? c.bottom + 8 : Math.max(8, c.top - h - foot - 8));
   }
+  // 一覧を開いたあとに行が動いても、書いている行に重ねない
+  window.addEventListener('scroll', function (ev) { if (pal && !(ev.target.nodeType === 1 && palEl.contains(ev.target))) placePal(); }, { passive: true, capture: true });
+  window.addEventListener('resize', placePal);
   function closePal() { pal = null; if (palEl) palEl.style.display = 'none'; }
   function markPal(at, scroll) {
     pal.at = at;
+    // 名前で探しているときは、選んでいる部品の種類を左に示す
+    var it = pal.items[at], on = pal.q && it ? pal.cats.findIndex(function (g) { return g.name === it.group; }) : pal.cat;
+    Array.prototype.forEach.call(palCats.children, function (b, i) { b.classList.toggle('is-on', i === on); });
     Array.prototype.forEach.call(palList.querySelectorAll('button'), function (b, i) {
       var on = i === at; b.classList.toggle('is-at', on); b.setAttribute('aria-selected', String(on));
       if (!on || !scroll) return;
@@ -366,6 +422,7 @@
   function pick(c) {
     var p = pal, el = writing();
     if (!c || !p || !el) return;
+    H.tell({ type: 'part-used', id: c.id });
     var text = textOf(el), rest = text.slice(0, p.from) + text.slice(p.to), o = { depth: c.depth }, place, hides = null;
     closePal();
     if (D) {
@@ -402,6 +459,8 @@
     var k = ev.key, mod = ev.ctrlKey || ev.metaKey;
     if (pal) {
       if (k === 'ArrowDown' || k === 'ArrowUp') { stop(ev); movePal(k === 'ArrowDown' ? 1 : -1); return true; }
+      // 左右は、文字を打つ前だけ種類の切り替え。打ったあとはカーソルを動かす
+      if ((k === 'ArrowLeft' || k === 'ArrowRight') && !pal.q && !ev.shiftKey && !mod && !ev.altKey) { stop(ev); showCat((pal.cat + (k === 'ArrowRight' ? 1 : -1) + pal.cats.length) % pal.cats.length); return true; }
       if ((k === 'Enter' || k === 'Tab') && pal.items.length) { stop(ev); pick(pal.items[pal.at]); return true; }
       if (k === 'Escape') { stop(ev); closePal(); return true; }
     }

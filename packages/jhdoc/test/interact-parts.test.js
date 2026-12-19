@@ -158,6 +158,12 @@ describe('文書での見せ方', () => {
     expect([...d.querySelectorAll('[data-jh-id="c"] .jh-compare-label')].map((l) => l.textContent)).toEqual(['変える前', '変えた後']);
     expect(d.querySelector('[data-jh-id="d"] .compare')).not.toBeNull();
   });
+  it('年表は view: row で横に並べる。スライドではいつも横', () => {
+    const items = [{ when: '4 月', label: '設計' }, { when: '5 月', label: '実装' }];
+    const { d } = page({ id: 'l', part: 'timeline', view: 'row', items });
+    expect(d.querySelector('.timeline').className).toContain('is-wide');
+    expect(d.querySelector('[data-jh-field="items.1.label"]').textContent).toBe('実装');
+  });
   it('題の下に、状態・担当・期限を 1 行で出す', () => {
     const src = { ...doc({ id: 't', part: 'text', text: 'x' }), meta: { title: 'T', status: 'review', owner: '企画', due: '4/30' } };
     const d = new JSDOM(render(src, catalog).html).window.document;

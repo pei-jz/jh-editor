@@ -47,6 +47,10 @@ async function begin(title = '試し') { await expect(frame.locator('[data-jh-ho
 const draft = () => frame.locator('.jh-host-draft');
 const field = (id, f) => frame.locator(`[data-jh-id="${id}"][data-jh-field="${f}"]`);
 const pal = () => frame.locator('#jh-host-pal');
+const cats = () => pal().locator('.cats button');
+const cat = () => pal().locator('.cats .is-on');
+const names = () => pal().locator('.list .n').allTextContents();
+const at = () => pal().locator('.list .is-at .n');
 /** 日本語変換: 打っている途中の文字を見せてから、確定する */
 async function ime(steps, commit) {
     const cdp = await page.context().newCDPSession(page);
@@ -150,6 +154,47 @@ test.describe('部品の一覧', () => {
     for (const [q, want] of [['ひょう', 'テーブル'], ['みだし', '章'], ['手順', '手順'], ['er', '表の関係図']]) {
         test(`「${q}」で「${want}」が見つかる`, async ({ page: p }) => { await open(p); await begin(); await type(`/${q}`); await expect(pal().locator('.is-at .n')).toHaveText(want); });
     }
+    test('開くとよく使う 5 つ。←→ で種類、↑↓ で部品を選ぶ', async ({ page: p }) => {
+        await open(p); await begin(); await type('/');
+        await expect(cat()).toHaveText('よく使う'); expect(await names()).toEqual(['章', '箇条書き', '注意', 'テーブル', '図']);
+        await press('ArrowRight', 'ArrowRight'); await expect(cat()).toHaveText('数と表'); await expect(at()).toHaveText('テーブル');
+        await press('ArrowLeft', 'ArrowLeft', 'ArrowLeft'); await expect(cat()).toHaveText('その他');
+        await cats().filter({ hasText: '文と見出し' }).click(); await press('ArrowDown', 'ArrowDown', 'ArrowDown'); await expect(at()).toHaveText('箇条書き');
+        await press('Enter'); await type('項目'); await press('Enter', 'Enter', 'Escape');
+        expect(await body()).toEqual(['list:項目']);
+    });
+    test('種類の文字を打つとその種類が開き、ほかの種類で合うものも下に出る', async ({ page: p }) => {
+        await open(p); await begin(); await type('/表');
+        await expect(cat()).toHaveText('数と表'); await expect(at()).toHaveText('テーブル');
+        const all = await names(); expect(all.slice(0, 2)).toEqual(['テーブル', 'グラフ']); expect(all).toContain('表の関係図');
+        await press('Backspace'); await expect(cat()).toHaveText('よく使う');
+        await type('シーケンス'); await expect(at()).toHaveText('やり取りの図'); await expect(cat()).toHaveText('流れと図');
+    });
+    test('文字を打ったあとの ← はカーソルを動かす。種類を押すと、打った文字は残さない', async ({ page: p }) => {
+        await open(p); await begin(); await type('/注'); await press('ArrowLeft');
+        expect(await frame.locator('html').evaluate(() => getSelection().focusOffset)).toBe(1);
+        await press('ArrowRight'); await type('意'); await cats().filter({ hasText: '手順' }).click(); await expect(at()).toHaveText('手順');
+        await press('Enter'); await type('止める'); await press('Enter', 'Enter', 'Escape');
+        await body(); const s = await src(); expect(s).toContain('止める'); expect(s).not.toContain('/注');
+    });
+    test('何度も使った部品は「よく使う」に入る', async ({ page: p }) => {
+        await open(p); await begin();
+        for (let i = 0; i < 4; i++) { await type('/コード'); await press('Enter'); await type('a'); await press('Control+Enter'); }
+        await type('/'); await expect(cat()).toHaveText('よく使う'); expect(await names()).toContain('コード・コマンド'); expect(await names()).toHaveLength(5);
+    });
+    for (const [w, h, n] of [[360, 700, 6], [1000, 380, 6], [1000, 720, 0], [360, 640, 0]]) {
+        test(`${w}x${h} の画面 (${n} 行のあと) で、一覧が画面に収まり、書いている行を隠さない`, async ({ page: p }) => {
+            await p.setViewportSize({ width: w, height: h }); await open(p); await begin();
+            for (let i = 0; i < n; i++) { await type(`行${i}`); await press('Enter'); }
+            await type('/'); await expect(pal()).toBeVisible(); await p.waitForTimeout(300);
+            const r = await frame.locator('#jh-host-pal').evaluate((e) => { const a = e.getBoundingClientRect(), d = getSelection().getRangeAt(0).getBoundingClientRect(); return { l: a.left, t: a.top, r: a.right, b: a.bottom, w: innerWidth, h: innerHeight, ct: d.top, cb: d.bottom }; });
+            expect(r.l).toBeGreaterThanOrEqual(0); expect(r.t).toBeGreaterThanOrEqual(0); expect(r.r).toBeLessThanOrEqual(r.w); expect(r.b).toBeLessThanOrEqual(r.h);
+            expect(r.t >= r.cb || r.b <= r.ct).toBe(true);
+        });
+    }
+    for (const [w, want] of [['配置', '配置'], ['手順', '手順'], ['目次', '目次と要点'], ['もくじ', '目次と要点']]) {
+        test(`「${w}」で種類「${want}」が開く`, async ({ page: p }) => { await open(p); await begin(); await type(`/${w}`); await expect(cat()).toHaveText(want); });
+    }
     test('URL や日付の / では開かない', async ({ page: p }) => {
         await open(p); await begin(); await type('https://a.example/b と 4/30');
         await expect(pal()).toBeHidden(); await press('Enter', 'Escape');
@@ -157,6 +202,7 @@ test.describe('部品の一覧', () => {
     });
     test('Ctrl+Space でも開き、マウスでも選べる', async ({ page: p }) => {
         await open(p); await begin(); await press('Control+Space'); await expect(pal()).toBeVisible();
+        await cats().filter({ hasText: '数と表' }).click();
         await pal().getByText('グラフ', { exact: true }).click();
         await expect.poll(src).toContain('part: chart');
         await expect(frame.locator('.chart svg')).toBeVisible();
@@ -256,6 +302,24 @@ test.describe('直す・つなぐ・動く', () => {
         await page.evaluate(() => navigator.clipboard.writeText('## 節\n\n- x\n- y\n\n本文'));
         await press('Control+v'); await page.waitForTimeout(500); await press('Escape');
         expect((await body())[0]).toEqual(['一', 'text:前半後半', ['節', 'list:x/y', 'text:本文', 'list:い/ろ', 'table:']]);
+    });
+});
+
+test.describe('年表', () => {
+    const TL = `body:
+  - id: y
+    part: timeline
+    items:
+${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `      - { when: ${n} 月, label: 作業${n}${n < 3 ? ', status: done' : ''} }`).join('\n')}`;
+    test('帯のボタンで横と縦を切り替え、横でも文字を直せる。幅に入らなければ折り返す', async ({ page: p }) => {
+        await open(p, { body: TL, path: 'C:/w/a.jhdoc' });
+        const flip = async () => { await field('y', 'items.0.label').hover(); await frame.locator('[data-act="flip"]').click(); };
+        await flip(); await expect(frame.locator('.timeline.is-wide')).toBeVisible(); expect(await src()).toContain('view: row');
+        const fit = await frame.locator('.timeline').evaluate((e) => ({ rows: new Set([...e.children].map((c) => Math.round(c.getBoundingClientRect().top))).size, over: e.scrollWidth - e.clientWidth }));
+        expect(fit.rows).toBeGreaterThan(1); expect(fit.over).toBeLessThanOrEqual(4);
+        await field('y', 'items.1.label').click(); await press('End'); await type('を直す'); await press('Escape'); await body();
+        await expect.poll(src).toContain('作業2');
+        await flip(); await expect(frame.locator('.timeline.is-col')).toBeVisible(); expect(await src()).not.toContain('view:');
     });
 });
 

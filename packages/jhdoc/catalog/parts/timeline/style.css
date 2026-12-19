@@ -31,3 +31,11 @@
 .timeline.is-col > li:not(:last-child)::after { grid-column: 2; left: calc(-1.5em - var(--line) / 2); top: 1em; bottom: -.5em; width: var(--line); }
 .timeline.is-col .what { font-size: 1em; }
 .timeline.is-col .desc { margin-top: .1em; font-size: .94em; }
+/* 横 (文書)。幅に入らない分は次の段へ折り返す。線は項目の右端まで引き、次の項目の丸につなぐ */
+.timeline.is-wide { --dot: 15px; --line: 2px; display: grid; grid-template-columns: repeat(auto-fit, minmax(8em, 1fr)); row-gap: 1.6em; }
+.timeline.is-wide > li { padding: 2em 1.2em 0 0; break-inside: avoid; }
+.timeline.is-wide > li::before { left: 4px; top: .45em; }
+.timeline.is-wide > li:not(:last-child)::after { left: 4px; right: -4px; top: calc(.45em + (var(--dot) - var(--line)) / 2); height: var(--line); }
+.timeline.is-wide .when { font-size: .92em; }
+.timeline.is-wide .what { font-size: 1em; }
+.timeline.is-wide .desc { margin-top: .1em; font-size: .94em; }
