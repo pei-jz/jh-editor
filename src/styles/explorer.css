@@ -2011,7 +2011,10 @@ button.flv-crumb {
     user-select: none;
 }
 
+/* The headings leave room for the list's scrollbar, to stay above their columns. */
 .flv-head {
+    overflow: hidden;
+    scrollbar-gutter: stable;
     flex-shrink: 0;
     height: 26px;
     border-bottom: 1px solid var(--border-color);
@@ -2036,18 +2039,18 @@ button.flv-crumb {
 }
 
 .flv-cell {
-    flex-shrink: 0;
+    box-sizing: border-box;
     padding: 0 6px;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
 }
 
-/* Widths come from the headings' edges (FolderListView._resizer); the name
-   starts at half the pane. */
+/* Each column takes a share of the row (FolderListView._setShares), so the list
+   fills the pane at any width. The least widths are also in MIN_WIDTH there. */
 .flv-name {
-    flex: 0 0 var(--flv-name, 50%);
-    min-width: 0;
+    flex: var(--flv-name, 55) 1 0;
+    min-width: 120px;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -2060,7 +2063,8 @@ button.flv-crumb {
 }
 
 .flv-size {
-    width: var(--flv-size, 84px);
+    flex: var(--flv-size, 12) 1 0;
+    min-width: 64px;
     text-align: right;
 }
 
@@ -2069,11 +2073,13 @@ button.flv-crumb {
 }
 
 .flv-modified {
-    width: var(--flv-modified, 136px);
+    flex: var(--flv-modified, 20) 1 0;
+    min-width: 132px;
 }
 
 .flv-type {
-    width: var(--flv-type, 80px);
+    flex: var(--flv-type, 13) 1 0;
+    min-width: 50px;
 }
 
 .flv-head-label {
@@ -2094,6 +2100,11 @@ button.flv-crumb {
     border-right-width: 1px;
 }
 
+/* The last column has no neighbour to share with. */
+.flv-type .flv-resize {
+    display: none;
+}
+
 .flv-resize:hover {
     border-right: 2px solid var(--primary-color);
 }
@@ -2106,13 +2117,15 @@ button.flv-crumb {
 
 /* A narrow pane keeps the name and size; the type goes first, then the date. */
 @container (max-width: 520px) {
-    .flv-type {
+    .flv-type,
+    .flv-modified .flv-resize {
         display: none;
     }
 }
 
 @container (max-width: 380px) {
-    .flv-modified {
+    .flv-modified,
+    .flv-size .flv-resize {
         display: none;
     }
 }
@@ -2121,6 +2134,7 @@ button.flv-crumb {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    scrollbar-gutter: stable;
     outline: none;
     padding: 2px 0;
 }

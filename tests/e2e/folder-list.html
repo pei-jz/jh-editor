@@ -1,0 +1,9 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><link rel="stylesheet" href="/src/styles/themes.css"><link rel="stylesheet" href="/src/styles/explorer.css"><style>html,body{height:100%;margin:0}#box{height:100%;width:100%}</style></head><body class="theme-paper"><div id="box"></div>
+<script type="module">
+const rows = Array.from({ length: 60 }, (_, i) => ({ name: `C4_Deployment Diagram Sample ${i} - bigbankplc.puml`, path: `C:/w/d/${i}.puml`, is_directory: false, size: 2048 + i, modified: 1797600000000 + i }));
+window.__TAURI_INTERNALS__ = { invoke: async (cmd) => (cmd === 'read_dir_details' ? rows : null), transformCallback: () => 0 };
+const { State } = await import('/src/modules/core/Store.js');
+State.currentDir = 'C:/w';
+const { FolderListView } = await import('/src/modules/views/FolderListView.js');
+window.list = new FolderListView(document.getElementById('box'), { folder: 'C:/w/d', name: 'd' });
+</script></body></html>

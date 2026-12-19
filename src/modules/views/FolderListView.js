@@ -21,6 +21,7 @@ import { ContextMenu } from '../ui/ContextMenu.js';
 import { iconEl, iconForFile } from '../ui/Icons.js';
 import { formatSize } from '../ui/LoadingOverlay.js';
 import { formatModified, typeAheadIndex } from '../utils/ExplorerTree.js';
+import { cleanShares, dragShares } from '../utils/ColumnShares.js';
 import { externalKind, opensWithDefaultApp } from '../utils/ExternalFiles.js';
 
 const SORT_KEY = 'folder_list_sort';
@@ -103,16 +104,17 @@ export function breadcrumbs(dir, root) {
     return out;
 }
 
-const WIDTH_KEY = 'folder_list_columns';
-const MIN_WIDTH = { name: 120, size: 50, modified: 80, type: 50 };
+const SHARE_KEY = 'folder_list_shares';
+/** Percent of the row each column takes. */
+const SHARES = { name: 55, size: 12, modified: 20, type: 13 };
+/** As in explorer.css (.flv-name and the others). */
+const MIN_WIDTH = { name: 120, size: 64, modified: 132, type: 50 };
+/** Side padding of a cell; what is shared is the room inside it. */
+const PAD = 12;
 
-function readWidths() {
-    try {
-        const saved = JSON.parse(localStorage.getItem(WIDTH_KEY) || 'null');
-        return saved && typeof saved === 'object' ? saved : {};
-    } catch (_) {
-        return {};
-    }
+function readShares() {
+    try { localStorage.removeItem('folder_list_columns'); } catch (_) { /* widths in pixels, before shares */ }
+    try { return cleanShares(JSON.parse(localStorage.getItem(SHARE_KEY) || 'null'), SHARES); } catch (_) { return { ...SHARES }; }
 }
 
 function baseName(path) {
@@ -177,10 +179,7 @@ export class FolderListView {
         this.root.className = 'flv';
         // Ctrl+C/X/V, Delete, F2 and Ctrl+N are this list's (ShortcutManager).
         this.root.dataset.shortcutKeys = 'files';
-        this.widths = readWidths();
-        for (const key of COLUMNS) {
-            if (this.widths[key]) this.root.style.setProperty(`--flv-${key}`, `${this.widths[key]}px`);
-        }
+        this._setShares(readShares());
 
         const bar = document.createElement('div');
         bar.className = 'flv-bar';
@@ -208,7 +207,7 @@ export class FolderListView {
             const text = document.createElement('span');
             text.className = 'flv-head-label';
             cell.appendChild(text);
-            cell.appendChild(this._resizer(key, cell));
+            cell.appendChild(this._resizer(key));
             this.headCells[key] = { cell: text, label: labels[key] };
             this.head.appendChild(cell);
         }
@@ -235,34 +234,38 @@ export class FolderListView {
         this._drawHead();
     }
 
-    /** The edge of a column heading: drag to resize, double-click for the default. */
-    _resizer(key, cell) {
+    /** The edge between two headings: drag to share their space, double-click for the default. */
+    _resizer(key) {
         const grip = document.createElement('span');
         grip.className = 'flv-resize';
         grip.addEventListener('click', (e) => e.stopPropagation());
         grip.addEventListener('dblclick', (e) => {
             e.stopPropagation();
-            delete this.widths[key];
-            this.root.style.removeProperty(`--flv-${key}`);
-            this._saveWidths();
+            this._setShares({ ...SHARES });
+            this._saveShares();
         });
         grip.addEventListener('pointerdown', (e) => {
             e.preventDefault();
             e.stopPropagation();
+            const px = {};
+            for (const k of COLUMNS) {
+                const width = this.headCells[k].cell.parentElement.getBoundingClientRect().width;
+                if (width) px[k] = width - PAD; // the type and the date are hidden in a narrow pane
+            }
+            const shown = Object.keys(px);
+            const next = shown[shown.indexOf(key) + 1];
+            if (!next) return;
             grip.setPointerCapture(e.pointerId);
             const startX = e.clientX;
-            const startWidth = cell.getBoundingClientRect().width;
-            const move = (ev) => {
-                const width = Math.max(MIN_WIDTH[key], Math.round(startWidth + ev.clientX - startX));
-                this.widths[key] = width;
-                this.root.style.setProperty(`--flv-${key}`, `${width}px`);
-            };
+            const start = this.shares;
+            const min = Object.fromEntries(COLUMNS.map((k) => [k, MIN_WIDTH[k] - PAD]));
+            const move = (ev) => this._setShares(dragShares(px, start, key, next, ev.clientX - startX, min));
             const up = () => {
                 grip.removeEventListener('pointermove', move);
                 grip.removeEventListener('pointerup', up);
                 this._resized = true;
                 setTimeout(() => { this._resized = false; }, 0);
-                this._saveWidths();
+                this._saveShares();
             };
             grip.addEventListener('pointermove', move);
             grip.addEventListener('pointerup', up);
@@ -270,8 +273,13 @@ export class FolderListView {
         return grip;
     }
 
-    _saveWidths() {
-        try { localStorage.setItem(WIDTH_KEY, JSON.stringify(this.widths)); } catch (_) { /* ignore */ }
+    _setShares(shares) {
+        this.shares = shares;
+        for (const key of COLUMNS) this.root.style.setProperty(`--flv-${key}`, String(shares[key]));
+    }
+
+    _saveShares() {
+        try { localStorage.setItem(SHARE_KEY, JSON.stringify(this.shares)); } catch (_) { /* ignore */ }
     }
 
     _button(icon, label, onClick) {
