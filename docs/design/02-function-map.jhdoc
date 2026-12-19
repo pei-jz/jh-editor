@@ -1,0 +1,391 @@
+# JH Doc (document)。データだけを書く (HTML / CSS は書けない)。書き方は MCP の get_guide を参照
+jhdoc: 1
+type: document
+catalog: 1
+meta:
+  title: J.H Editor 詳細設計 第2部 機能分類・機能関連
+  subtitle: 機能 ID の体系・機能一覧・機能どうしの依存
+  docNo: JHED-DD-002
+  author: J.H Docs
+  owner: J.H Docs
+  lang: ja
+  status: draft
+  focus:
+    reader: J.H Editor の開発・保守担当。機能の追加や改修の前に、影響する機能と担当モジュールを引くために読む
+    goal: ある機能を直すとき、その機能 ID・担当モジュール・影響を受ける他の機能を特定できる
+    points:
+      - at: list
+        text: 機能は 10 分類・48 機能で、ID は「分類-番号」で引く
+      - at: relations
+        text: どの機能も FIL-05 (読み書き) と CMN-07 (タブ・ペイン) に依存する
+      - at: crosscut
+        text: 文書の中身を DOM へ入れる機能は、必ず SanitizeHtml を通す
+  version: "0.1"
+  revisions:
+    - author: J.H Docs
+      date: 2026-12-19
+      summary: 初版 (0.19.0 のソースから機能 ID を定義)
+      version: "0.1"
+theme:
+  base: corporate
+body:
+  - id: keypoints
+    part: keypoints
+  - id: toc
+    part: toc
+    depth: 2
+  - id: history
+    part: revision-history
+  - id: intro
+    part: section
+    title: 目的と範囲
+    children:
+      - children:
+          - caption: 詳細設計の文書一式
+            id: doc-set
+            part: table
+            columns: [文書番号, 題, ファイル]
+            rows:
+              - [JHED-DD-001, 全体構成, "[01-architecture](01-architecture.html)"]
+              - [JHED-DD-002, 機能分類・機能関連 (本書), 02-function-map]
+              - [JHED-DD-003, 機能仕様, "[03-function-spec](03-function-spec.html)"]
+              - [JHED-DD-004, リリース・保守チェックリスト, "[04-release-checklist](04-release-checklist.html)"]
+              - [JHED-DD-005, リリース・保守手順書, "[05-release-procedure](05-release-procedure.html)"]
+          - caption: 機能 ID の付け方
+            id: id-rule
+            part: table
+            columns: [規則, 内容]
+            rows:
+              - [形, "`分類コード-2 桁の番号` (例: `EDT-02`)"]
+              - [分類コード, CMN / FIL / EDT / PRV / SRC / CMP / GIT / TRM / LNG / AI の 10 種類]
+              - [番号, 分類の中で 01 から連番。機能を廃止しても番号は再利用しない]
+              - [追加のしかた, 新しい機能は分類の末尾に追加し、本書と第 3 部の版を上げる]
+              - [対象の版, J.H Editor 0.19.0]
+        id: intro-body
+        part: group
+    lead: 機能 ID を定め、第 3 部の機能仕様と第 4・5 部の確認項目が同じ ID で引けるようにする。
+  - children:
+      - caption: 10 分類のうち CMN だけが他のすべての分類の土台になる (箱を押すと分類の中の機能)
+        id: taxonomy-diagram
+        part: diagram
+        direction: TB
+        edges:
+          - from: t-root
+            to: t-fil
+          - from: t-root
+            to: t-edt
+          - from: t-root
+            to: t-prv
+          - from: t-root
+            to: t-src
+          - from: t-root
+            to: t-cmp
+          - from: t-root
+            to: t-git
+          - from: t-root
+            to: t-trm
+          - from: t-root
+            to: t-lng
+          - from: t-root
+            to: t-ai
+          - from: t-root
+            label: 土台
+            style: dashed
+            to: t-cmn
+        nodes:
+          - accent: true
+            id: t-root
+            label: J.H Editor
+          - children:
+              nodes:
+                - id: tf1
+                  label: FIL-01 エクスプローラー
+                - id: tf2
+                  label: FIL-02 フォルダー一覧
+                - id: tf3
+                  label: FIL-03 ワークスペース
+                - id: tf4
+                  label: FIL-04 フォルダジャンプ
+                - id: tf5
+                  label: FIL-05 読み書き・文字コード
+                - id: tf6
+                  label: FIL-06 外部変更の検知
+                - id: tf7
+                  label: FIL-07 OS 連携
+                - id: tf8
+                  label: FIL-08 ノート
+            id: t-fil
+            label: FIL ファイル管理
+            sub: 8 機能
+          - children:
+              nodes:
+                - id: te1
+                  label: EDT-01 テキスト
+                - id: te2
+                  label: EDT-02 Markdown
+                - id: te3
+                  label: EDT-03 Mermaid・数式
+                - id: te4
+                  label: EDT-04 構造
+                - id: te5
+                  label: EDT-05 CSV
+                - id: te6
+                  label: EDT-06 巨大ファイル
+                - id: te7
+                  label: EDT-07 JH Doc
+                - id: te8
+                  label: EDT-08 Vim・整形
+            id: t-edt
+            label: EDT 編集・表示
+            sub: 8 機能
+          - id: t-prv
+            label: PRV プレビュー・出力
+            sub: 4 機能
+          - id: t-src
+            label: SRC 検索
+            sub: 4 機能
+          - id: t-cmp
+            label: CMP 比較
+            sub: 3 機能
+          - id: t-git
+            label: GIT Git
+            sub: 5 機能
+          - id: t-trm
+            label: TRM ターミナル
+            sub: 1 機能
+          - id: t-lng
+            label: LNG 言語支援
+            sub: 2 機能
+          - id: t-ai
+            label: AI AI 連携
+            sub: 5 機能
+          - id: t-cmn
+            kind: db
+            label: CMN 共通基盤
+            sub: 8 機能
+      - id: taxonomy-stats
+        part: stats
+        items:
+          - label: 分類
+            value: 10
+          - label: 機能
+            value: 48
+    id: taxonomy
+    part: section
+    lead: 機能は「共通基盤」の上に、ファイル・編集・検索など 9 つの業務分類が乗る形である。
+    title: 機能体系
+  - children:
+      - caption: 共通基盤・ファイル管理・編集表示の 3 分類で機能の半分を占める
+        id: list-chart
+        part: chart
+        highlight:
+          - CMN 共通基盤
+          - FIL ファイル管理
+        labels: [CMN 共通基盤, FIL ファイル管理, EDT 編集・表示, GIT Git, AI AI 連携, PRV プレビュー, SRC 検索, CMP 比較, LNG 言語支援, TRM ターミナル]
+        series:
+          - label: 機能数
+            values: [8, 8, 8, 5, 5, 4, 4, 3, 2, 1]
+        type: hbar
+        unit: 機能
+      - caption: 機能一覧 (絞り込み可)。パスは `src/modules/` と `src-tauri/src/commands/` からの相対
+        id: func-table
+        part: table
+        columns: [ID, 機能名, フロントエンド, Rust]
+        filter: true
+        rows:
+          - [CMN-01, 起動・単一起動・複数窓, core/App.js, "window.rs, app.rs"]
+          - [CMN-02, セッション復元・下書き復旧, core/Session.js, "-"]
+          - [CMN-03, 設定, ui/SettingsModal.js, "-"]
+          - [CMN-04, テーマ・フォント, "utils/Themes.js, ProseFont.js", app.rs (list_fonts)]
+          - [CMN-05, ショートカット・コマンド, core/ShortcutManager.js, "-"]
+          - [CMN-06, 表示言語, "utils/I18n.js, locales/", "-"]
+          - [CMN-07, タブ・画面分割, "core/Editor.js, Panes.js", "-"]
+          - [CMN-08, 自動更新, ui/SettingsModal.js, app.rs (is_installed)]
+          - [FIL-01, エクスプローラー, core/Explorer.js, fs.rs]
+          - [FIL-02, フォルダー一覧, views/FolderListView.js, fs.rs (read_dir_details)]
+          - [FIL-03, ワークスペース切替, ui/WorkspaceMenu.js, window.rs]
+          - [FIL-04, フォルダジャンプ, ui/FolderJumpPanel.js, folder_jump.rs]
+          - [FIL-05, 読み書き・文字コード, utils/FileSystem.js, fs.rs]
+          - [FIL-06, 外部変更の検知, core/Editor.js, fs プラグイン (watch)]
+          - [FIL-07, OS とのドラッグ・貼り付け, utils/NativeDrag.js, "file_drag.rs, file_drop.rs"]
+          - [FIL-08, ノート (日記・メモ), ui/NotesPanel.js, fs.rs (list_notes)]
+          - [EDT-01, テキスト編集, views/CodeMirrorView.js, "-"]
+          - [EDT-02, Markdown ブロック編集・ブック, views/MarkdownView.js, "-"]
+          - [EDT-03, Mermaid ヘルパー・数式, ui/MermaidHelper.js, "-"]
+          - [EDT-04, 構造表示 (JSON/XML/HTML), views/StructureView.js, parser.rs]
+          - [EDT-05, CSV / TSV 表, views/CsvView.js, "-"]
+          - [EDT-06, 巨大ファイル, views/LargeFileView.js, large_file.rs]
+          - [EDT-07, JH Doc 表示・編集, views/JhDocView.js, jhdoc.rs]
+          - [EDT-08, Vim・整形・スニペット, editors/Vim.js, "-"]
+          - [PRV-01, Office プレビュー, views/OfficeView.js, office.rs]
+          - [PRV-02, PDF プレビュー, views/PdfView.js, pdf.rs]
+          - [PRV-03, HTML プレビュー, ui/HtmlPreview.js, "-"]
+          - [PRV-04, 印刷・PDF 出力, ui/PrintPreview.js, jhdoc.rs]
+          - [SRC-01, ファイル内検索・置換, ui/Search.js, "-"]
+          - [SRC-02, grep, ui/GrepModal.js, search.rs]
+          - [SRC-03, ファイル検索・パレット, ui/FileSearchModal.js, search.rs]
+          - [SRC-04, アウトライン・行移動, ui/OutlineModal.js, "-"]
+          - [CMP-01, 2 ファイル差分・マージ, editors/MergeEditor.js, "-"]
+          - [CMP-02, フォルダ比較, views/DirDiffView.js, fs.rs (diff_directories)]
+          - [CMP-03, 3-way コンフリクト解消, editors/ConflictEditor.js, git.rs]
+          - [GIT-01, ステータス・ステージ・コミット, ui/GitPanel.js, git.rs]
+          - [GIT-02, 履歴グラフ・リビジョン比較, utils/GitGraph.js, git.rs]
+          - [GIT-03, ブランチ・マージ・リベース, ui/GitBranchOps.js, git.rs (git_exec)]
+          - [GIT-04, リモート操作と認証, ui/GitAuthDialog.js, "git.rs, askpass.rs"]
+          - [GIT-05, プルリクエスト作成, ui/GitPanel.js, git.rs (gh_pr_create)]
+          - [TRM-01, 統合ターミナル, ui/TerminalManager.js, pty.rs]
+          - [LNG-01, LSP (補完・診断・定義), lsp/LspClient.js, lsp.rs]
+          - [LNG-02, ローカル補完, ui/LocalCompletion.js, "-"]
+          - [AI-01, エージェント接続・ペアリング, ai/AgentConnection.js, app.rs (launch_jh_agent)]
+          - [AI-02, インライン AI・選択範囲 AI, ui/InlineAI.js, "-"]
+          - [AI-03, AI チャット・アクティビティ, ui/AiChatPanel.js, "-"]
+          - [AI-04, エディタの MCP ツール公開, ai/JhAiMcp.js, "-"]
+          - [AI-05, JH Doc MCP の登録支援, ui/JhDocMcpSettings.js, jhdoc_mcp.rs]
+    id: list
+    part: section
+    lead: 48 機能それぞれに、担当するフロントエンドのモジュールと Rust のコマンドを対応づける。
+    title: 機能一覧
+  - children:
+      - caption: 検索・Git・エクスプローラーはどれも「ファイルを開く」を呼び、開かれたファイルは種類ごとのビューに渡る
+        id: rel-diagram
+        part: diagram
+        edges:
+          - from: r-fil01
+            label: 開く
+            to: r-open
+          - from: r-src
+            label: 開く
+            to: r-open
+          - from: r-git
+            label: 比較
+            to: r-cmp
+          - from: r-open
+            label: 読む
+            to: r-io
+          - from: r-open
+            label: 表示
+            to: r-edt
+          - from: r-open
+            label: 表示
+            to: r-prv
+          - from: r-open
+            label: 監視
+            to: r-watch
+          - from: r-open
+            label: 記録
+            to: r-sess
+          - from: r-cmp
+            label: 保存
+            to: r-io
+          - from: r-edt
+            label: 保存
+            to: r-io
+          - from: r-ai
+            label: 文脈
+            style: dashed
+            to: r-edt
+        nodes:
+          - id: r-fil01
+            label: FIL-01
+            sub: エクスプローラー
+          - id: r-src
+            label: SRC-02 / 03
+            sub: grep・ファイル検索
+          - id: r-git
+            label: GIT-01 / 02
+            sub: 変更・履歴
+          - accent: true
+            id: r-open
+            label: CMN-07
+            sub: タブに開く
+          - id: r-io
+            kind: db
+            label: FIL-05
+            sub: 読み書き・文字コード
+          - id: r-edt
+            label: EDT-01〜07
+            sub: 種類ごとのビュー
+          - id: r-prv
+            label: PRV-01 / 02
+            sub: Office・PDF
+          - id: r-cmp
+            label: CMP-01 / 03
+            sub: 差分・コンフリクト
+          - id: r-watch
+            label: FIL-06
+            sub: 外部変更の検知
+          - id: r-sess
+            kind: db
+            label: CMN-02
+            sub: セッション・下書き
+          - id: r-ai
+            kind: ext
+            label: AI-04
+            sub: MCP ツール
+      - caption: 主な依存関係と、変えたときに確かめる機能
+        id: rel-table
+        part: table
+        columns: [変える機能, 影響を受ける機能, 理由]
+        rows:
+          - [FIL-05 読み書き, すべての EDT・CMP-01, 保存と文字コードを共有]
+          - [CMN-07 タブ・分割, CMN-02・EDT・PRV, タブの状態を記録・復元]
+          - [EDT-02 Markdown, PRV-04・FIL-08・AI-03, 描画と結果表示を共有]
+          - [CMP-01 差分, GIT-01・GIT-02・CMP-02, 比較画面を共有]
+          - [SRC-01 検索, EDT-01・EDT-05・PRV-01, 検索バーを共有]
+          - [CMN-05 ショートカット, すべて, キーのスコープが衝突しうる]
+          - [AI-01 接続, AI-02〜04, 接続がないと動かない]
+    id: relations
+    part: section
+    lead: 業務分類の機能は、開く・書く (FIL-05) とタブに出す (CMN-07) を通してつながる。
+    title: 機能関連
+  - children:
+      - caption: 共通処理と使う場面
+        id: crosscut-table
+        part: table
+        columns: [共通処理, モジュール, 使う場面]
+        rows:
+          - [HTML の無害化, utils/SanitizeHtml.js, Markdown・AI 結果の描画]
+          - [表示言語, utils/I18n.js `t()`, 画面に出るすべての文字]
+          - [テーマ, utils/Themes.js, ビュー・Mermaid・ターミナル]
+          - [キー操作, core/ShortcutManager.js, スコープ付きの全ショートカット]
+          - [未保存の判定, utils/DirtyState.js, タブの * と閉じる前の確認]
+          - [確認ダイアログ, ui/Dialog.js, 削除・上書き・更新]
+          - [通知, ui/Toast.js, 保存・失敗・完了]
+      - id: crosscut-warn
+        part: callout
+        variant: warn
+        text: ファイル名やエラーメッセージはマークアップではなくテキストとして挿入する。innerHTML へ直接入れない。
+    id: crosscut
+    part: section
+    lead: 安全・言語・テーマ・キーは共通モジュールを必ず通し、機能ごとに独自に実装しない。
+    title: 横断的な共通処理
+  - children:
+      - id: glossary
+        part: glossary
+        items:
+          - reading: わーくすぺーす
+            label: ワークスペース
+            text: エクスプローラーの根にしたフォルダー。セッションとテーマはこの単位で記録する
+          - reading: ぺいん
+            label: ペイン
+            text: 画面分割の 1 区画。最大 4 つ
+          - reading: びゅー
+            label: ビュー
+            text: タブの中身を描くクラス。BaseView を継承する
+          - reading: したがき
+            label: 下書き
+            text: 未保存バッファの中身。クラッシュ後の復旧のため localStorage に保存する
+          - reading: こまんど
+            label: コマンド (Rust)
+            text: "Tauri の #[command] 関数。画面から invoke で呼ぶ"
+          - reading: じぇいえいちどっく
+            label: JH Doc
+            text: YAML のデータから 1 ファイルの HTML 資料を作る仕組み。拡張子は .jhdoc
+          - reading: えむしーぴー
+            label: MCP
+            text: Model Context Protocol。AI にツールを公開する取り決め
+    id: terms
+    part: section
+    lead: 本書一式で使う言葉の意味をそろえる。
+    numbered: false
+    title: 用語

@@ -1,0 +1,602 @@
+# JH Doc (document)。ひな形 architecture から作成。データだけを書く (HTML / CSS は書けない)。書き方は MCP の get_guide を参照
+jhdoc: 1
+type: document
+catalog: 1
+meta:
+  title: J.H Editor 詳細設計 第1部 全体構成
+  subtitle: プロセス構成・モジュール構成・データの流れ・前提と制約
+  docNo: JHED-DD-001
+  author: J.H Docs
+  owner: J.H Docs
+  lang: ja
+  status: draft
+  version: "0.1"
+  revisions:
+    - version: "0.1"
+      date: 2026-12-19
+      author: J.H Docs
+      summary: 初版 (ひな形 architecture から作成)
+  focus:
+    reader: J.H Editor の開発・保守を担当する開発者。改修の前に、変更がどの層・どのモジュールに及ぶかを掴むために読む
+    goal: 改修や不具合調査の前に、どの層のどのモジュールを触るべきかを判断できる
+    points:
+      - at: overview
+        text: 画面は素の ES Modules、I/O はすべて Rust 側のコマンドで行う
+      - at: dataflow
+        text: フロントエンドとバックエンドの境界は Tauri IPC の invoke だけ
+      - at: parts-ext
+        text: AI エージェントは同梱せず、JH Doc MCP は同梱するが別プロセスで動く
+theme:
+  base: old-paper
+body:
+  - id: keypoints
+    part: keypoints
+  - id: toc
+    part: toc
+    depth: 2
+  - id: history
+    part: revision-history
+  - id: summary
+    part: section
+    title: 要点
+    children:
+      - children:
+          - children:
+              - id: card-fe
+                part: card
+                icon: gear
+                text: フレームワークを使わない素の ES Modules。CodeMirror 6 を中心に、ファイルの種類ごとのビューを PluginManager が選ぶ。
+                title: フロントエンド
+              - id: card-be
+                part: card
+                icon: gear
+                text: Rust / Tauri 2。ファイル・文字コード・grep・Git・巨大ファイル・Office/PDF・PTY・LSP の処理をコマンドとして公開する。
+                title: バックエンド
+              - id: card-ext
+                part: card
+                icon: user
+                text: Git・LSP サーバー・シェルは外部コマンドを起動。AI は J.H AI Agent へ接続し、JH Doc MCP は AI アプリが Node で起動する。
+                title: 外部連携
+            id: summary-cards
+            part: columns
+            ratio: 1-1-1
+          - caption: 対象の版と規模 (2026-12-19 時点の main)
+            id: summary-facts
+            part: table
+            columns: [項目, 値]
+            rows:
+              - [製品名 / 識別子, J.H Editor / `io.github.pei-jz.jheditor`]
+              - [対象の版, 0.19.0 (package.json・tauri.conf.json・Cargo.toml で一致)]
+              - [対象 OS, Windows 10 / 11 (x64)。配布ターゲットは NSIS のみ]
+              - [ソースの規模, "`src/modules` の JS 約 7.4 万行、`src-tauri/src` の Rust 約 1.3 万行"]
+              - [ライセンス, MIT]
+        id: summary-body
+        part: group
+    lead: Tauri 2 の上で、画面を JS、I/O を Rust に分けたデスクトップエディタである。
+  - id: overview
+    part: section
+    title: 全体像
+    children:
+      - children:
+          - caption: 画面から外へ出る線は、すべて Rust のコマンドか独立した外部プロセスを経由する
+            id: overview-diagram
+            part: diagram
+            edges:
+              - from: user
+                label: 操作
+                to: ui
+              - from: views
+                label: invoke
+                to: c-fs
+              - from: views
+                label: invoke
+                to: c-large
+              - from: views
+                label: invoke
+                to: c-office
+              - from: views
+                label: invoke
+                to: c-lsp
+              - from: ui
+                label: invoke
+                to: c-search
+              - from: ui
+                label: invoke
+                to: c-git
+              - from: ui
+                label: invoke
+                to: c-pty
+              - from: app
+                label: invoke
+                to: c-win
+              - from: c-fs
+                to: files
+              - from: c-search
+                to: files
+              - from: c-git
+                label: 起動
+                to: gitcli
+              - from: c-lsp
+                label: stdio
+                to: lspsrv
+              - from: c-pty
+                label: PTY
+                to: shell
+              - both: true
+                from: ai
+                label: WebSocket
+                to: agent
+              - from: aiapp
+                label: stdio
+                to: mcp
+              - from: mcp
+                label: 読み書き
+                style: dashed
+                to: files
+              - from: c-plugin
+                label: 更新確認
+                style: dashed
+                to: gh
+            groups:
+              - label: J.H Editor プロセス
+                nodes:
+                  - fe
+                  - be
+              - kind: outside
+                label: 外部 (同梱しない)
+                nodes:
+                  - gitcli
+                  - lspsrv
+                  - shell
+                  - agent
+                  - aiapp
+                  - gh
+            nodes:
+              - id: user
+                kind: user
+                label: 利用者
+              - accent: true
+                children:
+                  edges:
+                    - from: app
+                      to: editor
+                    - from: app
+                      to: ui
+                    - from: editor
+                      to: views
+                    - from: editor
+                      label: 保存
+                      to: store
+                    - from: views
+                      label: 解析
+                      to: workers
+                  nodes:
+                    - id: app
+                      label: App.js
+                      sub: 起動・配線
+                    - id: editor
+                      label: Editor.js
+                      sub: タブ・ペイン・開閉
+                    - id: views
+                      label: views/
+                      sub: 表示モードごとのビュー
+                    - id: ui
+                      label: ui/
+                      sub: パネル・モーダル
+                    - id: ai
+                      label: ai/
+                      sub: JhAiMcp・接続
+                    - id: store
+                      kind: db
+                      label: Store / Session
+                      sub: localStorage
+                    - id: workers
+                      label: workers/
+                      sub: Web Worker
+                id: fe
+                label: フロントエンド
+                sub: WebView2 / ES Modules
+              - children:
+                  nodes:
+                    - id: c-fs
+                      label: fs
+                      sub: 読み書き・文字コード
+                    - id: c-search
+                      label: search
+                      sub: 一覧・grep
+                    - id: c-git
+                      label: git
+                      sub: git_exec ほか
+                    - id: c-large
+                      label: large_file
+                      sub: mmap + ropey
+                    - id: c-office
+                      label: office / pdf
+                      sub: プレビュー用の読み取り
+                    - id: c-lsp
+                      label: lsp
+                      sub: LSP ブリッジ
+                    - id: c-pty
+                      label: pty
+                      sub: 擬似端末
+                    - id: c-win
+                      label: window / app
+                      sub: 窓・起動引数・単一起動
+                    - id: c-plugin
+                      label: Tauri プラグイン
+                      sub: updater・fs watch 等
+                id: be
+                label: バックエンド
+                sub: Rust / Tauri 2
+              - id: files
+                kind: db
+                label: ローカルファイル
+              - id: gitcli
+                kind: ext
+                label: Git / gh CLI
+              - id: lspsrv
+                kind: ext
+                label: LSP サーバー
+                sub: rust-analyzer 等
+              - id: shell
+                kind: ext
+                label: シェル
+                sub: PowerShell / cmd 等
+              - id: agent
+                kind: ext
+                label: J.H AI Agent
+                sub: 既定 port 14300
+              - id: aiapp
+                kind: ext
+                label: AI アプリ
+                sub: Claude 等
+              - id: mcp
+                label: JH Doc MCP
+                sub: Node 20+ / stdio
+              - id: gh
+                kind: ext
+                label: GitHub Releases
+                sub: latest.json
+          - id: overview-notes
+            part: list
+            items:
+              - text: WebView はローカルの任意パスを直接読めない。ファイルの中身は `read_file` 系のコマンドでバイト列として受け取る。
+              - text: Git は引数の配列を受ける `git_exec` 経由で起動し、WebView から任意のシェルコマンドを呼ぶ経路は設けていない。
+              - text: JH Doc MCP はインストーラに同梱するが、エディタは起動しない。AI アプリが利用者の Node で起動する。
+        id: overview-body
+        part: group
+    lead: 利用者の操作は WebView の画面が受け、ファイルや外部コマンドに触る処理は必ず Rust のコマンドを通る。
+  - id: parts
+    part: section
+    title: 部分ごと
+    children:
+      - children:
+          - caption: 上の層ほど画面に近く、下の層ほど DOM に依存しない純粋なロジックになる
+            id: fe-layers
+            part: layers
+            layers:
+              - items:
+                  - モーダル・パレット
+                  - Git パネル
+                  - ターミナル
+                  - 設定画面
+                label: 画面部品
+                sub: ui/
+              - items:
+                  - CodeMirror
+                  - Markdown
+                  - CSV・表
+                  - Office・PDF
+                  - 差分・マージ
+                  - JH Doc
+                label: 表示
+                sub: views/ editors/
+              - items:
+                  - App
+                  - Editor
+                  - PluginManager
+                  - ShortcutManager
+                label: 制御
+                sub: core/
+              - items:
+                  - Store
+                  - Session
+                  - Panes
+                  - パーサー類
+                label: 状態・ロジック
+                sub: core/ utils/
+              - items:
+                  - CSV 解析
+                  - 構造解析
+                  - 整形
+                  - 全文検索
+                label: 重い処理
+                sub: workers/
+          - caption: フロントエンドのディレクトリと責務
+            id: fe-dirs
+            part: table
+            columns: [ディレクトリ, 責務, 主なファイル]
+            rows:
+              - ["`core/`", 起動・タブ・ペイン・状態, "App, Editor, Panes, Session"]
+              - ["`views/`", 表示モードごとの描画, "CodeMirrorView, MarkdownView"]
+              - ["`editors/`", 表・差分・マージの編集部品, "CsvEditor, MergeEditor"]
+              - ["`ui/`", パネル・モーダル・検索 UI, "GitPanel, SettingsModal"]
+              - ["`utils/`", パーサー・検索・Git の純粋処理, "Markdown, LineDiff, Themes"]
+              - ["`ai/`", AI エージェント接続と MCP 面, "JhAiMcp, AgentConnection"]
+              - ["`lsp/`", LSP クライアント, "LspClient, Uri"]
+              - ["`workers/`", Web Worker, "CsvParser, TextSearch"]
+          - caption: ビューの振り分け (ViewPlugins.js)。同じ拡張子なら priority の高いものが選ばれる
+            id: fe-plugins
+            part: table
+            columns: [プラグイン, 拡張子, モード]
+            rows:
+              - [jhdoc (優先 20), jhdoc / yaml / yml / json, jhdoc]
+              - [markdown (優先 10), md / markdown, structure]
+              - [csv (優先 10), csv, structure]
+              - [structure (優先 10), xml / json / html / jsp 等, structure]
+              - [plain (優先 1), 上記以外すべて, text]
+          - id: fe-note
+            part: text
+            text: Office・PDF・巨大ファイル・フォルダー一覧・差分は PluginManager を通らず、Editor.js が開くときに種類を判定して専用ビューを作る。
+        id: parts-fe
+        part: section
+        lead: App.js が起動と配線を行い、Editor.js がタブ・ペインとビューの振り分けを持つ。
+        title: フロントエンド (図の「フロントエンド」)
+      - children:
+          - id: be-stats
+            part: stats
+            items:
+              - label: commands/ 直下のモジュール (mod.rs 除く)
+                value: 17
+              - label: commands/ の Rust 単体テスト
+                value: 115
+              - label: 組み込む Tauri プラグイン
+                value: 10
+          - children:
+              - id: be-cmds
+                part: table
+                columns: [モジュール, 役割, 代表的なコマンド]
+                filter: true
+                rows:
+                  - [fs.rs, 読み書き・文字コード・ごみ箱, "read_file_auto_detect, write_file"]
+                  - [search.rs, ファイル一覧・grep, "list_all_files, start_grep"]
+                  - [git.rs, Git / gh の実行, "git_status, git_exec"]
+                  - [large_file.rs, 巨大ファイルの閲覧・編集, "large_file_open, editable_save"]
+                  - [office.rs / pdf.rs, Office・PDF の読み取り, "read_office_preview, read_pdf_bytes"]
+                  - [parser.rs, JSON / XML の構造解析, parse_structured_data]
+                  - [lsp.rs, LSP サーバーとの中継, "start_lsp, lsp_request"]
+                  - [pty.rs, ターミナル, "spawn_pty, write_to_pty"]
+                  - [window.rs, 複数窓・ワークスペース, create_app_window]
+                  - [app.rs, 起動引数・外部アプリ連携, "is_installed, open_with_default_app"]
+                  - [folder_jump.rs, フォルダジャンプ・常駐, folder_jump_set_config]
+                  - [jhdoc.rs / jhdoc_mcp.rs, JH Doc の PDF 出力・MCP 情報, "export_jhdoc_pdf, jhdoc_mcp_info"]
+                  - [file_drag.rs / file_drop.rs, OS とのドラッグ＆ドロップ, start_file_drag]
+            id: be-cmds-more
+            part: more
+            title: コマンドモジュールと代表的なコマンドの一覧
+          - children:
+              - id: be-plugins-table
+                part: table
+                columns: [プラグイン, 用途]
+                rows:
+                  - [single-instance, 2 回目の起動を既存の窓へ回す]
+                  - [global-shortcut, フォルダジャンプの呼び出しキー (Rust からのみ使用)]
+                  - [updater / process, 更新の取得・検証・再起動]
+                  - [fs (watch), 開いているファイルの外部変更の検知]
+                  - [dialog / clipboard-manager / os / shell / log, ダイアログ・クリップボード・OS 情報・ログ]
+            id: be-plugins
+            part: more
+            title: 組み込む Tauri プラグインの一覧
+        id: parts-be
+        part: section
+        lead: Rust のコマンドは機能ごとのモジュールに置き、lib.rs で公開する。
+        title: バックエンド (図の「バックエンド」)
+      - children:
+          - caption: 外部連携の一覧
+            id: ext-table
+            part: table
+            columns: [相手, 経路, 無いとき]
+            rows:
+              - [Git / gh CLI, git_exec で子プロセス起動, Git パネルが使えない]
+              - [LSP サーバー, stdio を lsp.rs が中継, 状態バーに警告のみ]
+              - [シェル, portable-pty の擬似端末, ターミナルが使えない]
+              - [J.H AI Agent, WebSocket 上の MCP, AI 機能がオフのまま]
+              - [JH Doc MCP, AI アプリが node で起動, AI から資料を作れない]
+              - [GitHub Releases, updater が latest.json 取得, 更新の確認が失敗する]
+          - id: ext-callout
+            part: callout
+            variant: info
+            text: AI 機能は既定でオフ。オフの間は設定ファイルの読み込み・接続確認・インストール確認のどれも行わない。
+        id: parts-ext
+        part: section
+        lead: 外部の仕組みは起動しているときだけ使い、無くてもエディタ本体は動く。
+        title: 外部連携 (図の「外部」と JH Doc MCP)
+      - children:
+          - caption: 1 回のビルドで 3 つの成果物ができ、自動更新はインストーラ経由でだけ届く
+            id: dist-diagram
+            part: diagram
+            direction: LR
+            edges:
+              - from: d-build
+                to: d-inst
+              - from: d-build
+                to: d-zip
+              - from: d-build
+                to: d-json
+              - from: d-inst
+                label: 公開
+                to: d-gh
+              - from: d-zip
+                label: 公開
+                to: d-gh
+              - from: d-json
+                label: 公開
+                to: d-gh
+              - from: d-app
+                label: 更新確認
+                style: dashed
+                to: d-gh
+            nodes:
+              - accent: true
+                id: d-build
+                label: build-release.ps1
+                sub: 署名付きビルド
+              - id: d-inst
+                label: インストーラ (NSIS)
+                sub: exe・NOTICES・jhdoc-mcp/
+              - id: d-zip
+                label: ポータブル zip
+                sub: 自動更新なし
+              - id: d-json
+                label: latest.json
+                sub: 版・署名・URL
+              - id: d-gh
+                kind: ext
+                label: GitHub Releases
+              - id: d-app
+                kind: user
+                label: インストール済みのアプリ
+          - id: dist-note
+            part: text
+            text: ポータブル版で更新を受けると、インストール先へ展開されて手元の exe が古いまま残る。そのため `is_installed` がレジストリの InstallLocation と自分の場所を比べ、一致しないときは更新ボタンを出さない。
+        id: parts-dist
+        part: section
+        lead: 配布物はインストーラとポータブル zip の 2 種類で、自動更新はインストーラ版だけが受ける。
+        title: 配布物の構成
+    lead: フロントエンドは 8 つのディレクトリ、バックエンドは機能ごとのコマンドモジュールに分かれる。
+  - id: dataflow
+    part: section
+    title: データの流れ
+    children:
+      - children:
+          - caption: ファイルを開くときは、大きさと種類を先に確かめてから読み方を選ぶ
+            id: flow-open
+            part: seq-diagram
+            messages:
+              - from: 利用者
+                label: ファイルを開く
+                to: Editor.js
+              - from: Editor.js
+                label: file_stats
+                text: 大きさと更新日時を得る。Office・PDF は拡張子で判定して専用の読み取りへ分ける。
+                to: Rust コマンド
+              - from: Rust コマンド
+                label: 読み取り
+                text: しきい値 (既定 500 MB) を超えると large_file_open で mmap し、中身を JS に渡さない。
+                to: ディスク
+              - from: Rust コマンド
+                label: 本文・文字コード・改行
+                text: read_file_auto_detect が chardetng で文字コードを判定し、改行コードも返す。
+                to: Editor.js
+                type: return
+              - from: Editor.js
+                label: PluginManager で選んで描画
+                text: 拡張子とモードからビューを選ぶ。本文は内部では LF にそろえる。
+                to: ビュー
+              - from: Editor.js
+                label: fs watch 登録
+                text: 外部での変更を検知して再読み込みを促す。
+                to: Rust コマンド
+                type: async
+            participants:
+              - 利用者
+              - Editor.js
+              - Rust コマンド
+              - ディスク
+              - ビュー
+          - caption: 保存は一時ファイルに書いてから置き換えるので、途中で止まっても元のファイルは壊れない
+            id: flow-save
+            part: seq-diagram
+            messages:
+              - from: 利用者
+                label: Ctrl+S
+                to: FileSystem.js
+              - from: FileSystem.js
+                label: write_file (path, 本文, 文字コード)
+                text: 同じファイルへの書き込みは順番に 1 つずつ送る (_serialWrite)。
+                to: fs.rs
+              - from: fs.rs
+                label: 一時ファイルへ書いて flush
+                text: 元の文字コードへ変換し、元が BOM 付きなら BOM を残す。
+                to: ディスク
+              - from: fs.rs
+                label: rename で置き換え
+                text: 隠し・システム属性のファイルなど rename できないときは、その場に書く。
+                to: ディスク
+              - from: fs.rs
+                label: 結果
+                to: FileSystem.js
+                type: return
+            participants:
+              - 利用者
+              - FileSystem.js
+              - fs.rs
+              - ディスク
+          - caption: AI はエディタの外で動き、エディタは文脈を渡す側にとどまる
+            id: flow-ai
+            part: seq-diagram
+            messages:
+              - from: 利用者
+                label: インライン AI (Ctrl+Space)
+                to: エディタ (JhAiMcp)
+              - from: エディタ (JhAiMcp)
+                label: タスクを依頼
+                to: J.H AI Agent
+                type: async
+              - from: J.H AI Agent
+                label: get_buffer 等で文脈を取得
+                text: エディタは MCP サーバーとしてツールを公開する。
+                to: エディタ (JhAiMcp)
+              - from: J.H AI Agent
+                label: 推論
+                to: LLM
+              - from: J.H AI Agent
+                label: 書き換え案
+                text: 差分として表示し、利用者が確認して適用する。
+                to: エディタ (JhAiMcp)
+                type: return
+            participants:
+              - 利用者
+              - エディタ (JhAiMcp)
+              - J.H AI Agent
+              - LLM
+        id: dataflow-body
+        part: group
+    lead: 代表的な処理は、画面が invoke を呼び、Rust がファイルや外部コマンドに触れて結果を返す。
+  - id: constraints
+    part: section
+    title: 前提と制約
+    children:
+      - children:
+          - caption: 設計上の決定と理由
+            id: decisions
+            part: table
+            columns: [決定, 理由]
+            rows:
+              - [フロントエンドにフレームワークを使わない, DOM 更新を明示し、依存と更新の手間を減らすため]
+              - [I/O はすべて Rust のコマンドで行う, WebView は任意パスを読めず、文字コード判定・grep・巨大ファイルは Rust のほうが速く安全なため]
+              - [ペイン・セッションのロジックを純粋なモジュールに分ける, "DOM なしで単体テストできるようにするため (Panes.js, Session.js)"]
+              - [保存は一時ファイル経由の置き換え, 強制終了・ディスク満杯・共有切断で文書が空や途中切れにならないようにするため]
+              - [配布ターゲットを NSIS に絞る, macOS / Linux は実機で確かめていないため]
+              - [OS のコード署名をしない, 無料配布で証明書の費用に見合わないため。更新は別の署名で検証する]
+              - [AI と LLM を同梱しない, エディタは文脈の提供元にとどめ、能力は接続先のエージェントに持たせるため]
+          - caption: 非機能の前提と既定値
+            id: nfr
+            part: table
+            columns: [項目, 前提・既定値]
+            rows:
+              - [実行環境, Windows 10/11 x64、Microsoft Edge WebView2 ランタイム]
+              - [巨大ファイルのしきい値, 既定 500 MB (1〜4096 MB で設定可)。超えると mmap で読み取り専用表示]
+              - [grep の上限, "既定 5,000 件。1 行の表示は 20,000 文字で切る"]
+              - [下書きの保存, 1.2 秒の遅延で保存。1 バッファ 2 MB、合計 8 MB まで]
+              - [設定と履歴の場所, "%LOCALAPPDATA%\\io.github.pei-jz.jheditor (WebView の localStorage)"]
+              - [表示言語, 英語 (既定)・日本語・中国語・韓国語]
+              - [外部への通信, CSP で https の画像・127.0.0.1 / localhost・更新確認に限る]
+              - [JH Doc MCP の実行, 利用者の Node 20 以降。Node は同梱しない]
+          - id: constraints-warn
+            part: callout
+            variant: warn
+            text: "`@jh/ai-client` は隣のリポジトリ `../jh-ai-agent` から解決する。CI では存在しないため、CI ビルドの前提にできない。"
+        id: constraints-body
+        part: group
+    lead: Windows 専用・コード署名なし・状態は利用者の PC だけに持つ、が設計の前提である。

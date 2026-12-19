@@ -1,0 +1,266 @@
+# JH Doc (document)。ひな形 checklist から作成。データだけを書く (HTML / CSS は書けない)。書き方は MCP の get_guide を参照
+jhdoc: 1
+type: document
+catalog: 1
+meta:
+  title: J.H Editor 詳細設計 第4部 リリース・保守チェックリスト
+  subtitle: 配布前・公開後・定期保守で確かめる項目
+  docNo: JHED-DD-004
+  author: J.H Docs
+  owner: J.H Docs
+  lang: ja
+  status: draft
+  version: "0.1"
+  revisions:
+    - version: "0.1"
+      date: 2026-12-19
+      author: J.H Docs
+      summary: 初版 (ひな形 checklist から作成)
+  focus:
+    reader: J.H Editor のリリース担当。版を公開する直前と直後、および月次の保守作業のときに、上から順にチェックを付けながら読む
+    goal: 必須項目にすべてチェックが付いたときだけ公開し、公開後に更新が届くことまで確かめる
+    points:
+      - at: cl-version
+        text: 一度公開した版番号は使い切り。中身を差し替えず版を上げる
+      - at: cl-maint
+        text: 署名鍵とパスフレーズを失うと、既存の全利用者へ更新を届けられなくなる
+      - at: cl-after
+        text: 公開後に latest.json が取れ、前の版から更新できることまで確かめる
+theme:
+  base: corporate
+  style:
+    density: compact
+body:
+  - id: keypoints
+    part: keypoints
+  - id: toc
+    part: toc
+    depth: 2
+  - id: history
+    part: revision-history
+  - id: when
+    part: section
+    title: 使う場面
+    children:
+      - children:
+          - id: when-flow
+            part: flow
+            items:
+              - 1 版と文書
+              - 2 テスト
+              - 3 成果物
+              - 4 動作確認
+              - 5 公開
+              - 6 公開後
+          - id: when-table
+            part: table
+            columns: [項目, 内容]
+            rows:
+              - [担当, リリース担当 (現在は J.H Docs)]
+              - [手順, "作業の中身は [第 5 部 手順書](05-release-procedure.html)。本書は確かめることだけを並べる"]
+              - [必須の印, 必須の項目が 1 つでも未チェックなら公開しない]
+              - [機能 ID, "動作確認の項目に付けた ID は [第 2 部](02-function-map.html) の機能 ID"]
+        id: when-body
+        part: group
+    lead: 版を公開するたびに 1 → 6 の順で使い、月に 1 度は 7 の定期保守を行う。
+  - id: items
+    part: section
+    title: 項目
+    children:
+      - children:
+          - id: cl-version-list
+            part: checklist
+            interactive: true
+            items:
+              - id: v-1
+                label: package.json・src-tauri/tauri.conf.json・src-tauri/Cargo.toml の版が同じである
+                required: true
+              - id: v-2
+                label: package-lock.json と Cargo.lock も新しい版に追従している
+                required: true
+              - id: v-3
+                label: その版番号が、過去に公開したどの版とも重ならない
+                required: true
+                text: gh release list で確かめる
+              - id: v-4
+                label: リリースノートを scratch/release/release-notes-v<版>.md に書いている
+              - id: v-5
+                label: 機能を変えた版では、docs/FEATURES と詳細設計 (第 2・3 部) の版を上げている
+              - id: v-6
+                label: 依存を変えた版では THIRD-PARTY-NOTICES.md を作り直してコミットしている
+                required: true
+                text: node scripts/make-third-party-notices.mjs
+        id: cl-version
+        part: section
+        lead: 版は 3 つのファイルでそろえ、一度使った番号は二度と使わない。
+        title: 版と文書
+      - children:
+          - id: cl-test-list
+            part: checklist
+            interactive: true
+            items:
+              - id: t-1
+                label: npm test がすべて通っている
+                required: true
+                text: 版の一致も SecurityHardening.test.js が確かめる
+              - id: t-2
+                label: cargo test --manifest-path src-tauri/Cargo.toml --lib が通っている
+                required: true
+              - id: t-3
+                label: npm run test:coverage がカバレッジの閾値を満たしている
+              - id: t-4
+                label: npx playwright test が通っている
+        id: cl-test
+        part: section
+        lead: tauri build は Rust のテストをコンパイルしないので、JS と Rust を別々に流す。
+        title: テスト
+      - children:
+          - id: cl-build-list
+            part: checklist
+            interactive: true
+            items:
+              - id: b-1
+                label: git status が清潔な状態でビルドしている
+                required: true
+                text: public/ の marked.min.js・mermaid.min.js がコミット済みであることも含む
+              - id: b-2
+                label: build-release.ps1 を -SkipTests なしで実行している
+                required: true
+              - id: b-3
+                label: インストーラは今回の版のもの 1 つだけで、名前に空白がない
+                required: true
+              - id: b-4
+                label: latest.json の版が今回の版と同じで、署名が空でない
+                required: true
+              - id: b-5
+                label: latest.json の URL の末尾が実際のインストーラ名と一致している
+                required: true
+              - id: b-6
+                label: ポータブル zip に LICENSE・THIRD-PARTY-NOTICES.md・README.txt・jhdoc-mcp/ が入っている
+              - id: b-7
+                label: インストーラの SHA-256 をリリースノートに書いている
+        id: cl-build
+        part: section
+        lead: 更新経路はビルドが通っても静かに壊れるので、名前・署名・URL を確かめる。
+        title: 成果物
+      - children:
+          - id: cl-smoke-list
+            part: checklist
+            interactive: true
+            items:
+              - id: s-1
+                label: ビルドしたインストーラで入れた exe が起動する (CMN-01)
+                required: true
+              - id: s-2
+                label: 図を含む Markdown が描画される (EDT-02 / 03)
+                required: true
+              - id: s-3
+                label: CSV が表で開き、Shift_JIS のファイルが Shift_JIS のまま保存される (EDT-05 / FIL-05)
+                required: true
+              - id: s-4
+                label: 大きなログが固まらずに開く (EDT-06)
+                required: true
+              - id: s-5
+                label: Excel と PDF がプレビューで開く (PRV-01 / 02)
+              - id: s-6
+                label: CRLF のファイルを保存しても改行が変わらない (FIL-05)
+              - id: s-7
+                label: 設定 → About の版が今回の版で、「インストール版」と出る (CMN-03)
+                required: true
+              - id: s-8
+                label: 設定 → エージェントに JH Doc MCP の場所と Node の版が出る (AI-05)
+              - id: s-9
+                label: 未保存のまま終了して再起動すると編集が戻る (CMN-02)
+        id: cl-smoke
+        part: section
+        lead: tauri dev ではなく、ビルドした exe を実際に起動して主要な機能を触る。
+        title: 動作確認
+      - children:
+          - id: cl-publish-list
+            part: checklist
+            interactive: true
+            items:
+              - id: p-1
+                label: タグ v<版> が HEAD を指し、origin にある
+                required: true
+              - id: p-2
+                label: publish-release.ps1 が警告なしで完了している
+                required: true
+                text: 「インストーラがソースより古い」に y で進んでいない
+              - id: p-3
+                label: リリースが draft ではなく公開状態である
+                required: true
+              - id: p-4
+                label: 資産にインストーラ・latest.json・ポータブル zip の 3 つがある
+        id: cl-publish
+        part: section
+        lead: publish-release.ps1 が止めたときは、理由を直してからやり直し、警告を飛ばさない。
+        title: 公開
+      - children:
+          - id: cl-after-list
+            part: checklist
+            interactive: true
+            items:
+              - id: a-1
+                label: https://github.com/pei-jz/jh-editor/releases/latest/download/latest.json が取得でき、版が今回の版である
+                required: true
+              - id: a-2
+                label: latest.json が指すインストーラの URL が HTTP 200 を返す
+                required: true
+              - id: a-3
+                label: 前の版を入れた PC で「更新を確認」し、今回の版に更新できる (CMN-08)
+                required: true
+              - id: a-4
+                label: README のダウンロードリンクから今回の版が入手できる
+        id: cl-after
+        part: section
+        lead: 更新が届かない不具合は利用者に言われるまで気づけないので、公開後に確かめる。
+        title: 公開後
+      - children:
+          - id: cl-maint-list
+            part: checklist
+            interactive: true
+            items:
+              - id: m-1
+                label: 署名鍵 (~/.tauri/jh-editor.key) の控えが、PC とは別の場所にある
+                required: true
+              - id: m-2
+                label: パスフレーズの控えが、鍵とは別の場所にある
+                required: true
+              - id: m-3
+                label: npm audit の結果を確かめ、対応が要るものを課題にしている
+              - id: m-4
+                label: npm outdated と cargo の依存更新を確かめ、上げたものはテストを通している
+              - id: m-5
+                label: 未決事項 ([第 3 部](03-function-spec.html) の「決める必要があること」) の状況を更新している
+              - id: m-6
+                label: コード署名を見直す条件 (インストールできない問い合わせ・組織での導入・誤検知の繰り返し) に当たっていない
+          - id: cl-maint-danger
+            part: callout
+            variant: danger
+            text: 鍵かパスフレーズのどちらかを失うと、公開済みの全インストールは更新を受け付けなくなり、復旧手段はない。
+        id: cl-maint
+        part: section
+        lead: 署名鍵の控えと依存の安全性は、リリースがない月も確かめる。
+        title: 定期保守 (月次)
+    lead: 項目は 7 つのまとまりに分け、公開を止めるべきものに必須の印を付けた。
+  - id: record
+    part: section
+    title: 記録の残し方
+    children:
+      - children:
+          - id: record-proc
+            part: procedure
+            items:
+              - id: r-1
+                text: 日時付きの文字になる
+                title: 各まとまりの「結果をコピー」を押す
+              - id: r-2
+                text: scratch/ は git の対象外。公開に使うのはリリースノートの本文だけ
+                title: scratch/release/release-notes-v<版>.md の末尾に貼る
+              - check: 未チェックがあれば公開しない
+                id: r-3
+                title: 必須の項目で未チェックのものがないことを確かめる
+        id: record-body
+        part: group
+    lead: チェックはブラウザにしか残らないため、結果をコピーしてリリースノートの下書きへ貼る。

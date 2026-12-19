@@ -1,0 +1,2356 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J.H Editor 仕様資料 — 機能関連図 / 画面遷移図 / 機能別詳細仕様</title>
+<style>
+/* ============================================================
+   J.H Editor 仕様資料 — 単一ファイル / 外部依存なし
+   配色はアプリのデザイントークン（src/styles/themes.css）に合わせている
+   ============================================================ */
+:root{
+  --bg:#ffffff;
+  --bg2:#f7f8fa;
+  --bg3:#f1f3f5;
+  --panel:#ffffff;
+  --border:rgba(0,0,0,.10);
+  --border-strong:rgba(0,0,0,.18);
+  --text:#21252a;
+  --muted:#5c6672;
+  --faint:#8b95a1;
+  --primary:#3067a6;
+  --primary-soft:#e8f0f8;
+  --primary-ink:#22496f;
+  --accent:#a3156b;
+  --ok:#1f7a4d;
+  --warn:#8a5a00;
+  --warn-bg:#fdf6e3;
+  --danger:#a8322a;
+  --code-bg:#f3f4f6;
+  --radius:8px;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.06);
+  --shadow-md:0 4px 12px rgba(0,0,0,.10);
+  --mono:'HackGen Console','JetBrains Mono','Cascadia Code',Consolas,'BIZ UDGothic',monospace;
+  --sans:-apple-system,BlinkMacSystemFont,'Segoe UI','Meiryo','メイリオ','Hiragino Sans','Yu Gothic UI',system-ui,sans-serif;
+  --nav-w:264px;
+  color-scheme:light;
+}
+body.dark{
+  --bg:#1e1e22;
+  --bg2:#24242a;
+  --bg3:#2b2b33;
+  --panel:#242429;
+  --border:rgba(255,255,255,.12);
+  --border-strong:rgba(255,255,255,.22);
+  --text:#e6e8ec;
+  --muted:#a8b0bb;
+  --faint:#79828f;
+  --primary:#7fb0e0;
+  --primary-soft:#1d2c3d;
+  --primary-ink:#bcd9f5;
+  --accent:#e88bbf;
+  --ok:#6cc79a;
+  --warn:#e0b062;
+  --warn-bg:#33291400;  --danger:#e0857d;
+  --code-bg:#2c2c34;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.4);
+  --shadow-md:0 4px 14px rgba(0,0,0,.5);
+  color-scheme:dark;
+}
+*{box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{
+  margin:0;
+  font-family:var(--sans);
+  background:var(--bg);
+  color:var(--text);
+  font-size:15px;
+  line-height:1.75;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:var(--primary);text-decoration:none;}
+a:hover{text-decoration:underline;}
+code,.mono{font-family:var(--mono);font-size:.86em;}
+code{background:var(--code-bg);padding:.1em .38em;border-radius:4px;border:1px solid var(--border);}
+kbd{
+  font-family:var(--mono);font-size:.76em;
+  background:var(--bg3);border:1px solid var(--border-strong);
+  border-bottom-width:2px;border-radius:5px;
+  padding:.12em .45em;white-space:nowrap;color:var(--text);
+}
+
+/* ---------- シェル ---------- */
+.shell{display:grid;grid-template-columns:var(--nav-w) minmax(0,1fr);min-height:100vh;}
+aside{
+  position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto;
+  background:var(--bg2);border-right:1px solid var(--border);
+  padding:22px 14px 40px;
+}
+.brand{display:flex;align-items:center;gap:9px;padding:0 8px 14px;}
+.brand-mark{
+  width:26px;height:26px;border-radius:6px;flex:0 0 auto;
+  background:linear-gradient(135deg,var(--primary),var(--accent));
+  color:#fff;font-weight:700;font-size:13px;
+  display:flex;align-items:center;justify-content:center;
+}
+.brand-text{font-weight:700;font-size:14px;letter-spacing:.01em;}
+.brand-sub{font-size:11px;color:var(--faint);font-weight:400;display:block;letter-spacing:0;}
+nav.toc{font-size:13.5px;}
+nav.toc .toc-h{
+  font-size:11px;text-transform:uppercase;letter-spacing:.09em;
+  color:var(--faint);margin:18px 8px 6px;font-weight:700;
+}
+nav.toc a{
+  display:block;padding:5px 9px;border-radius:6px;color:var(--muted);
+  border-left:2px solid transparent;line-height:1.5;
+}
+nav.toc a:hover{background:var(--bg3);color:var(--text);text-decoration:none;}
+nav.toc a.active{
+  background:var(--primary-soft);color:var(--primary-ink);
+  border-left-color:var(--primary);font-weight:600;
+}
+nav.toc a.sub{padding-left:20px;font-size:12.5px;}
+.aside-tools{margin-top:20px;padding:10px 8px 0;border-top:1px solid var(--border);display:flex;gap:8px;flex-wrap:wrap;}
+.btn{
+  font-family:var(--sans);font-size:12px;cursor:pointer;
+  background:var(--panel);color:var(--text);
+  border:1px solid var(--border-strong);border-radius:6px;
+  padding:5px 10px;line-height:1.4;
+}
+.btn:hover{background:var(--bg3);}
+.btn[aria-pressed="true"]{background:var(--primary);color:#fff;border-color:var(--primary);}
+
+main{min-width:0;padding:0 0 90px;}
+.wrap{max-width:1080px;margin:0 auto;padding:0 34px;}
+
+/* ---------- ヒーロー ---------- */
+header.hero{
+  background:
+    radial-gradient(1100px 380px at 12% -10%, var(--primary-soft), transparent 70%),
+    linear-gradient(180deg,var(--bg2),var(--bg));
+  border-bottom:1px solid var(--border);
+  padding:52px 0 34px;margin-bottom:34px;
+}
+.hero .eyebrow{
+  font-size:12px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--primary);font-weight:700;margin-bottom:10px;
+}
+.hero h1{font-size:34px;line-height:1.3;margin:0 0 12px;letter-spacing:.01em;}
+.hero p.lead{font-size:16px;color:var(--muted);margin:0 0 22px;max-width:62ch;}
+.meta-grid{display:flex;flex-wrap:wrap;gap:8px;}
+.meta-chip{
+  font-size:12px;background:var(--panel);border:1px solid var(--border);
+  border-radius:999px;padding:4px 12px;color:var(--muted);
+  box-shadow:var(--shadow-sm);
+}
+.meta-chip b{color:var(--text);font-weight:600;}
+
+/* ---------- セクション ---------- */
+section.doc{padding-top:14px;margin-bottom:64px;}
+.sec-head{display:flex;align-items:flex-start;gap:14px;margin-bottom:8px;}
+.sec-num{
+  flex:0 0 auto;width:38px;height:38px;border-radius:9px;
+  background:var(--primary);color:#fff;font-weight:700;font-size:17px;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:var(--shadow-sm);
+}
+.sec-head h2{font-size:24px;margin:4px 0 0;line-height:1.35;letter-spacing:.01em;}
+.sec-intro{color:var(--muted);margin:6px 0 26px;max-width:76ch;}
+h3{font-size:17.5px;margin:38px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--border);}
+section.doc,.fgroup,h3,h4,.fcard{scroll-margin-top:76px;}
+h4{font-size:15px;margin:22px 0 8px;}
+p{margin:10px 0;}
+ul,ol{margin:10px 0;padding-left:1.35em;}
+li{margin:5px 0;}
+.lead-in{font-size:14px;color:var(--muted);margin:0 0 14px;}
+
+/* ---------- 汎用カード ---------- */
+.card{
+  background:var(--panel);border:1px solid var(--border);
+  border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow-sm);
+}
+.grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;}
+.grid-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;}
+.callout{
+  border-left:3px solid var(--primary);background:var(--primary-soft);
+  padding:12px 16px;border-radius:0 var(--radius) var(--radius) 0;
+  margin:16px 0;font-size:14px;
+}
+.callout.warn{border-left-color:var(--warn);background:var(--warn-bg);}
+body.dark .callout.warn{background:#2e2718;}
+.callout .c-title{font-weight:700;display:block;margin-bottom:3px;font-size:13.5px;}
+.callout p{margin:3px 0;}
+.note{font-size:12.5px;color:var(--faint);margin-top:10px;}
+
+/* ---------- 1. 機能関連図：レイヤ ---------- */
+.layer-stack{display:flex;flex-direction:column;gap:0;}
+.layer{
+  border:1px solid var(--border);border-radius:var(--radius);
+  background:var(--panel);box-shadow:var(--shadow-sm);overflow:hidden;
+}
+.layer>summary{
+  cursor:pointer;list-style:none;padding:11px 16px;
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  background:var(--bg3);border-bottom:1px solid transparent;
+}
+.layer[open]>summary{border-bottom-color:var(--border);}
+.layer>summary::-webkit-details-marker{display:none;}
+.layer>summary::after{content:'＋';margin-left:auto;color:var(--faint);font-size:13px;}
+.layer[open]>summary::after{content:'−';}
+.layer-tag{
+  font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+  padding:2px 8px;border-radius:4px;background:var(--primary);color:#fff;flex:0 0 auto;
+}
+.layer-tag.be{background:var(--accent);}
+.layer-tag.ext{background:var(--faint);}
+.layer-title{font-weight:700;font-size:14px;}
+.layer-desc{font-size:12.5px;color:var(--muted);}
+.layer-body{padding:14px 16px;}
+.box-row{display:flex;flex-wrap:wrap;gap:8px;}
+.box{
+  border:1px solid var(--border);background:var(--bg2);
+  border-radius:6px;padding:7px 11px;font-size:12.5px;line-height:1.5;
+  min-width:0;
+}
+.box b{display:block;font-size:12.5px;font-weight:600;}
+.box span{display:block;font-size:11px;color:var(--faint);font-family:var(--mono);}
+.connector{
+  display:flex;justify-content:center;align-items:center;
+  height:26px;color:var(--faint);font-size:13px;
+}
+.connector::before{content:'▼';}
+.connector.up::before{content:'▲';}
+.connector-label{
+  font-size:11px;color:var(--faint);margin-left:8px;letter-spacing:.02em;
+  font-family:var(--sans);
+}
+
+/* ---------- 1. 機能関連図：ハブ ---------- */
+.hub-wrap{
+  background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);
+  padding:10px;box-shadow:var(--shadow-sm);overflow-x:auto;
+}
+svg.hub{display:block;width:100%;height:auto;min-width:720px;}
+svg.hub .edge{stroke:var(--border-strong);stroke-width:1.4;fill:none;}
+svg.hub .edge.dash{stroke-dasharray:4 4;stroke:var(--faint);}
+svg.hub .node rect{
+  fill:var(--bg2);stroke:var(--border-strong);stroke-width:1.2;
+  transition:fill .15s,stroke .15s;
+}
+svg.hub .node:hover rect{fill:var(--primary-soft);stroke:var(--primary);}
+svg.hub .node{cursor:pointer;}
+svg.hub .node text{fill:var(--text);font-family:var(--sans);pointer-events:none;}
+svg.hub .node .t1{font-size:13px;font-weight:700;}
+svg.hub .node .t2{font-size:10px;fill:var(--muted);}
+svg.hub .hubnode rect{fill:var(--primary);stroke:var(--primary);}
+svg.hub .hubnode .t1{fill:#fff;font-size:14px;}
+svg.hub .hubnode .t2{fill:rgba(255,255,255,.8);font-size:10px;}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:12px;color:var(--faint);margin-top:10px;padding-left:4px;}
+.legend i{display:inline-block;width:22px;height:0;border-top:1.6px solid var(--border-strong);vertical-align:middle;margin-right:6px;}
+.legend i.dash{border-top-style:dashed;}
+.hub-hint{display:none;font-size:12px;color:var(--muted);margin:6px 0 0;}
+@media (max-width:960px){.hub-hint{display:block;}}
+
+/* ---------- マトリクス ---------- */
+.table-scroll{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius);background:var(--panel);}
+table{width:100%;border-collapse:collapse;font-size:13px;}
+th,td{padding:8px 11px;text-align:left;border-bottom:1px solid var(--border);vertical-align:top;}
+thead th{
+  background:var(--bg3);font-size:12px;font-weight:700;color:var(--muted);
+  position:sticky;top:0;white-space:nowrap;
+}
+tbody tr:last-child td{border-bottom:none;}
+tbody tr:hover{background:var(--bg2);}
+td.center,th.center{text-align:center;}
+.dot{color:var(--primary);font-weight:700;}
+.dim{color:var(--faint);}
+
+/* ---------- 2. 画面遷移 ---------- */
+.flow{display:flex;flex-direction:column;align-items:center;gap:0;margin:8px 0 4px;}
+.flow .node{
+  border:1px solid var(--border-strong);background:var(--panel);
+  border-radius:var(--radius);padding:10px 18px;font-size:13.5px;
+  text-align:center;box-shadow:var(--shadow-sm);max-width:100%;
+}
+.flow .node .n-sub{display:block;font-size:11.5px;color:var(--faint);font-family:var(--mono);}
+.flow .node.decision{
+  background:var(--warn-bg);border-color:var(--warn);
+  padding:9px 16px;font-weight:600;
+}
+body.dark .flow .node.decision{background:#2e2718;}
+.flow .node.start{background:var(--primary);color:#fff;border-color:var(--primary);font-weight:700;}
+.flow .node.start .n-sub{color:rgba(255,255,255,.8);}
+.arrow{color:var(--faint);font-size:13px;line-height:1;margin:5px 0;}
+.branch{display:grid;grid-template-columns:1fr 1fr;gap:16px;width:100%;margin-top:6px;}
+.branch-col{display:flex;flex-direction:column;align-items:center;}
+.branch-label{
+  font-size:11.5px;color:var(--primary);font-weight:700;
+  background:var(--primary-soft);border-radius:999px;padding:1px 10px;margin-bottom:6px;
+}
+
+/* ワイヤーフレーム */
+.wire{
+  border:1px solid var(--border-strong);border-radius:var(--radius);
+  background:var(--bg2);padding:10px;box-shadow:var(--shadow-sm);
+  font-size:11.5px;
+}
+.wire .w-titlebar{
+  display:flex;align-items:center;gap:8px;
+  background:var(--bg3);border:1px solid var(--border);border-radius:5px;
+  padding:5px 9px;margin-bottom:8px;
+}
+.wire .w-dot{width:8px;height:8px;border-radius:50%;background:var(--border-strong);}
+.wire .w-path{color:var(--faint);font-family:var(--mono);font-size:10.5px;}
+.wire .w-body{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px;min-height:250px;}
+.wire .w-side{
+  background:var(--panel);border:1px solid var(--border);border-radius:5px;padding:6px;
+  display:flex;flex-direction:column;gap:4px;
+}
+.wire .w-tabline{display:flex;gap:4px;margin-bottom:4px;}
+.wire .w-tab{
+  background:var(--panel);border:1px solid var(--border);border-radius:4px 4px 0 0;
+  padding:2px 8px;font-size:10.5px;
+}
+.wire .w-tab.on{border-bottom-color:var(--panel);background:var(--primary-soft);color:var(--primary-ink);font-weight:600;}
+.wire .w-main{
+  background:var(--panel);border:1px solid var(--border);border-radius:5px;
+  padding:10px;display:flex;flex-direction:column;gap:6px;
+}
+.wire .w-line{height:7px;border-radius:3px;background:var(--bg3);}
+.wire .w-line.s{width:62%;}
+.wire .w-line.m{width:84%;}
+.wire .w-dock{
+  border-top:1px dashed var(--border-strong);margin-top:auto;padding-top:5px;
+  color:var(--faint);font-size:10px;font-family:var(--mono);
+}
+.wire .w-status{
+  display:flex;gap:10px;justify-content:space-between;
+  background:var(--primary);color:#fff;border-radius:0 0 4px 4px;
+  padding:3px 8px;font-size:10px;margin:8px -10px -10px;
+}
+.wire-legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--muted);margin-top:10px;}
+.wire-legend b{color:var(--text);}
+
+/* ルーティング表 */
+.route{display:flex;flex-direction:column;gap:0;}
+.route-row{
+  display:grid;grid-template-columns:minmax(0,1fr) 34px minmax(0,1.15fr);
+  align-items:center;gap:10px;padding:5px 0;
+}
+.route-in{
+  font-family:var(--mono);font-size:12.5px;background:var(--bg2);
+  border:1px solid var(--border);border-radius:6px;padding:6px 10px;
+}
+.route-arrow{text-align:center;color:var(--faint);font-size:13px;}
+.route-out{
+  font-size:12.5px;border:1px solid var(--border);border-left:3px solid var(--primary);
+  background:var(--panel);border-radius:6px;padding:6px 10px;
+}
+.route-out b{font-weight:700;}
+.route-out span{color:var(--faint);font-size:11.5px;display:block;}
+.route-head{
+  display:grid;grid-template-columns:minmax(0,1fr) 34px minmax(0,1.15fr);gap:10px;
+  font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);
+  font-weight:700;padding-bottom:6px;border-bottom:1px solid var(--border);margin-bottom:4px;
+}
+
+/* ---------- 3. 機能カード ---------- */
+.filter-bar{
+  position:sticky;top:0;z-index:20;
+  background:color-mix(in srgb,var(--bg) 88%,transparent);
+  backdrop-filter:blur(8px);
+  border:1px solid var(--border);border-radius:var(--radius);
+  padding:10px 12px;margin:0 0 20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+  box-shadow:var(--shadow-sm);
+}
+.filter-bar input[type=search]{
+  flex:1 1 260px;min-width:0;
+  font-family:var(--sans);font-size:13.5px;color:var(--text);
+  background:var(--bg2);border:1px solid var(--border-strong);
+  border-radius:6px;padding:7px 11px;
+}
+.filter-bar input[type=search]:focus{outline:2px solid var(--primary);outline-offset:1px;}
+.filter-count{font-size:12px;color:var(--faint);white-space:nowrap;}
+.fgroup{margin:34px 0 0;}
+.fgroup-head{display:flex;align-items:center;gap:10px;margin-bottom:12px;}
+.fgroup-dot{width:10px;height:10px;border-radius:3px;flex:0 0 auto;}
+.fgroup-head h3{margin:0;border:none;padding:0;font-size:16px;}
+.fgroup-count{font-size:11.5px;color:var(--faint);}
+.fcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;}
+.fcard{
+  background:var(--panel);border:1px solid var(--border);
+  border-radius:var(--radius);padding:15px 17px;box-shadow:var(--shadow-sm);
+  border-top:3px solid var(--gc,var(--primary));
+}
+.fcard h4{margin:0 0 2px;font-size:14.5px;line-height:1.5;scroll-margin-top:90px;}
+.fcard.flash{border-top-color:var(--accent) !important;box-shadow:0 0 0 3px var(--primary-soft);}
+.fcard .summary{font-size:12.5px;color:var(--muted);margin:0 0 10px;}
+.fcard ul{margin:8px 0;padding-left:1.15em;font-size:13px;}
+.fcard li{margin:4px 0;}
+.fcard li::marker{color:var(--faint);}
+.fcard .keys{display:flex;flex-wrap:wrap;gap:5px;margin:9px 0 0;}
+.fcard .files{
+  display:flex;flex-wrap:wrap;gap:5px;margin:9px 0 0;padding-top:9px;
+  border-top:1px dashed var(--border);
+}
+.fcard .files code{font-size:10.8px;background:transparent;border:none;padding:0;color:var(--muted);}
+.fcard .files code::before{content:'▸ ';}
+.fcard .fnote{
+  font-size:12px;margin:10px 0 0;padding:8px 10px;border-radius:6px;
+  background:var(--warn-bg);border-left:2px solid var(--warn);color:var(--text);
+}
+body.dark .fcard .fnote{background:#2e2718;}
+body.hide-files .fcard .files{display:none;}
+.empty-state{
+  border:1px dashed var(--border-strong);border-radius:var(--radius);
+  padding:34px;text-align:center;color:var(--faint);font-size:13.5px;
+}
+
+/* ---------- フッター ---------- */
+footer.doc-foot{
+  border-top:1px solid var(--border);margin-top:40px;padding:26px 0 10px;
+  color:var(--faint);font-size:12.5px;
+}
+footer.doc-foot p{margin:4px 0;}
+
+/* ---------- レスポンシブ ---------- */
+.menu-btn{display:none;}
+@media (max-width:960px){
+  .shell{grid-template-columns:minmax(0,1fr);}
+  aside{
+    position:fixed;inset:0 auto 0 0;width:270px;z-index:60;
+    transform:translateX(-100%);transition:transform .22s ease;
+    box-shadow:var(--shadow-md);
+  }
+  body.nav-open aside{transform:none;}
+  body.nav-open::after{
+    content:'';position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:55;
+  }
+  .menu-btn{
+    display:inline-flex;position:fixed;top:12px;left:12px;z-index:70;
+    align-items:center;gap:6px;background:var(--panel);
+    border:1px solid var(--border-strong);border-radius:7px;
+    padding:7px 11px;font-size:13px;cursor:pointer;color:var(--text);
+    box-shadow:var(--shadow-md);
+  }
+  header.hero{padding-top:64px;}
+  .wrap{padding:0 18px;}
+  .hero h1{font-size:26px;}
+  .branch{grid-template-columns:1fr;}
+  .route-row,.route-head{grid-template-columns:minmax(0,1fr);}
+  .route-arrow{display:none;}
+  .wire .w-body{grid-template-columns:1fr;}
+  .wire .w-side{display:none;}
+}
+
+/* ---------- 印刷 ---------- */
+@media print{
+  aside,.menu-btn,.filter-bar,.aside-tools,.legend{display:none !important;}
+  .shell{display:block;}
+  body{background:#fff;color:#000;font-size:10.5pt;}
+  header.hero{background:none;border-bottom:1px solid #ccc;padding:0 0 12px;}
+  .wrap{max-width:none;padding:0;}
+  section.doc{page-break-before:auto;margin-bottom:22pt;}
+  .fcard,.card,.layer,.table-scroll,.hub-wrap{box-shadow:none;break-inside:avoid;}
+  .fcards{display:block;}
+  .fcard{margin-bottom:8pt;}
+  body.hide-files .fcard .files{display:flex;}
+  a{color:#000;text-decoration:none;}
+  .layer>summary::after{display:none;}
+}
+</style>
+</head>
+<body>
+<button class="menu-btn" id="menu-btn" aria-expanded="false">☰ 目次</button>
+
+<div class="shell">
+<aside id="toc-aside">
+  <div class="brand">
+    <div class="brand-mark">JH</div>
+    <div class="brand-text">J.H Editor<span class="brand-sub">仕様資料 / v0.18.0</span></div>
+  </div>
+  <nav class="toc" id="toc">
+    <div class="toc-h">はじめに</div>
+    <a href="#about">本資料について</a>
+    <div class="toc-h">1. 機能関連図</div>
+    <a href="#s1">機能関連図</a>
+    <a href="#s1-1" class="sub">1-1 全体アーキテクチャ</a>
+    <a href="#s1-2" class="sub">1-2 機能マップ</a>
+    <a href="#s1-3" class="sub">1-3 機能間の連携</a>
+    <a href="#s1-4" class="sub">1-4 入力から実行まで</a>
+    <div class="toc-h">2. 画面遷移図</div>
+    <a href="#s2">画面遷移図</a>
+    <a href="#s2-1" class="sub">2-1 起動から編集まで</a>
+    <a href="#s2-2" class="sub">2-2 画面の構造</a>
+    <a href="#s2-3" class="sub">2-3 ファイル種別の振り分け</a>
+    <a href="#s2-4" class="sub">2-4 同一タブ内のモード</a>
+    <a href="#s2-5" class="sub">2-5 パレットとモーダル</a>
+    <div class="toc-h">3. 機能別詳細仕様</div>
+    <a href="#s3">機能別詳細仕様</a>
+    <a href="#s3-keys" class="sub">ショートカット一覧</a>
+    <div class="toc-h">補足</div>
+    <a href="#limits">非目標と既知の制約</a>
+    <a href="#sources">本資料の根拠</a>
+  </nav>
+  <div class="aside-tools">
+    <button class="btn" id="theme-btn" aria-pressed="false">ダーク</button>
+    <button class="btn" id="files-btn" aria-pressed="true">実装ファイル</button>
+    <button class="btn" onclick="window.print()">印刷 / PDF</button>
+  </div>
+</aside>
+
+<main>
+  <header class="hero">
+    <div class="wrap">
+      <div class="eyebrow">Specification Overview</div>
+      <h1>J.H Editor 仕様資料</h1>
+      <p class="lead">
+        ローカルファーストのデスクトップ・エディター <b>J.H Editor</b> の全体像を、
+        機能の関係・画面の遷移・機能ごとの詳細の 3 つの切り口で 1 ページにまとめた資料です。
+        図はすべてこのファイルの中に描いてあり、外部ライブラリもビルドも不要です。
+      </p>
+      <div class="meta-grid">
+        <span class="meta-chip">バージョン <b>0.18.0</b></span>
+        <span class="meta-chip">構成 <b>Tauri 2 + vanilla JS + CodeMirror 6</b></span>
+        <span class="meta-chip">対象 OS <b>Windows 10 / 11 (x64)</b></span>
+        <span class="meta-chip">ライセンス <b>MIT</b></span>
+        <span class="meta-chip">リポジトリ <b>pei-jz/jh-editor</b></span>
+      </div>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <section class="doc" id="about">
+      <div class="sec-head">
+        <div class="sec-num" style="background:var(--faint)">i</div>
+        <h2>本資料について</h2>
+      </div>
+      <p class="sec-intro">
+        J.H Editor は「一日中開きっぱなしにしておくエディター」を目指した、Windows 向けの
+        ローカルファースト・エディターです。中心にあるのは <b>テキストと Markdown</b> で、
+        必要になったときに CSV・Office プレビュー・差分・Git が使えます。IDE にはなりません。
+      </p>
+
+      <div class="grid-3">
+        <div class="card">
+          <h4 style="margin-top:0">① 機能関連図</h4>
+          <p style="font-size:13px;color:var(--muted);margin:0">
+            どの機能がどの層にあり、何と何がつながっているか。全体アーキテクチャ、機能マップ、
+            機能間の連携、キー入力から実行までの流れ。
+          </p>
+        </div>
+        <div class="card">
+          <h4 style="margin-top:0">② 画面遷移図</h4>
+          <p style="font-size:13px;color:var(--muted);margin:0">
+            起動してから編集に入るまで、画面の骨格、ファイル種別ごとの振り分け、
+            同じタブの中で切り替わる表示モード、パレットとモーダルの行き先。
+          </p>
+        </div>
+        <div class="card">
+          <h4 style="margin-top:0">③ 機能別詳細仕様</h4>
+          <p style="font-size:13px;color:var(--muted);margin:0">
+            13 の分類ごとに、機能の仕様・キー・実装ファイルを 1 枚ずつ。
+            検索欄で絞り込めます。
+          </p>
+        </div>
+      </div>
+
+      <h3 id="about-read">読み方</h3>
+      <ul>
+        <li>左の目次は追従します。狭い画面では左上の <b>☰ 目次</b> から開きます。</li>
+        <li>上部の <b>ダーク</b> で配色が反転します（アプリと同じく、読む面の明暗で切り替える考え方に合わせています）。</li>
+        <li><b>印刷 / PDF</b> を押すと印刷用のレイアウトになります。目次・絞り込み欄は印刷されません。</li>
+        <li>本文中の <kbd>Ctrl</kbd>＋<kbd>S</kbd> のような表記は、アプリで実際に割り当てられているキーです。
+          <code>F1</code> のガイドが実装から生成されるのに対し、本資料は静的な記述なので、
+          差があれば実装が正です。</li>
+      </ul>
+
+      <div class="callout">
+        <span class="c-title">この資料が答えないこと</span>
+        <p>内部設計（クラスの依存関係や個々のメソッド）は扱いません。それは
+          <code>scratch/design-doc/</code> の詳細設計書の範囲です。ここは「何ができるか」「どう画面が動くか」に絞っています。</p>
+      </div>
+    </section>
+
+    <!-- ============================ 1. 機能関連図 ============================ -->
+    <section class="doc" id="s1">
+      <div class="sec-head">
+        <div class="sec-num">1</div>
+        <h2>機能関連図</h2>
+      </div>
+      <p class="sec-intro">
+        機能は 4 つの層に分かれ、まんなかの「エディタコア」だけが全体を見ています。
+        画面側の機能はコアを通してタブとペインに結びつき、ファイルや OS に触る処理は
+        すべて Rust 側のコマンドに集まります。
+      </p>
+
+      <h3 id="s1-1">1-1 全体アーキテクチャ</h3>
+      <p class="lead-in">上から UI、コア、ビュー／エディタ、ユーティリティ、バックエンド。各層の代表モジュールを並べています（見出しをクリックすると開きます）。</p>
+
+      <div class="layer-stack">
+        <details class="layer" open>
+          <summary>
+            <span class="layer-tag">UI</span>
+            <span class="layer-title">UI 層 — 画面の部品</span>
+            <span class="layer-desc">src/modules/ui/</span>
+          </summary>
+          <div class="layer-body">
+            <div class="box-row">
+              <div class="box"><b>タイトルバー・ステータスバー</b><span>index.html / chrome.css</span></div>
+              <div class="box"><b>タブバー・ペイン</b><span>core/Panes.js</span></div>
+              <div class="box"><b>エクスプローラー</b><span>core/Explorer.js</span></div>
+              <div class="box"><b>検索ドック / grep / ファイル検索</b><span>ui/Search.js, GrepModal.js, FileSearchModal.js</span></div>
+              <div class="box"><b>コマンドパレット・アウトライン</b><span>ui/CommandPalette.js, OutlineModal.js</span></div>
+              <div class="box"><b>設定・ショートカットガイド</b><span>ui/SettingsModal.js, ShortcutGuide.js</span></div>
+              <div class="box"><b>Git パネル・認証ダイアログ</b><span>ui/GitPanel.js, GitAuthDialog.js</span></div>
+              <div class="box"><b>ターミナル</b><span>ui/TerminalManager.js</span></div>
+              <div class="box"><b>Mermaid ヘルパー・印刷プレビュー</b><span>ui/MermaidHelper.js, PrintPreview.js</span></div>
+              <div class="box"><b>AI チャット・インライン AI</b><span>ui/AiChatPanel.js, InlineAI.js</span></div>
+              <div class="box"><b>モーダル・トースト・ダイアログ</b><span>ui/Modal.js, Toast.js, Dialog.js</span></div>
+              <div class="box"><b>テーマ・フォント・言語</b><span>utils/Themes.js, ProseFont.js, I18n.js</span></div>
+            </div>
+          </div>
+        </details>
+
+        <div class="connector"><span class="connector-label">コマンドとイベントで参照</span></div>
+
+        <details class="layer" open>
+          <summary>
+            <span class="layer-tag">CORE</span>
+            <span class="layer-title">コア層 — タブ・ペイン・コマンド</span>
+            <span class="layer-desc">src/modules/core/</span>
+          </summary>
+          <div class="layer-body">
+            <div class="box-row">
+              <div class="box"><b>App</b><span>App.js — 起動・配線・ファイルを開く</span></div>
+              <div class="box"><b>Editor</b><span>Editor.js — タブ・ビュー生成・保存・分割</span></div>
+              <div class="box"><b>Panes</b><span>Panes.js — 左右／上下ペインとアクティブ側</span></div>
+              <div class="box"><b>Layout</b><span>Layout.js — エクスプローラー幅・テーマ・フォント適用</span></div>
+              <div class="box"><b>CommandRegistry</b><span>CommandRegistry.js — コマンドの登録と実行</span></div>
+              <div class="box"><b>ShortcutManager</b><span>ShortcutManager.js — スコープ別キー解決</span></div>
+              <div class="box"><b>ShortcutDefinitions</b><span>ShortcutDefinitions.js — 11 スコープの定義表</span></div>
+              <div class="box"><b>Session / Store</b><span>Session.js, Store.js — 復元と共有状態</span></div>
+              <div class="box"><b>Constants / プラグイン</b><span>Constants.js, PluginManager.js, ViewPlugins.js</span></div>
+            </div>
+          </div>
+        </details>
+
+        <div class="connector"><span class="connector-label">ファイル種別に応じてビューを 1 つ生成</span></div>
+
+        <details class="layer" open>
+          <summary>
+            <span class="layer-tag">VIEW</span>
+            <span class="layer-title">ビュー層 — 種類ごとの表示・編集</span>
+            <span class="layer-desc">src/modules/views/ · src/modules/editors/</span>
+          </summary>
+          <div class="layer-body">
+            <div class="box-row">
+              <div class="box"><b>テキスト</b><span>views/CodeMirrorView.js</span></div>
+              <div class="box"><b>Markdown（ブロック／ブック）</b><span>views/MarkdownView.js, MarkdownBlockEdit.js, MarkdownTableEdit.js</span></div>
+              <div class="box"><b>表（CSV / TSV）</b><span>views/CsvView.js → editors/CsvEditor.js</span></div>
+              <div class="box"><b>構造（JSON / XML / HTML）</b><span>views/StructureView.js → editors/StructureEditor.js</span></div>
+              <div class="box"><b>差分・3-way マージ</b><span>editors/MergeEditor.js, ConflictEditor.js</span></div>
+              <div class="box"><b>Office プレビュー</b><span>views/OfficeView.js, OfficeShapes.js</span></div>
+              <div class="box"><b>PDF プレビュー</b><span>views/PdfView.js</span></div>
+              <div class="box"><b>巨大ファイル</b><span>views/LargeFileView.js, LargeFileEditView.js</span></div>
+              <div class="box"><b>フォルダー一覧・検索結果</b><span>views/FolderListView.js, SearchResultsView.js</span></div>
+              <div class="box"><b>Git 比較・フォルダ比較・デッキ</b><span>views/GitCompareView.js, DirDiffView.js, DeckView.js</span></div>
+              <div class="box"><b>設定タブ</b><span>views/SettingsView.js</span></div>
+            </div>
+          </div>
+        </details>
+
+        <div class="connector"><span class="connector-label">共通処理を委譲</span></div>
+
+        <details class="layer">
+          <summary>
+            <span class="layer-tag">UTIL</span>
+            <span class="layer-title">ユーティリティ層 — 解析・描画・設定</span>
+            <span class="layer-desc">src/modules/utils/ · workers/ · lsp/ · ai/</span>
+          </summary>
+          <div class="layer-body">
+            <div class="box-row">
+              <div class="box"><b>Markdown 解析・資産</b><span>Markdown.js, MarkdownAssets.js, MarkdownTemplates.js</span></div>
+              <div class="box"><b>Mermaid</b><span>MermaidRecipes.js, MermaidTheme.js, DiagramFit.js</span></div>
+              <div class="box"><b>行・単語差分</b><span>LineDiff.js, MergeSides.js, ConflictRegions.js</span></div>
+              <div class="box"><b>構造パーサ</b><span>JsonParser.js, XmlParser.js, HtmlParser.js, JspSupport.js</span></div>
+              <div class="box"><b>検索・順位付け</b><span>TextSearchCore.js, SearchRanges.js, FileSearchRank.js</span></div>
+              <div class="box"><b>表示切替・仮想スクロール</b><span>ViewSwitch.js, VirtualScroll.js, PathTree.js</span></div>
+              <div class="box"><b>テーマ・フォント・i18n</b><span>Themes.js, ThemeInfo.js, ProseFont.js, I18n.js</span></div>
+              <div class="box"><b>設定の保存</b><span>LargeFileSetting.js, GrepSetting.js, ExplorerPrefs.js, AiPrefs.js</span></div>
+              <div class="box"><b>Web Worker</b><span>workers/CsvParser, Parser, TextSearch, CodeFormatter</span></div>
+              <div class="box"><b>LSP クライアント</b><span>lsp/LspClient.js, Uri.js</span></div>
+              <div class="box"><b>AI 連携</b><span>ai/JhAiMcp.js, AgentConnection.js, ContextScope.js</span></div>
+            </div>
+          </div>
+        </details>
+
+        <div class="connector"><span class="connector-label">Tauri IPC（invoke）— ここから先は Rust</span></div>
+
+        <details class="layer" open>
+          <summary>
+            <span class="layer-tag be">RUST</span>
+            <span class="layer-title">バックエンド — OS とファイルに触る層</span>
+            <span class="layer-desc">src-tauri/src/commands/</span>
+          </summary>
+          <div class="layer-body">
+            <div class="box-row">
+              <div class="box"><b>ファイル I/O</b><span>fs.rs — 読む・書く・一覧・移動・ごみ箱</span></div>
+              <div class="box"><b>検索</b><span>search.rs — grep / glob / Excel 内検索</span></div>
+              <div class="box"><b>Git</b><span>git.rs — status・diff・履歴・merge/rebase</span></div>
+              <div class="box"><b>巨大ファイル</b><span>large_file.rs — mmap と ropey の窓</span></div>
+              <div class="box"><b>Office / PDF</b><span>office.rs, office/*, pdf.rs, office_shapes.rs</span></div>
+              <div class="box"><b>ターミナル</b><span>pty.rs — ネイティブ PTY</span></div>
+              <div class="box"><b>LSP</b><span>lsp.rs — 言語サーバーの起動と中継</span></div>
+              <div class="box"><b>ウィンドウ・アプリ</b><span>window.rs, app.rs, deck.rs</span></div>
+              <div class="box"><b>ドラッグ＆ドロップ</b><span>file_drag.rs, file_drop.rs</span></div>
+              <div class="box"><b>フォルダジャンプ</b><span>folder_jump.rs — 索引と常駐ホットキー</span></div>
+              <div class="box"><b>パーサ</b><span>parser.rs</span></div>
+            </div>
+          </div>
+        </details>
+
+        <div class="connector"><span class="connector-label">MCP over WebSocket（任意・既定オフ）</span></div>
+
+        <details class="layer">
+          <summary>
+            <span class="layer-tag ext">EXTERNAL</span>
+            <span class="layer-title">外部エージェント — J.H AI Agent</span>
+            <span class="layer-desc">別プロセス / 姉妹プロジェクト</span>
+          </summary>
+          <div class="layer-body">
+            <div class="box-row">
+              <div class="box"><b>MCP サーバー面</b><span>エディタが公開する</span></div>
+              <div class="box"><b>公開ツール</b><span>get_buffer / get_selection / list_open_files / read_workspace_file / list_workspace_files / get_diagnostics</span></div>
+              <div class="box"><b>接続</b><span>ポート探索（既定 14300）＋ 6 桁コードのペアリング</span></div>
+              <div class="box"><b>同梱しないもの</b><span>LLM・埋め込み・ベクトル索引</span></div>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <h3 id="s1-2">1-2 機能マップ</h3>
+      <p class="lead-in">利用者から見た機能の配置です。中央のコアに、左の「入り口」から入り、右の「表示」に出ます。下は OS に触る処理。四角をクリックすると、3 章の該当仕様へ移動します。</p>
+
+      <div class="hub-wrap">
+        <svg class="hub" viewBox="0 0 960 636" role="img" aria-label="J.H Editor の機能マップ。左に入り口、中央にエディタコア、右に表示ビュー、下に Rust バックエンドと外部エージェント。">
+          <!-- 凡例 -->
+          <text x="30" y="18" font-size="11" fill="var(--faint)" font-family="var(--sans)">入り口（開く・探す・操作する）</text>
+          <text x="730" y="18" font-size="11" fill="var(--faint)" font-family="var(--sans)">表示（ファイル種別ごとのビュー）</text>
+
+          <!-- 左：入り口 -->
+          <g class="node" data-goto="f-explorer">
+            <rect x="30" y="30" width="190" height="44" rx="6"/>
+            <text class="t1" x="40" y="49">エクスプローラー</text><text class="t2" x="40" y="64">core/Explorer.js</text>
+          </g>
+          <g class="node" data-goto="f-palette">
+            <rect x="30" y="86" width="190" height="44" rx="6"/>
+            <text class="t1" x="40" y="105">検索パレット</text><text class="t2" x="40" y="120">ui/CommandPalette.js</text>
+          </g>
+          <g class="node" data-goto="f-grep">
+            <rect x="30" y="142" width="190" height="44" rx="6"/>
+            <text class="t1" x="40" y="161">grep・全文検索</text><text class="t2" x="40" y="176">ui/GrepModal.js</text>
+          </g>
+          <g class="node" data-goto="f-folder-list">
+            <rect x="30" y="198" width="190" height="44" rx="6"/>
+            <text class="t1" x="40" y="217">フォルダー一覧</text><text class="t2" x="40" y="232">views/FolderListView.js</text>
+          </g>
+          <g class="node" data-goto="f-terminal">
+            <rect x="30" y="254" width="190" height="44" rx="6"/>
+            <text class="t1" x="40" y="273">ターミナル</text><text class="t2" x="40" y="288">ui/TerminalManager.js</text>
+          </g>
+          <g class="node" data-goto="f-git">
+            <rect x="30" y="310" width="190" height="44" rx="6"/>
+            <text class="t1" x="40" y="329">Git パネル</text><text class="t2" x="40" y="344">ui/GitPanel.js</text>
+          </g>
+
+          <!-- 中央上 -->
+          <g class="node" data-goto="f-tabs">
+            <rect x="380" y="52" width="200" height="52" rx="7"/>
+            <text class="t1" x="480" y="74" text-anchor="middle">タブ・ペイン分割</text>
+            <text class="t2" x="480" y="90" text-anchor="middle">Panes.js / Layout.js</text>
+          </g>
+          <g class="node" data-goto="f-session">
+            <rect x="380" y="122" width="200" height="52" rx="7"/>
+            <text class="t1" x="480" y="144" text-anchor="middle">セッション復元・下書き</text>
+            <text class="t2" x="480" y="160" text-anchor="middle">Session.js / DirtyState.js</text>
+          </g>
+
+          <!-- 中央：コア -->
+          <g class="node hubnode" data-goto="f-core" style="cursor:pointer">
+            <rect x="372" y="252" width="216" height="86" rx="10"/>
+            <text class="t1" x="480" y="284" text-anchor="middle">エディタコア</text>
+            <text class="t2" x="480" y="303" text-anchor="middle">App.js / Editor.js</text>
+            <text class="t2" x="480" y="318" text-anchor="middle">タブ管理・ビュー生成・保存</text>
+            <text class="t2" x="480" y="331" text-anchor="middle">コマンド実行の窓口</text>
+          </g>
+
+          <!-- 右：ビュー -->
+          <g class="node" data-goto="f-text">
+            <rect x="730" y="30" width="200" height="44" rx="6"/>
+            <text class="t1" x="740" y="49">テキスト</text><text class="t2" x="740" y="64">CodeMirrorView.js</text>
+          </g>
+          <g class="node" data-goto="f-markdown">
+            <rect x="730" y="86" width="200" height="44" rx="6"/>
+            <text class="t1" x="740" y="105">Markdown / ブック</text><text class="t2" x="740" y="120">MarkdownView.js</text>
+          </g>
+          <g class="node" data-goto="f-table">
+            <rect x="730" y="142" width="200" height="44" rx="6"/>
+            <text class="t1" x="740" y="161">表（CSV / TSV）</text><text class="t2" x="740" y="176">CsvEditor.js</text>
+          </g>
+          <g class="node" data-goto="f-structure">
+            <rect x="730" y="198" width="200" height="44" rx="6"/>
+            <text class="t1" x="740" y="217">構造（JSON/XML/HTML）</text><text class="t2" x="740" y="232">StructureEditor.js</text>
+          </g>
+          <g class="node" data-goto="f-diff">
+            <rect x="730" y="254" width="200" height="44" rx="6"/>
+            <text class="t1" x="740" y="273">差分 / 3-way マージ</text><text class="t2" x="740" y="288">MergeEditor.js</text>
+          </g>
+          <g class="node" data-goto="f-office">
+            <rect x="730" y="310" width="200" height="44" rx="6"/>
+            <text class="t1" x="740" y="329">Office / PDF プレビュー</text><text class="t2" x="740" y="344">OfficeView.js / PdfView.js</text>
+          </g>
+
+          <!-- エッジ -->
+          <path class="edge" d="M220 52 L372 275"/>
+          <path class="edge" d="M220 108 L372 283"/>
+          <path class="edge" d="M220 164 L372 291"/>
+          <path class="edge" d="M220 220 L372 299"/>
+          <path class="edge" d="M220 276 L372 307"/>
+          <path class="edge" d="M220 332 L372 315"/>
+          <path class="edge" d="M480 104 L480 122"/>
+          <path class="edge" d="M480 174 L480 252"/>
+          <path class="edge" d="M588 275 L730 52"/>
+          <path class="edge" d="M588 283 L730 108"/>
+          <path class="edge" d="M588 291 L730 164"/>
+          <path class="edge" d="M588 299 L730 220"/>
+          <path class="edge" d="M588 307 L730 276"/>
+          <path class="edge" d="M588 315 L730 332"/>
+
+          <!-- 下：Rust -->
+          <path class="edge" d="M480 338 L480 428"/>
+          <text x="492" y="390" font-size="10.5" fill="var(--faint)" font-family="var(--mono)">Tauri IPC / invoke</text>
+          <g class="node" data-goto="f-backend">
+            <rect x="30" y="428" width="900" height="86" rx="8"/>
+            <text class="t1" x="46" y="450">Rust バックエンド（src-tauri/src/commands）</text>
+            <text class="t2" x="46" y="468">ファイル I/O ・ grep ・ Git ・ 巨大ファイル（mmap/ropey）・ Office / PDF ・ PTY ・ LSP ・ ウィンドウ</text>
+            <text class="t2" x="46" y="484">フロントエンドはファイルシステムにも OS にも直接触れない。すべてこの層を通る。</text>
+            <text class="t2" x="46" y="500">重い解析は Web Worker、重い IO は Rust — UI スレッドを止めない分担。</text>
+          </g>
+
+          <path class="edge dash" d="M480 514 L480 552"/>
+          <text x="492" y="538" font-size="10.5" fill="var(--faint)" font-family="var(--mono)">MCP over WebSocket（任意）</text>
+          <g class="node">
+            <rect x="30" y="552" width="900" height="56" rx="8" stroke-dasharray="5 4" fill="transparent"/>
+            <text class="t1" x="46" y="574">J.H AI Agent（別プロセス・姉妹プロジェクト）— 既定はオフ</text>
+            <text class="t2" x="46" y="591">エディタは LLM も埋め込みも同梱しない。開いている文書を MCP ツールとして公開し、モデル側から呼ばせる。</text>
+          </g>
+        </svg>
+        <div class="legend">
+          <span><i></i>主要な参照・生成</span>
+          <span><i class="dash"></i>任意接続 / 外部プロセス</span>
+          <span>四角をクリック → 3 章の該当仕様へ</span>
+        </div>
+        <p class="hub-hint">図は横にスクロールできます（狭い画面では各節の一覧表をご利用ください）。</p>
+      </div>
+
+      <h3 id="s1-3">1-3 機能間の連携</h3>
+      <p class="lead-in">単独で完結しない機能のつながりを、横断的な仕組みごとにまとめます。ここが壊れると、複数の画面で同時に症状が出ます。</p>
+
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th style="width:15%">横断する仕組み</th><th style="width:27%">何をつないでいるか</th><th>連携の内容と、意識しておく点</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>ビュー切替</b><br><code>ViewSwitch.js</code></td>
+              <td>タブの表示モード・<code>Ctrl+Shift+E</code>・ツールバーのボタン・ステータスバー</td>
+              <td>「このファイルに 2 つ目の見方があるか」を 1 か所で決める。キー・ボタン・状態表示が別々の拡張子リストを持つと、片方だけ古くなって食い違う。</td>
+            </tr>
+            <tr>
+              <td><b>コマンド</b><br><code>CommandRegistry.js</code></td>
+              <td>ショートカット・パレット・メニュー・ボタン</td>
+              <td>同じ動作に複数の入り口があるとき、動作そのものは 1 つのコマンドに集約する。入り口ごとに実装を持つと、キーでは効くがボタンでは効かない、が起きる。</td>
+            </tr>
+            <tr>
+              <td><b>ショートカットのスコープ</b><br><code>ShortcutManager.js</code></td>
+              <td>11 のスコープ（GLOBAL / EXPLORER / EDITOR / CSV / MARKDOWN …）</td>
+              <td>フォーカス位置で有効なキーが変わる。タブ移動や分割のように「どこにいても使いたい」キーは GLOBAL に置く。スコープを間違えると、特定の表示中だけ静かに効かなくなる。</td>
+            </tr>
+            <tr>
+              <td><b>テーマ</b><br><code>Themes.js</code></td>
+              <td>配色・構文ハイライト・Mermaid・ターミナル・OS 追従・ワークスペース別</td>
+              <td>テーマの一覧と「暗いかどうか」を 1 つの配列が持ち、パレット選択・クラス除去・明暗判定がそこから導かれる。明暗の判定を各所で手書きすると、明るい配色が暗い面に載る。</td>
+            </tr>
+            <tr>
+              <td><b>文字コードと改行</b></td>
+              <td>読み込み・保存・grep・CSV・巨大ファイル</td>
+              <td>自動判定（<code>chardetng</code>）と手動指定。CRLF / LF は明示指定でき、勝手に変換しない。ここが一貫しないと、開いて保存しただけで差分が出る。</td>
+            </tr>
+            <tr>
+              <td><b>検索の状態</b></td>
+              <td>検索ドック・ステータスバー・ブックモード・Office / PDF プレビュー</td>
+              <td>検索語とオプションは状態バーに残り、<code>F3</code> で続きへ進める。ブック表示ではヒットのあるページへめくり、シート表示では対象シートを切り替える。</td>
+            </tr>
+            <tr>
+              <td><b>ファイルの同一性</b></td>
+              <td>エクスプローラー・タブ・フォルダー一覧・Git パネル・比較</td>
+              <td>移動・名前変更したファイルを開いているタブは追従する。同じパスを 2 つのタブで開かない。比較は 2 タブを 1 つの画面に束ねる。</td>
+            </tr>
+            <tr>
+              <td><b>設定の保存</b></td>
+              <td>テーマ・フォント・エクスプローラー・巨大ファイル閾値・grep・ターミナル・AI</td>
+              <td>多くは <code>localStorage</code> に置かれ、起動時に適用される。ワークスペース別テーマだけは保存先が分かれる（選ばなかった側は全体設定に従う）。</td>
+            </tr>
+            <tr>
+              <td><b>AI の公開範囲</b><br><code>JhAiMcp.js</code></td>
+              <td>MCP ツール・インライン AI・アクティビティドック・コンテキスト範囲</td>
+              <td>AI が既定オフの間は、設定ファイルの読み込みも接続確認もインストール確認も行わない。オンにしたときだけエージェントを探す。書き換えは必ず差分の確認を経る。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 id="s1-4">1-4 入力から実行まで</h3>
+      <p class="lead-in">キーを 1 つ押したとき、何がどの順に起きるか。どの入り口から入っても、最後は同じコマンドに合流します。</p>
+
+      <div class="flow" style="align-items:stretch">
+        <div class="grid-2" style="align-items:start">
+          <div class="flow">
+            <div class="node start" style="width:100%">キーボード入力<span class="n-sub">Ctrl+Shift+E / F2 / Ctrl+S …</span></div>
+            <div class="arrow">▼</div>
+            <div class="node" style="width:100%">ShortcutManager — スコープで解決<span class="n-sub">フォーカス位置に合う定義表を選ぶ</span></div>
+            <div class="arrow">▼</div>
+            <div class="node" style="width:100%">コマンド ID に変換<span class="n-sub">例: app:toggle-view-mode</span></div>
+            <div class="arrow">▼</div>
+            <div class="node" style="width:100%">CommandRegistry — 実行<span class="n-sub">登録済みのハンドラを呼ぶ</span></div>
+          </div>
+          <div class="flow">
+            <div class="node start" style="width:100%">別の入り口<span class="n-sub">パレット / メニュー / ボタン</span></div>
+            <div class="arrow">▼</div>
+            <div class="node" style="width:100%">コマンドパレットで検索<span class="n-sub">&gt; でコマンド、@ でタブ、# で見出し</span></div>
+            <div class="arrow">▼</div>
+            <div class="node" style="width:100%">同じコマンド ID を選ぶ<span class="n-sub">キーと同じ名前が並ぶ</span></div>
+            <div class="arrow" style="color:var(--primary)">▼</div>
+            <div class="node" style="width:100%">CommandRegistry — 実行<span class="n-sub">入り口が違っても動作は同じ</span></div>
+          </div>
+        </div>
+
+        <div class="arrow" style="text-align:center;margin:10px 0">▼</div>
+
+        <div class="grid-3">
+          <div class="node" style="width:100%">画面だけで完結する処理<span class="n-sub">表示モードの切替・テーマ・検索・折り返し</span></div>
+          <div class="node" style="width:100%">Worker に投げる処理<span class="n-sub">CSV 解析・構造解析・全文検索・整形</span></div>
+          <div class="node" style="width:100%">Rust に投げる処理<span class="n-sub">読む・書く・grep・Git・Office・PTY</span></div>
+        </div>
+
+        <div class="arrow" style="text-align:center;margin:8px 0">▼</div>
+        <div class="node" style="width:100%;text-align:left">
+          <b>結果を UI に返す</b>
+          <span class="n-sub">ビューの再描画 / ステータスバーの更新 / トースト / 未保存フラグ（<code>DirtyState</code>）</span>
+        </div>
+      </div>
+
+      <div class="callout">
+        <span class="c-title">設計の要点：キーは「場所」で決まる</span>
+        <p>同じ <kbd>Ctrl</kbd>＋<kbd>F</kbd> でも、テキストではファイル内検索、比較画面ではカーソルのある側だけ、
+          Office プレビューではブック全体か現在のシートか、と対象が変わります。これはスコープと各ビューが
+          自分で判断するからで、コアはキーを正しいスコープに配るだけです。</p>
+      </div>
+    </section>
+
+    <!-- ============================ 2. 画面遷移図 ============================ -->
+    <section class="doc" id="s2">
+      <div class="sec-head">
+        <div class="sec-num">2</div>
+        <h2>画面遷移図</h2>
+      </div>
+      <p class="sec-intro">
+        J.H Editor には「画面」と呼べるものが 2 種類あります。<b>タブとペインで入れ替わる編集面</b>と、
+        <b>一時的に重なるパレット・モーダル</b>です。前者は閉じるまで残り、後者は用が済めば消えます。
+        ここでは起動から編集までの流れ、画面の骨格、ファイル種別ごとの行き先を順に見ます。
+      </p>
+
+      <h3 id="s2-1">2-1 起動から編集まで</h3>
+      <p class="lead-in">アプリを起動した直後に分岐するのは「前回のセッションを復元するか、ウェルカム画面を出すか」の 1 点だけです。</p>
+
+      <div class="flow">
+        <div class="node start">アプリ起動<span class="n-sub">保存済みのテーマ・フォント・設定を適用</span></div>
+        <div class="arrow">▼</div>
+        <div class="node decision">前回のセッションがあるか？</div>
+        <div class="branch">
+          <div class="branch-col">
+            <span class="branch-label">はい</span>
+            <div class="arrow">▼</div>
+            <div class="node" style="width:100%">セッションを復元<span class="n-sub">タブ・アクティブタブ・分割・スクロール位置</span></div>
+            <div class="arrow">▼</div>
+            <div class="node" style="width:100%">未保存の下書きがあれば復旧<span class="n-sub">DirtyState / Session.js</span></div>
+            <div class="arrow">▼</div>
+            <div class="node" style="width:100%">最後に見ていたタブが開く</div>
+          </div>
+          <div class="branch-col">
+            <span class="branch-label">いいえ</span>
+            <div class="arrow">▼</div>
+            <div class="node" style="width:100%">ウェルカム画面<span class="n-sub">最近のワークスペース・ショートカット一覧</span></div>
+            <div class="arrow">▼</div>
+            <div class="branch" style="grid-template-columns:1fr 1fr;width:100%">
+              <div class="branch-col">
+                <div class="node" style="width:100%;font-size:12.5px">フォルダーを開く</div>
+              </div>
+              <div class="branch-col">
+                <div class="node" style="width:100%;font-size:12.5px">ファイルを開く</div>
+              </div>
+            </div>
+            <div class="arrow">▼</div>
+            <div class="node" style="width:100%">エクスプローラーにツリーが出る<span class="n-sub">ワークスペースとして登録</span></div>
+          </div>
+        </div>
+        <div class="arrow" style="margin-top:10px">▼</div>
+        <div class="node start">編集画面（メイン UI）<span class="n-sub">タイトルバー / エクスプローラー / タブ / ステータスバー</span></div>
+        <div class="arrow">▼</div>
+        <div class="node decision">ファイルをどう開くか</div>
+        <div class="branch" style="grid-template-columns:1fr 1fr;width:100%">
+          <div class="branch-col">
+            <div class="node" style="width:100%;font-size:12.5px">エクスプローラーでクリック</div>
+            <div class="arrow">▼</div>
+            <div class="node" style="width:100%;font-size:12.5px">タブが増える<span class="n-sub">同じファイルは既存タブへ</span></div>
+          </div>
+          <div class="branch-col">
+            <div class="node" style="width:100%;font-size:12.5px">パレットで検索して Enter</div>
+            <div class="arrow">▼</div>
+            <div class="node" style="width:100%;font-size:12.5px">種別に合うビューで開く<span class="n-sub">次節の振り分け表</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="callout">
+        <span class="c-title">「何も開いていないとき」も 1 つの画面</span>
+        <p>ウェルカム画面は空白ではなく、最近のワークスペース、主要ショートカット、
+          テーマが描く絵（既定の「掛軸」では掛軸）が並びます。「静かに」していることが仕様です。</p>
+      </div>
+
+      <h3 id="s2-2">2-2 画面の構造</h3>
+      <p class="lead-in">メイン UI は 5 つの帯でできています。どの機能も、このどれかの領域に現れます。</p>
+
+      <div class="wire">
+        <div class="w-titlebar">
+          <span class="w-dot"></span><span class="w-dot"></span><span class="w-dot"></span>
+          <span style="font-weight:600">J.H Editor</span>
+          <span class="w-path">C:\\work\\project / README.md</span>
+          <span style="margin-left:auto;color:var(--faint)">［ノート］［設定］［－ □ ×］</span>
+        </div>
+        <div class="w-body">
+          <div class="w-side">
+            <div style="display:flex;gap:4px;font-size:10.5px;margin-bottom:4px">
+              <span style="font-weight:700;color:var(--primary)">ファイル</span>
+              <span style="color:var(--faint)">Git</span>
+            </div>
+            <div style="font-size:10.5px;color:var(--faint);border:1px solid var(--border);border-radius:3px;padding:2px 5px">絞り込み…</div>
+            <div style="font-size:10.5px;line-height:1.9">
+              <div>▾ src</div>
+              <div style="padding-left:10px">▾ modules</div>
+              <div style="padding-left:20px;color:var(--primary)">core</div>
+              <div style="padding-left:20px">views</div>
+              <div style="padding-left:20px">ui</div>
+              <div>▾ docs</div>
+              <div>package.json</div>
+              <div>README.md</div>
+            </div>
+          </div>
+          <div class="w-main">
+            <div class="w-tabline">
+              <span class="w-tab on">README.md</span>
+              <span class="w-tab">App.js</span>
+              <span class="w-tab">設計.xlsx</span>
+              <span class="w-tab" style="color:var(--faint)">＋</span>
+            </div>
+            <div style="font-size:10.5px;color:var(--faint)">本文（または描画された Markdown・表・ツリー・差分・プレビュー）</div>
+            <div class="w-line m"></div><div class="w-line"></div><div class="w-line s"></div>
+            <div class="w-line m"></div><div class="w-line s"></div>
+            <div class="w-dock">検索ドック / 置換（必要なときだけペインの下に付く）</div>
+          </div>
+        </div>
+        <div class="w-status">
+          <span>Markdown ｜ テキスト ｜ main ｜ UTF-8 ｜ CRLF ｜ Ln 12, Col 3</span>
+          <span>サイズ ・ 更新日時</span>
+        </div>
+      </div>
+
+      <div class="wire-legend">
+        <span><b>① タイトルバー</b> — エクスプローラー／ターミナル／ノート／設定、パスのドロップダウン</span>
+        <span><b>② エクスプローラー</b> — ファイルツリーと Git パネルの 2 タブ</span>
+        <span><b>③ タブバー</b> — タブ、新規、新規／比較メニュー</span>
+        <span><b>④ 編集面（ペイン）</b> — 分割すると左右または上下に 2 面</span>
+        <span><b>⑤ ステータスバー</b> — 種別・表示モード・ブランチ・文字コード・改行・選択位置</span>
+      </div>
+
+      <h4>ペインの分割</h4>
+      <div class="grid-2">
+        <div class="card">
+          <p style="margin:0;font-size:13px"><b>分割の作り方</b></p>
+          <ul style="font-size:13px;margin-bottom:0">
+            <li><kbd>Ctrl</kbd>＋<kbd>\\</kbd> で左右に分割し、今のタブを新しい側へ移す</li>
+            <li><kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>\\</kbd> で上下に分割</li>
+            <li>タブを本文の右端・下端へドラッグしても分割できる（ドラッグ中は入る範囲を四角で示す）</li>
+            <li><kbd>Ctrl</kbd> を押しながらドラッグすると、同じ文書を両側に表示する</li>
+            <li>タブが 1 つだけのときの分割は、両側に同じタブが出る</li>
+          </ul>
+        </div>
+        <div class="card">
+          <p style="margin:0;font-size:13px"><b>分割中の操作</b></p>
+          <ul style="font-size:13px;margin-bottom:0">
+            <li><kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>\\</kbd> でもう一方のペインへフォーカス</li>
+            <li><kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>W</kbd> で分割を閉じる</li>
+            <li>境界をドラッグして幅を変える。比較画面では中央線をドラッグして片側を広げる（ダブルクリックで均等）</li>
+            <li>検索はカーソルのあるペインにだけかかる</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3 id="s2-3">2-3 ファイル種別の振り分け</h3>
+      <p class="lead-in">開いたファイルがどのビューになるかは、拡張子とサイズで決まります。判定は「Office・PDF か」「巨大か」「それ以外か」の順です。</p>
+
+      <div class="route">
+        <div class="route-head"><span>開いたファイル</span><span></span><span>表示されるビュー</span></div>
+
+        <div class="route-row">
+          <div class="route-in">.xlsx / .xlsm / .xls / .ods / .docx / .pptx</div>
+          <div class="route-arrow">▶</div>
+          <div class="route-out"><b>Office プレビュー</b>（読み取り専用）<span>シートのタブ、列幅・行の高さ・結合・罫線を再現。書き込み機能はない</span></div>
+        </div>
+
+        <div class="route-row">
+          <div class="route-in">.pdf</div>
+          <div class="route-arrow">▶</div>
+          <div class="route-out"><b>PDF プレビュー</b><span>拡大縮小・幅に合わせる・ページ移動・文字選択・全ページ検索。パスワード付きは既定アプリへ</span></div>
+        </div>
+
+        <div class="route-row">
+          <div class="route-in">一定サイズを超える大きなファイル</div>
+          <div class="route-arrow">▶</div>
+          <div class="route-out"><b>巨大ファイルビュー</b><span>mmap で見えている行だけを読み、編集は ropey のスライディングウィンドウ</span></div>
+        </div>
+
+        <div class="route-row">
+          <div class="route-in">.md / .markdown</div>
+          <div class="route-arrow">▶</div>
+          <div class="route-out"><b>Markdown（ブロック表示）</b><span><kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>E</kbd> でテキストと行き来。<kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>B</kbd> でブック表示</span></div>
+        </div>
+
+        <div class="route-row">
+          <div class="route-in">.csv</div>
+          <div class="route-arrow">▶</div>
+          <div class="route-out"><b>表ビュー</b><span>スプレッドシート風グリッド。テキスト表示とは <kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>E</kbd> で切替</span></div>
+        </div>
+
+        <div class="route-row">
+          <div class="route-in">.json / .xml / .xsd / .wsdl / .html / .htm / .jsp</div>
+          <div class="route-arrow">▶</div>
+          <div class="route-out"><b>構造ビュー</b><span>ツリーとソースの 2 ペイン。ノードはドラッグ＆ドロップで動かせる</span></div>
+        </div>
+
+        <div class="route-row">
+          <div class="route-in" style="font-family:var(--sans)">その他すべて（.txt / .js / .ts / .java / .rs / .py / .sql / .yaml / .tsv …）</div>
+          <div class="route-arrow">▶</div>
+          <div class="route-out"><b>テキストビュー</b><span>CodeMirror 6。言語別ハイライト・折りたたみ・折り返し・ミニマップ</span></div>
+        </div>
+
+        <div class="route-row">
+          <div class="route-in">拡張子なし・新規作成</div>
+          <div class="route-arrow">▶</div>
+          <div class="route-out"><b>Markdown 扱い</b><span>名前がまだないバッファーは Markdown を既定にする（判定材料がないときの従来の既定）</span></div>
+        </div>
+
+        <div class="route-row">
+          <div class="route-in" style="font-family:var(--sans)">フォルダー / 2 ファイル / 2 フォルダー</div>
+          <div class="route-arrow">▶</div>
+          <div class="route-out"><b>フォルダー一覧 / 差分 / フォルダ比較</b><span>選んだ対象によって、行き先が変わる</span></div>
+        </div>
+      </div>
+
+      <div class="callout warn">
+        <span class="c-title">Office と PDF だけは 2 つ目の見方を持たない</span>
+        <p>読み取り専用のプレビューなので、<kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>E</kbd> の対象外です。
+          表示切替の対象になるのは「テキスト ⇄ 別の見方」を持つファイル（Markdown・CSV・構造化データ）だけです。</p>
+      </div>
+
+      <h3 id="s2-4">2-4 同一タブ内のモード</h3>
+      <p class="lead-in">タブは閉じません。同じタブの中で「見方」が入れ替わります。切替の行き先は 1 か所（<code>ViewSwitch.js</code>）が決め、キー・ボタン・ステータスバーが同じ答えを読みます。</p>
+
+      <div class="flow">
+        <div class="node start">タブ<span class="n-sub">1 つのファイル・1 つのタブ</span></div>
+        <div class="arrow">▼</div>
+        <div class="branch" style="grid-template-columns:1fr 1fr;width:100%">
+          <div class="branch-col">
+            <div class="node" style="width:100%">テキスト<span class="n-sub">CodeMirror のソース</span></div>
+          </div>
+          <div class="branch-col">
+            <div class="node" style="width:100%">別の見方<span class="n-sub">Markdown ブロック / 表 / 構造ツリー</span></div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;margin:12px 0;color:var(--primary);font-size:12px;font-weight:700">
+          <span style="border-top:2px solid var(--primary);flex:1"></span>
+          <span><kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>E</kbd>／右上のボタン／ステータスバーの表示モード</span>
+          <span style="border-top:2px solid var(--primary);flex:1"></span>
+        </div>
+        <div class="grid-3" style="width:100%">
+          <div class="node" style="font-size:12.5px">Markdown<br><span class="n-sub">ブロック表示 ⇄ ソース</span></div>
+          <div class="node" style="font-size:12.5px">CSV<br><span class="n-sub">表 ⇄ ソース</span></div>
+          <div class="node" style="font-size:12.5px">JSON / XML / HTML<br><span class="n-sub">構造ツリー ⇄ ソース</span></div>
+        </div>
+        <div class="arrow" style="margin-top:12px">▼</div>
+        <div class="node decision">さらに別の見方（排他ではなく重ねられる）</div>
+        <div class="grid-2" style="width:100%;margin-top:8px">
+          <div class="node" style="font-size:12.5px;width:100%">ブック表示<span class="n-sub">Ctrl+Alt+B — ページをめくる</span></div>
+          <div class="node" style="font-size:12.5px;width:100%">プレビュー<span class="n-sub">Ctrl+Alt+P — Markdown / HTML</span></div>
+          <div class="node" style="font-size:12.5px;width:100%">差分<span class="n-sub">Ctrl+Shift+D — 2 タブを束ねる</span></div>
+          <div class="node" style="font-size:12.5px;width:100%">Vim モード<span class="n-sub">Ctrl+Alt+V — キー操作だけが変わる</span></div>
+        </div>
+      </div>
+
+      <h3 id="s2-5">2-5 パレットとモーダル</h3>
+      <p class="lead-in">「探す」は 1 つのパレットに集約され、先頭の 1 文字で対象が決まります。<kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>R</kbd> などを押すと、その文字が入った状態で開きます。</p>
+
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th style="width:9%">接頭辞</th><th style="width:26%">探す対象</th><th style="width:22%">開くキー</th><th>動き</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="center"><b>（なし）</b></td><td>ファイル</td><td><kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>R</kbd></td><td>名前の完全一致 → 先頭一致 → 部分一致 → パス一致の順。<code>flsrch</code> で <code>FileSearch.js</code> が出る。glob（<code>*設計*.xlsx</code>）も可</td></tr>
+            <tr><td class="center"><b>@</b></td><td>開いているタブ</td><td><kbd>Ctrl</kbd>＋<kbd>T</kbd></td><td>最近使った順。<kbd>Ctrl</kbd>＋<kbd>T</kbd> → <kbd>Enter</kbd> で直前のタブに戻れる</td></tr>
+            <tr><td class="center"><b>&gt;</b></td><td>コマンド</td><td><kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>P</kbd></td><td>キーと同じ動作を名前で選ぶ入り口。実装は同じコマンドに合流する</td></tr>
+            <tr><td class="center"><b>#</b></td><td>見出し・関数</td><td><kbd>Ctrl</kbd>＋<kbd>O</kbd></td><td>ファイル内のアウトライン。タイトルバーのファイル名クリックでも同じ一覧が出る</td></tr>
+            <tr><td class="center"><b>:</b></td><td>行番号</td><td><kbd>Ctrl</kbd>＋<kbd>L</kbd></td><td>その行へ移動</td></tr>
+            <tr><td class="center"><b>?</b></td><td>ワークスペース内の全文</td><td>—</td><td>全文検索。grep の結果タブとは別の入り口</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">一覧表示とフォルダーのツリー表示（<kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>T</kbd>）を切り替えられ、端をドラッグして大きさを変えられます。</p>
+
+      <h4>重なる画面（モーダル・パネル）</h4>
+      <div class="grid-3">
+        <div class="card" style="padding:13px 15px">
+          <b style="font-size:13px">設定</b>
+          <p style="font-size:12.5px;color:var(--muted);margin:4px 0 0">一般・エージェント・テンプレート・スニペット・正規表現・キーバインド・バージョン情報。<br><span style="color:var(--faint)">タイトルバーの歯車 / ShortcutGuide から</span></p>
+        </div>
+        <div class="card" style="padding:13px 15px">
+          <b style="font-size:13px">ショートカットガイド（<kbd>F1</kbd>）</b>
+          <p style="font-size:12.5px;color:var(--muted);margin:4px 0 0">アプリが実際に使う定義から生成する。検索欄付き。実装と食い違わない。</p>
+        </div>
+        <div class="card" style="padding:13px 15px">
+          <b style="font-size:13px">ブロック編集モーダル（<kbd>F2</kbd>）</b>
+          <p style="font-size:12.5px;color:var(--muted);margin:4px 0 0">左にソース、右にライブプレビュー。コード・図・数式は常にこちらで編集。全画面は <kbd>F11</kbd>。</p>
+        </div>
+        <div class="card" style="padding:13px 15px">
+          <b style="font-size:13px">Mermaid ヘルパー</b>
+          <p style="font-size:12.5px;color:var(--muted);margin:4px 0 0">図の種類を選び、構文の部品をクリックして組み立てる。結果はその場で描画。</p>
+        </div>
+        <div class="card" style="padding:13px 15px">
+          <b style="font-size:13px">grep（<kbd>Ctrl</kbd>＋<kbd>G</kbd>）</b>
+          <p style="font-size:12.5px;color:var(--muted);margin:4px 0 0">対象は「開いているファイルのフォルダ」「ワークスペースのルート」「開いているファイルだけ」。glob フィルター、Excel 内検索（既定オフ）。結果は専用タブ。</p>
+        </div>
+        <div class="card" style="padding:13px 15px">
+          <b style="font-size:13px">ワークスペースメニュー（<kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>O</kbd>）</b>
+          <p style="font-size:12.5px;color:var(--muted);margin:4px 0 0">「開いている」「ピン留め」「その他」の順。別ウィンドウのものはそのウィンドウが前面に出る。</p>
+        </div>
+        <div class="card" style="padding:13px 15px">
+          <b style="font-size:13px">フォルダジャンプ（<kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>J</kbd>）</b>
+          <p style="font-size:12.5px;color:var(--muted);margin:4px 0 0"><kbd>Enter</kbd> で開く／<kbd>Ctrl</kbd>＋<kbd>Enter</kbd> でエクスプローラーに表示／<kbd>Alt</kbd>＋<kbd>Enter</kbd> でそこにターミナル／<kbd>Ctrl</kbd>＋<kbd>D</kbd> でピン留め。</p>
+        </div>
+        <div class="card" style="padding:13px 15px">
+          <b style="font-size:13px">印刷プレビュー（<kbd>Ctrl</kbd>＋<kbd>P</kbd>）</b>
+          <p style="font-size:12.5px;color:var(--muted);margin:4px 0 0">テーマの色のまま／白い背景を選ぶ。コードは色分けと行番号付き。「PDF として保存」は次のダイアログで。</p>
+        </div>
+        <div class="card" style="padding:13px 15px">
+          <b style="font-size:13px">差分・3-way マージのタブ</b>
+          <p style="font-size:12.5px;color:var(--muted);margin:4px 0 0">エクスプローラーで 2 つ選ぶ、<kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>D</kbd>、貼り付けたテキストの比較（<kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>D</kbd>）。</p>
+        </div>
+      </div>
+
+      <div class="callout">
+        <span class="c-title">重ならないようにしているもの</span>
+        <p>ファイル内検索（<kbd>Ctrl</kbd>＋<kbd>F</kbd>）は画面の上に重なるダイアログではなく、
+          <b>いるペインの下に付くバー</b>です。開いたまま本文を編集でき、閉じた後も検索はステータスバーに残って
+          <kbd>F3</kbd> で続きへ進めます。</p>
+      </div>
+    </section>
+
+    <!-- ============================ 3. 機能別詳細仕様 ============================ -->
+    <section class="doc" id="s3">
+      <div class="sec-head">
+        <div class="sec-num">3</div>
+        <h2>機能別詳細仕様</h2>
+      </div>
+      <p class="sec-intro">
+        機能を 14 の分類で並べています。各カードは「何をするか」「どう動くか（仕様）」「キー」「実装ファイル」の順です。
+        機能名・仕様文・ファイル名で絞り込めます。
+      </p>
+
+      <div class="filter-bar">
+        <input type="search" id="feature-filter" placeholder="機能を絞り込む（例: 検索 / ブック / エンコーディング / Markdown / git）" aria-label="機能を絞り込む">
+        <span class="filter-count" id="filter-count">—</span>
+      </div>
+
+      <div id="feature-host"></div>
+      <div class="empty-state" id="empty-state" hidden>該当する機能が見つかりません。別の言葉で試してください。</div>
+
+      <h3 id="s3-keys">ショートカット一覧</h3>
+      <p class="lead-in">
+        アプリ内では <kbd>F1</kbd>（または <kbd>Ctrl</kbd>＋<kbd>/</kbd>）で検索できるガイドが開きます。
+        こちらは実装の定義表から主要なものを抜き出したものです。キーはフォーカス位置（スコープ）で有効・無効が変わります。
+      </p>
+
+      <h4>ファイル・タブ・ウィンドウ</h4>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th style="width:30%">キー</th><th>動作</th></tr></thead>
+          <tbody>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>S</kbd> / <kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>S</kbd></td><td>保存 / 名前を付けて保存</td></tr>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>N</kbd> / <kbd>Ctrl</kbd>＋<kbd>W</kbd></td><td>新規ファイル / タブを閉じる</td></tr>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>Tab</kbd> / <kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>Tab</kbd></td><td>次 / 前のタブ（どのスコープからでも効く）</td></tr>
+            <tr><td><kbd>Alt</kbd>＋<kbd>←</kbd> / <kbd>Alt</kbd>＋<kbd>→</kbd></td><td>表示したタブを戻る / 進む（ブラウザーと同じ）</td></tr>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>T</kbd></td><td>タブ検索（最近使った順。<kbd>Enter</kbd> で直前のタブへ）</td></tr>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>D</kbd> / <kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>D</kbd></td><td>ファイルと比較 / 貼り付けたテキストを比較</td></tr>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>\\</kbd> / <kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>\\</kbd></td><td>エディターを右 / 下に分割</td></tr>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>\\</kbd> / <kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>W</kbd></td><td>もう一方のペインへ / 分割を閉じる</td></tr>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>P</kbd></td><td>印刷（プレビュー付き）</td></tr>
+            <tr><td><kbd>F11</kbd></td><td>エディターだけの全画面（もう一度または <kbd>Esc</kbd> で戻る）</td></tr>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>1</kbd> / <kbd>Ctrl</kbd>＋<kbd>2</kbd></td><td>エクスプローラー / エディターへフォーカス</td></tr>
+            <tr><td><kbd>F5</kbd></td><td>エクスプローラーを再読込</td></tr>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>I</kbd></td><td>DevTools（<kbd>F12</kbd> は「定義へ移動」に使うため）</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h4>検索・移動</h4>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th style="width:30%">キー</th><th>動作</th></tr></thead>
+          <tbody>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>F</kbd></td><td>ファイル内検索（ペインの下に付くドック）</td></tr>
+            <tr><td><kbd>F3</kbd> / <kbd>Shift</kbd>＋<kbd>F3</kbd>（<kbd>Ctrl</kbd>＋<kbd>K</kbd> / <kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>K</kbd>）</td><td>次 / 前を検索</td></tr>
+            <tr><td><kbd>Alt</kbd>＋<kbd>Enter</kbd> / <kbd>Alt</kbd>＋<kbd>A</kbd></td><td>置換えして次へ / すべて置換（置換行を開いているときだけ）</td></tr>
+            <tr><td><kbd>Alt</kbd>＋<kbd>E</kbd> / <kbd>Alt</kbd>＋<kbd>C</kbd> / <kbd>Alt</kbd>＋<kbd>W</kbd></td><td>正規表現 / 大文字小文字 / 単語単位</td></tr>
+            <tr><td><kbd>Alt</kbd>＋<kbd>L</kbd> / <kbd>Alt</kbd>＋<kbd>B</kbd> / <kbd>Alt</kbd>＋<kbd>P</kbd></td><td>選択範囲内 / このシートだけ / 置換行を開く</td></tr>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>R</kbd></td><td>ファイル検索（glob 対応）</td></tr>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>G</kbd></td><td>ファイル／フォルダを grep</td></tr>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>L</kbd> / <kbd>Ctrl</kbd>＋<kbd>O</kbd></td><td>行へ移動 / アウトライン</td></tr>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>P</kbd></td><td>コマンドパレット</td></tr>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>O</kbd> / <kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>J</kbd></td><td>最近のワークスペース / フォルダジャンプ</td></tr>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>E</kbd> / <kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>T</kbd></td><td>フォルダー一覧で表示 / パレットをツリー表示</td></tr>
+            <tr><td><kbd>F1</kbd>（<kbd>Ctrl</kbd>＋<kbd>/</kbd>）</td><td>ショートカットガイド</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h4>表示モード・プレビュー</h4>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th style="width:30%">キー</th><th>動作</th></tr></thead>
+          <tbody>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>E</kbd></td><td>表示モードの切替（テキスト ⇄ 構造 / 表 / Markdown）</td></tr>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>P</kbd></td><td>プレビューの切替（Markdown / HTML）</td></tr>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>B</kbd></td><td>ブック表示（<kbd>Ctrl</kbd>＋<kbd>←</kbd> / <kbd>Ctrl</kbd>＋<kbd>→</kbd> でページをめくる）</td></tr>
+            <tr><td><kbd>F11</kbd> / <kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>F</kbd></td><td>全画面 — Markdown ブロックエディターと Mermaid ヘルパー</td></tr>
+            <tr><td><kbd>F2</kbd></td><td>ブロックの編集 / エクスプローラーで名前変更 / CSV セルの編集</td></tr>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>W</kbd> / <kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>V</kbd></td><td>空白記号 / Vim モード</td></tr>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>PageUp</kbd> / <kbd>PageDown</kbd></td><td>Office プレビューで前 / 次のシート</td></tr>
+            <tr><td>矢印キー / <kbd>Shift</kbd>＋矢印</td><td>Office プレビュー：選択セルの移動 / 範囲の拡張</td></tr>
+            <tr><td><kbd>Alt</kbd>＋<kbd>M</kbd> / <kbd>S</kbd> / <kbd>R</kbd> / <kbd>D</kbd> / <kbd>I</kbd></td><td>比較：両方残す / 同期ポイント / 再比較 / 行詳細 / 空白を無視</td></tr>
+            <tr><td><kbd>Shift</kbd>＋<kbd>Alt</kbd>＋<kbd>F</kbd></td><td>整形</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h4>ツール・AI・言語</h4>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th style="width:30%">キー</th><th>動作</th></tr></thead>
+          <tbody>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>`</kbd>（JIS は <kbd>Ctrl</kbd>＋<kbd>@</kbd>）</td><td>ターミナルの表示切替</td></tr>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>Space</kbd></td><td>インライン AI（AI 機能がオンのとき）</td></tr>
+            <tr><td><kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>C</kbd> / <kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>M</kbd></td><td>AI チャット / 新しいクイックノート</td></tr>
+            <tr><td><kbd>F12</kbd> / <kbd>Shift</kbd>＋<kbd>F12</kbd></td><td>定義へ移動 / 参照の検索</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout warn">
+        <span class="c-title">スコープについての注意</span>
+        <p>ショートカットは 11 のスコープ（GLOBAL / EXPLORER / EDITOR / CSV / CSV_EDIT / SEARCH / MARKDOWN /
+          MARKDOWN_TABLE / MARKDOWN_BLOCK / AI_REVIEW / STRUCTURE_EDIT）に分かれています。
+          タブ移動や分割のように「どこにいても使いたい」キーは GLOBAL に置かれています。
+          逆に、同じキーでもフォーカスしている場所で意味が変わります（例：<kbd>Ctrl</kbd>＋<kbd>F</kbd>）。</p>
+      </div>
+    </section>
+
+    <!-- ============================ 補足 ============================ -->
+    <section class="doc" id="limits">
+      <div class="sec-head">
+        <div class="sec-num" style="background:var(--faint)">＋</div>
+        <h2>補足：非目標と既知の制約</h2>
+      </div>
+      <p class="sec-intro">
+        「やらないこと」は仕様の一部です。機能を増やす誘惑に対して、ここで線を引いています。
+        個別の項目は 3 章の「非目標と制約」のカードにあります。
+      </p>
+
+      <div class="grid-2">
+        <div class="card">
+          <h4 style="margin-top:0">やらないと決めていること</h4>
+          <ul style="font-size:13px;margin-bottom:0">
+            <li><b>IDE にはならない</b> — 一日中開いておくエディターであることを優先する</li>
+            <li><b>LLM・埋め込み・ベクトル索引を同梱しない</b> — AI はエージェント側の役割</li>
+            <li><b>Office ファイルを書き換えない</b> — プレビューは読み取り専用</li>
+            <li><b>プログラムを起動しない</b> — .exe / .jar をエディターから実行する経路はない</li>
+            <li><b>文字コードと改行を勝手に変えない</b> — 明示指定がなければ開いたときのまま</li>
+            <li><b>同名ファイルを上書きしない</b> — エクスプローラーの貼り付けで黙って潰さない</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4 style="margin-top:0">既知の制約</h4>
+          <ul style="font-size:13px;margin-bottom:0">
+            <li>Office プレビューはフォント・塗りつぶし・グラフ・画像・図形を再現しない</li>
+            <li>LSP サーバーは自動インストールしない（無ければ警告のみ）</li>
+            <li>コード署名をしていないため、初回実行時に Windows の警告が出る</li>
+            <li>対象は Windows 10 / 11（x64）</li>
+            <li>AI 連携は姉妹プロジェクト（J.H AI Agent）が別途必要</li>
+            <li>本資料は静的な記述なので、実装が変われば差が出る（実装と <kbd>F1</kbd> ガイドが正）</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout warn">
+        <span class="c-title">この資料の位置づけ</span>
+        <p>利用者とレビューに向けた<b>概要資料</b>です。クラスや関数のレベルは扱いません。
+          内部構造は <code>scratch/design-doc/JHEditor_詳細設計書.xlsx</code>（クラス別は
+          <code>JHEditor_詳細設計書_クラス詳細.xlsx</code>）を参照してください。</p>
+      </div>
+
+      <h3 id="sources">本資料の根拠</h3>
+      <p class="lead-in">記述はすべてリポジトリ内の資料とソースに基づいています。数値やキーを確かめたいときは、ここからたどれます。</p>
+
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th style="width:34%">根拠</th><th>本資料で何に使ったか</th></tr></thead>
+          <tbody>
+            <tr><td><code>README.ja.md</code></td><td>製品の立ち位置（何を目指し、何を目指さないか）、主な使い方の説明</td></tr>
+            <tr><td><code>docs/FEATURES.ja.md</code></td><td>機能の具体仕様（表示モード、検索、Git、Office、テーマ、ショートカット）の大部分</td></tr>
+            <tr><td><code>src/modules/core/ShortcutDefinitions.js</code></td><td>ショートカットのキーとスコープ（11 分類）</td></tr>
+            <tr><td><code>src/modules/utils/ViewSwitch.js</code></td><td>表示切替の対象拡張子と、切替先の決まり方</td></tr>
+            <tr><td><code>src/modules/utils/Themes.js</code></td><td>テーマの一覧（8 ファミリー）と明暗の扱い</td></tr>
+            <tr><td><code>src/modules/core/Editor.js</code></td><td>種別ごとのビュー生成（Office / PDF / 巨大 / テキスト）</td></tr>
+            <tr><td><code>index.html</code> / <code>src/styles/themes.css</code></td><td>画面の骨格（タイトルバー・エクスプローラー・タブ・ステータスバー）とデザイントークン</td></tr>
+            <tr><td><code>src-tauri/src/commands/</code></td><td>バックエンドの担当範囲（fs / search / git / large_file / office / pty / lsp / window）</td></tr>
+            <tr><td><code>package.json</code></td><td>バージョン（0.18.0）と使用ライブラリ（CodeMirror 6、Mermaid、KaTeX、pdf.js、xterm など）</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h4>用語</h4>
+      <div class="grid-2">
+        <div class="card" style="padding:14px 16px">
+          <p style="margin:0;font-size:13px"><b>ワークスペース</b><br><span style="color:var(--muted)">開いているフォルダー。ウィンドウごとに 1 つ。複数同時に開ける。</span></p>
+        </div>
+        <div class="card" style="padding:14px 16px">
+          <p style="margin:0;font-size:13px"><b>ペイン</b><br><span style="color:var(--muted)">タブバーと編集面のまとまり。左右または上下に 2 面まで。</span></p>
+        </div>
+        <div class="card" style="padding:14px 16px">
+          <p style="margin:0;font-size:13px"><b>ビュー</b><br><span style="color:var(--muted)">ファイルを表示する部品。種別ごとに 1 つ生成される（テキスト・表・構造・差分など）。</span></p>
+        </div>
+        <div class="card" style="padding:14px 16px">
+          <p style="margin:0;font-size:13px"><b>表示モード</b><br><span style="color:var(--muted)">同じタブ内での「見方」。テキストと、Markdown／表／構造の間で切り替わる。</span></p>
+        </div>
+        <div class="card" style="padding:14px 16px">
+          <p style="margin:0;font-size:13px"><b>スコープ</b><br><span style="color:var(--muted)">ショートカットが有効になる範囲。フォーカス位置で決まる。</span></p>
+        </div>
+        <div class="card" style="padding:14px 16px">
+          <p style="margin:0;font-size:13px"><b>ブロック</b><br><span style="color:var(--muted)">Markdown の段落・見出し・リスト・引用など、その場でソースに戻る単位。</span></p>
+        </div>
+        <div class="card" style="padding:14px 16px">
+          <p style="margin:0;font-size:13px"><b>MCP</b><br><span style="color:var(--muted)">Model Context Protocol。エージェントがエディターの文書をツール経由で読むための取り決め。</span></p>
+        </div>
+        <div class="card" style="padding:14px 16px">
+          <p style="margin:0;font-size:13px"><b>下書き</b><br><span style="color:var(--muted)">保存していないバッファーの内容。別に保存され、クラッシュ後に復元される。</span></p>
+        </div>
+      </div>
+    </section>
+
+
+    <footer class="doc-foot">
+      <p><b>J.H Editor 仕様資料</b> — アプリ v0.18.0 相当。図と表はすべてこの HTML 内に静的記述しています。</p>
+      <p>本資料は <code>docs/FEATURES.ja.md</code>、<code>README.ja.md</code>、および <code>src/</code> / <code>src-tauri/</code> のソースを根拠に作成しています。実装が変わったときは、この資料より実装と <code>F1</code> のショートカットガイドが優先します。</p>
+    </footer>
+  </div>
+</main>
+</div>
+
+<script>
+/* ============================================================
+   1) ナビゲーション（スクロールスパイ / モバイル開閉）
+   ============================================================ */
+(function () {
+  const links = Array.from(document.querySelectorAll('#toc a'));
+  const targets = links
+    .map((a) => document.querySelector(a.getAttribute('href')))
+    .filter(Boolean);
+
+  function setActive() {
+    let current = targets[0];
+    const probe = 140;
+    for (const t of targets) {
+      if (t.getBoundingClientRect().top - probe <= 0) current = t;
+    }
+    links.forEach((a) => {
+      a.classList.toggle('active', current && a.getAttribute('href') === '#' + current.id);
+    });
+  }
+  document.addEventListener('scroll', setActive, { passive: true });
+  setActive();
+
+  const menuBtn = document.getElementById('menu-btn');
+  menuBtn.addEventListener('click', () => {
+    const open = document.body.classList.toggle('nav-open');
+    menuBtn.setAttribute('aria-expanded', String(open));
+  });
+  document.querySelectorAll('#toc a').forEach((a) => {
+    a.addEventListener('click', () => {
+      document.body.classList.remove('nav-open');
+      menuBtn.setAttribute('aria-expanded', 'false');
+    });
+  });
+})();
+
+/* ============================================================
+   2) 表示設定（ダーク / 実装ファイルの表示）
+   ============================================================ */
+(function () {
+  const themeBtn = document.getElementById('theme-btn');
+  const filesBtn = document.getElementById('files-btn');
+
+  function applyDark(on) {
+    document.body.classList.toggle('dark', on);
+    themeBtn.setAttribute('aria-pressed', String(on));
+    themeBtn.textContent = on ? 'ライト' : 'ダーク';
+    try { localStorage.setItem('jhedoc_dark', on ? '1' : '0'); } catch (e) { /* file:// でも動くように */ }
+  }
+  let saved = '0';
+  try { saved = localStorage.getItem('jhedoc_dark') || '0'; } catch (e) { saved = '0'; }
+  applyDark(saved === '1');
+  themeBtn.addEventListener('click', () => applyDark(!document.body.classList.contains('dark')));
+
+  function applyFiles(on) {
+    document.body.classList.toggle('hide-files', !on);
+    filesBtn.setAttribute('aria-pressed', String(on));
+    filesBtn.textContent = on ? '実装ファイル' : '実装ファイル (非表示)';
+  }
+  applyFiles(true);
+  filesBtn.addEventListener('click', () => applyFiles(document.body.classList.contains('hide-files')));
+})();
+
+/* ============================================================
+   3) 機能マップのノード → 詳細仕様へ
+   ============================================================ */
+(function () {
+  document.querySelectorAll('[data-goto]').forEach((n) => {
+    n.addEventListener('click', () => {
+      const el = document.getElementById(n.getAttribute('data-goto'));
+      if (!el) return;
+      if (el.tagName === 'DETAILS') el.open = true;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.classList.add('flash');
+      setTimeout(() => el.classList.remove('flash'), 1200);
+    });
+  });
+})();
+
+/* ============================================================
+   4) 機能別詳細仕様（データ → 描画 / 絞り込み）
+   ============================================================ */
+const GROUPS = [
+  { id: 'core',     label: 'コアと基盤',               color: '#4a7fb5', intro: 'アプリの骨格。タブ・ペイン・セッション・バックエンド。ここの振る舞いが他のすべての前提になります。' },
+  { id: 'view',     label: '表示モード（ファイル種別ごと）', color: '#2f8f83', intro: 'ファイルの種類に合わせて開く「見方」。同じタブでも、中身の種類でビューが入れ替わります。' },
+  { id: 'md',       label: 'Markdown',                  color: '#a06a1a', intro: 'J.H Editor の中心。ブロック編集、図、数式、画像、ページめくり。文書を「読める形」で開くための仕様です。' },
+  { id: 'files',    label: 'ファイルとワークスペース',   color: '#2f7d5a', intro: 'ファイルを探し、開き、動かす。文字コードと改行のように「勝手に変わってはいけない」ものもここに含みます。' },
+  { id: 'search',   label: '検索とナビゲーション',       color: '#7a5ea8', intro: '探す手段は 1 つのパレットに集約し、ファイル内検索はペインの下に付ける。重ねない方針です。' },
+  { id: 'git',      label: 'Git',                        color: '#b5541f', intro: 'エディターを閉じずに、ステージからコンフリクト解決まで。認証もアプリ内のダイアログで行います。' },
+  { id: 'data',     label: 'CSV・構造化データ・Office',  color: '#3a7ca5', intro: '表として扱うデータと、読み取り専用で見る Office 文書。どちらも「書いてあるとおり」を崩さないことが要件です。' },
+  { id: 'win',      label: 'ウィンドウ・分割・ターミナル', color: '#5d6b7a', intro: '画面をいくつも並べて使うための仕様。キーは「どこにいても効く」ように GLOBAL に置かれています。' },
+  { id: 'ai',       label: 'AI（J.H AI Agent 連携）',     color: '#a3156b', intro: '既定はオフ。オンのときだけエージェントを探し、エディタは MCP サーバーとして文書を公開します。' },
+  { id: 'lang',     label: '言語サポート',                 color: '#2b7a8f', intro: 'LSP、Vim、整形、構文ハイライト。コードを書くときの支援です。' },
+  { id: 'custom',   label: '設定・カスタマイズ',           color: '#86643a', intro: '設定の置き場所と、変えられるもの。多くは localStorage に保存され、起動時に適用されます。' },
+  { id: 'theme',    label: 'テーマ',                       color: '#6b5b95', intro: '8 つのテーマ群に、それぞれライトとダーク。ワークスペースごとにも選べます。' },
+  { id: 'limits',   label: '非目標と制約',                 color: '#6b7280', intro: '「やらない」と決めていること。仕様として重要なので、機能と同じ重さで並べます。' }
+];
+
+const FEATURES = [
+  /* ---------- コア ---------- */
+  {
+    id: 'f-core', group: 'core', title: 'エディタコア',
+    summary: '起動・タブ・ビュー生成・保存の窓口。すべての機能がここを通る。',
+    specs: [
+      '起動時に保存済みのテーマ・フォント・設定を適用し、ウェルカム画面かセッション復元かを決める。',
+      'ファイルを開くとき、拡張子とサイズからビューを 1 つ生成してタブに結びつける。',
+      '同じパスを 2 つのタブで開かない。既に開いていればそのタブをアクティブにする。',
+      '保存は「読んだときの文字コードと改行のまま」書き戻す。触っていない部分は 1 バイトも変えない。',
+      'コマンドの実行窓口を兼ね、キー・パレット・メニュー・ボタンからの呼び出しを同じ経路に合流させる。'
+    ],
+    files: ['src/modules/core/App.js', 'src/modules/core/Editor.js', 'src/modules/core/CommandRegistry.js']
+  },
+  {
+    id: 'f-tabs', group: 'core', title: 'タブとペイン管理',
+    summary: 'タブは閉じるまで残り、ペインは 2 面まで分割できる。',
+    specs: [
+      'タブバーは左右のペインに 1 つずつ。アクティブなペインのタブだけが「今の文書」になる。',
+      '未保存のタブは閉じるときに確認する。まとめて閉じる操作でも、未保存があれば 1 回だけ確認する。',
+      '<kbd>Ctrl</kbd>／<kbd>Shift</kbd>＋クリックで複数のタブを選び、まとめて移動・閉じるができる。2 つ選ぶと比較できる。',
+      'ピン留めしたタブは先頭に固定され、「まとめて閉じる」でも閉じない。4 つ以上は先頭 3 つだけを固定し、残りは「+N」にまとめる。',
+      '移動・名前変更されたファイルを開いているタブはパスを追従する。'
+    ],
+    keys: ['Ctrl+W', 'Ctrl+Tab', 'Alt+←', 'Ctrl+Shift+W'],
+    files: ['src/modules/core/Panes.js', 'src/modules/core/Layout.js']
+  },
+  {
+    id: 'f-session', group: 'core', title: 'セッション復元と下書きの復旧',
+    summary: '開いていたタブ・分割・スクロール位置が戻る。未保存の内容も別に保存される。',
+    specs: [
+      '復元するのは、開いていたタブ、アクティブなタブ、分割レイアウト、スクロール位置。',
+      '保存していないバッファーの内容は下書きとして別に保存し、クラッシュ後にも復元する。',
+      '下書きと「保存済み」は別扱い。下書きから戻したバッファーは未保存状態のままにする。'
+    ],
+    files: ['src/modules/core/Session.js', 'src/modules/utils/DirtyState.js']
+  },
+  {
+    id: 'f-backend', group: 'core', title: 'Rust バックエンド',
+    summary: 'フロントエンドはファイルにも OS にも直接触れない。すべて Tauri のコマンドを通る。',
+    specs: [
+      '担当するのは、ファイル I/O、検索、Git、巨大ファイル、Office / PDF の読み取り、PTY、LSP、ウィンドウ操作。',
+      '重い解析は Web Worker、重い I/O は Rust に置き、UI スレッドを止めない。',
+      'フロントから呼べるのは登録済みのコマンドだけ。任意のパスを渡して任意のプログラムを起動する口はない。'
+    ],
+    files: ['src-tauri/src/commands/fs.rs', 'src-tauri/src/commands/search.rs', 'src-tauri/src/commands/git.rs', 'src-tauri/src/commands/large_file.rs']
+  },
+
+  /* ---------- 表示モード ---------- */
+  {
+    id: 'f-text', group: 'view', title: 'テキストビュー',
+    summary: 'CodeMirror 6 によるソース表示。ほぼすべてのファイルの既定の見方。',
+    specs: [
+      '言語ごとの構文ハイライト（JS/TS、Java、Rust、Python、C++、SQL、YAML、HTML、CSS、Svelte、Markdown など）。',
+      '括弧の対応表示、選択語の対応表示、空白記号の表示、コードの折りたたみ、折り返し。',
+      '検索ヒットをスクロールバーのミニマップに表示する。',
+      '編集は通常のテキスト編集。保存しても差分が出ないよう、改行コードを勝手に変えない。'
+    ],
+    keys: ['Ctrl+Alt+W', 'Ctrl+Shift+E'],
+    files: ['src/modules/views/CodeMirrorView.js']
+  },
+  {
+    id: 'f-markdown', group: 'view', title: 'Markdown（ブロック表示）',
+    summary: 'Notion 風のブロック編集。読んでいるその場で、その段落だけソースに戻る。',
+    specs: [
+      '段落・見出し・リスト・引用を、<kbd>Enter</kbd> またはブロックのクリックでその場のソース編集に切り替える。',
+      '<kbd>Ctrl</kbd>＋<kbd>Enter</kbd> か外のクリックで確定、<kbd>Esc</kbd> で取り消す。',
+      'コード・図・数式は常に分割モーダル（<kbd>F2</kbd>）で編集する。左にソース、右にライブプレビュー。',
+      '表はその場で編集できる。セルをクリックして入力、ドラッグか <kbd>Shift</kbd>＋クリックで範圍選択、<kbd>Delete</kbd> で消去。',
+      '表のセル範囲は <kbd>Ctrl</kbd>＋<kbd>C</kbd>／<kbd>Ctrl</kbd>＋<kbd>V</kbd> で Excel と相互にコピーできる。',
+      '表の行・列の挿入と削除は右クリック。列追加は <kbd>Ctrl</kbd>＋<kbd>;</kbd>、今の列の削除は <kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>-</kbd>。',
+      '書き戻すのは編集したブロックだけ。触っていない部分は 1 バイトも変えないので、コミットの差分は直したところだけになる。',
+      'ブロックエディターは <kbd>F11</kbd> で全画面。<kbd>Ctrl</kbd>＋<kbd>S</kbd> はエディターを閉じずに保存する。'
+    ],
+    keys: ['Ctrl+Shift+E', 'F2', 'F11', 'Ctrl+Alt+B'],
+    files: ['src/modules/views/MarkdownView.js', 'src/modules/views/MarkdownBlockEdit.js', 'src/modules/views/MarkdownTableEdit.js'],
+    note: '差分を小さく保つのは編集精度のためだけでなく、AI が書いた文書を人が直すときのレビュー負荷を減らすためでもある。'
+  },
+  {
+    id: 'f-table', group: 'view', title: '表ビュー（CSV / TSV）',
+    summary: 'スプレッドシート風のグリッドで開く。値は書いてあるとおりのまま。',
+    specs: [
+      'ダブルクリックまたは <kbd>F2</kbd> でセルを編集。仮想スクロールで大きなファイルも軽い。',
+      '行・列の選択、幅の変更、並べ替え、行と列の入れ替え。',
+      '挿入・削除は Excel と同じキーで行う。',
+      '日付がシリアル値に化けたり、先頭の 0 が消えたりしない（型を勝手に決めない）。',
+      'Shift_JIS のファイルは Shift_JIS のまま保存される。',
+      '<kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>E</kbd> でテキスト表示と行き来する。'
+    ],
+    keys: ['F2', 'Delete', 'Ctrl+;', 'Ctrl+Shift+-'],
+    files: ['src/modules/views/CsvView.js', 'src/modules/editors/CsvEditor.js', 'src/modules/editors/TableEditor.js']
+  },
+  {
+    id: 'f-structure', group: 'view', title: '構造ビュー（JSON / XML / HTML / JSP）',
+    summary: 'ツリーとソースの 2 ペイン。構造を保ったままノードを動かせる。',
+    specs: [
+      '左にツリー、右にソースを並べ、選択が相互に追従する。',
+      'ノードはドラッグ＆ドロップで移動できる。',
+      'JSON の不正、XML の閉じ忘れなどは解析時に検出して表示する。',
+      '.html はプレビュー（<kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>P</kbd>）と並べて使える。',
+      '.jsp は JSP の構文を理解した上で解析する（スクリプトレットを壊さない）。'
+    ],
+    files: ['src/modules/views/StructureView.js', 'src/modules/editors/StructureEditor.js', 'src/modules/utils/JsonParser.js', 'src/modules/utils/XmlParser.js', 'src/modules/utils/HtmlParser.js']
+  },
+  {
+    id: 'f-diff', group: 'view', title: '差分（横並びマージ）',
+    summary: '左右どちらも編集できる比較。行単位と単語単位の両方で違いを見せる。',
+    specs: [
+      '行単位の差分（patience）に、単語単位の強調を重ねる。',
+      '変更を「左だけ」「右だけ」「衝突」に分類し、色で分ける。変更ごとに ← / → で片側へ反映する。',
+      '衝突は「両方残す」で順序を選べる（<kbd>Alt</kbd>＋<kbd>M</kbd>）。',
+      '変更の中の対応する行をそろえて表示する。手動で 2 行をそろえる同期ポイントを打てる（<kbd>Alt</kbd>＋<kbd>S</kbd>）。',
+      '両側を読み直して行を揃え直す再比較（<kbd>Alt</kbd>＋<kbd>R</kbd>）。タブやウィンドウに戻ったときも自動で実行し、未保存の編集は残す。',
+      '中央の線をドラッグして片側を広げる（ダブルクリックで均等）。1 本の横スクロールバーで両ペインが動く。',
+      'カーソル行と相手側の行を上下に折り返して並べる行詳細ペイン（<kbd>Alt</kbd>＋<kbd>D</kbd>）。',
+      '空白無視の切替（<kbd>Alt</kbd>＋<kbd>I</kbd>）、変更のミニマップ。<kbd>Ctrl</kbd>＋<kbd>F</kbd> の検索はカーソルのある側だけにかかる。'
+    ],
+    keys: ['Ctrl+Shift+D', 'Ctrl+Alt+D', 'Alt+M', 'Alt+S', 'Alt+R', 'Alt+D', 'Alt+I'],
+    files: ['src/modules/editors/MergeEditor.js', 'src/modules/utils/LineDiff.js', 'src/modules/utils/MergeSides.js']
+  },
+  {
+    id: 'f-office', group: 'view', title: 'Office / PDF プレビュー',
+    summary: '読み取り専用。Excel や Word の起動を待たずに中身を見る。',
+    specs: [
+      '対象は .xlsx / .xlsm / .xls / .ods / .docx / .pptx。ブックは calamine、OOXML は各パートから直接読む。',
+      'シートの列幅・行の高さ・セル結合・罫線を再現する。日本の設計書もレイアウトどおりに見える。',
+      '日付はシートの書式で、数式は計算結果で表示する。',
+      'セルをドラッグで選択、<kbd>Shift</kbd>＋クリックで範囲拡張、<kbd>Ctrl</kbd>＋<kbd>C</kbd> で矩形を TSV としてコピー（Excel にそのまま貼れる）。',
+      '矢印キーで選択セルが動き、シートも追従する。<kbd>Shift</kbd>＋矢印で範囲拡張。結合セルは 1 歩で越える。',
+      '<kbd>Ctrl</kbd>＋<kbd>F</kbd> でプレビュー内を検索（既定はブック全体、<kbd>Alt</kbd>＋<kbd>B</kbd> で今のシートだけ。選んだ方を覚える）。',
+      '<kbd>Ctrl</kbd>＋<kbd>PageUp</kbd>／<kbd>PageDown</kbd> でシートを移動。',
+      'プレゼンテーションはタイトル、インデント付き箇条書き、スピーカーノートをスライドごとに表示する（ノートは本文と区別する）。',
+      'PDF は拡大縮小、幅に合わせる、ページ番号での移動、文字の選択とコピー、全ページ検索。表示される分だけを描くので数百ページでも軽い。',
+      'パスワード付きの PDF は既定のアプリで開く。',
+      '書き込む機能は一切ない。「本物のアプリで開きたい」ときのために、ヘッダーからファイルを渡すボタンがある。'
+    ],
+    keys: ['Ctrl+PageUp', 'Ctrl+PageDown', 'Ctrl+F', 'Alt+B'],
+    files: ['src/modules/views/OfficeView.js', 'src/modules/views/PdfView.js', 'src-tauri/src/commands/office.rs', 'src-tauri/src/commands/pdf.rs'],
+    note: '再現しないもの：フォント、塗りつぶし、グラフ、画像、図形。得られるのは文字と数値で、ちょっと確認したいときに必要なのはそれ。'
+  },
+  {
+    id: 'f-large', group: 'view', title: '巨大ファイル',
+    summary: '100 MB のログでも固まらない。見えている行だけを読む。',
+    specs: [
+      '一定のサイズを超えると、Rust の mmap バックエンドで開き、表示中の行だけを読む。',
+      '編集は ropey を使ったスライディングウィンドウで行う。',
+      'JS のメモリに全体を読み込まない。UI は固まらない。',
+      '閾値は設定で変えられる（1–4096 MB など）。'
+    ],
+    files: ['src/modules/views/LargeFileView.js', 'src/modules/views/LargeFileEditView.js', 'src-tauri/src/commands/large_file.rs', 'src/modules/utils/LargeFileSetting.js']
+  },
+  {
+    id: 'f-deck', group: 'view', title: 'デッキ表示と発表',
+    summary: 'jh-presentation 形式のファイルをスライドとして見る。2 画面での発表にも対応。',
+    specs: [
+      'スライド単位で表示する。デッキ自身の「Source」ボタンで、そのスライドの行へ戻る（単なる表示切替より多くのことをするので、<kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>E</kbd> の対象外）。',
+      'モニターが 2 台以上あるとき、発表用ウィンドウをもう 1 台に全画面で開ける。元のウィンドウは発表者ビューになる。',
+      'どちらのウィンドウで操作しても、もう一方が同じ位置（スライドとステップ）へ移る。',
+      'デッキはスクリプトだけを許した sandbox の iframe で動かす。文書の外のものには触れられない。'
+    ],
+    files: ['src/modules/views/DeckView.js', 'src/deck-audience.js', 'src/modules/utils/DeckHost.js', 'src-tauri/src/commands/deck.rs']
+  },
+
+  /* ---------- Markdown ---------- */
+  {
+    id: 'f-md-block', group: 'md', title: 'ブロック編集と分割モーダル',
+    summary: '本文はその場で、コードと図と数式はモーダルで。編集の入り口を 2 つに分けている。',
+    specs: [
+      '段落・見出し・リスト・引用は、ブロックをクリックするか <kbd>Enter</kbd> でソースに戻る。',
+      '<kbd>F2</kbd> かブロックの鉛筆アイコンで分割モーダルを開く。左にソース、右にライブプレビュー。',
+      'モーダルは <kbd>F11</kbd>（または <kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>F</kbd>）で全画面、<kbd>Esc</kbd> で 1 段階戻る。',
+      '<kbd>Ctrl</kbd>＋<kbd>S</kbd> はエディターを閉じずに保存する。',
+      '取り消しは <kbd>Esc</kbd>。確定せずに閉じたブロックは元のまま。'
+    ],
+    keys: ['F2', 'Ctrl+Enter', 'Esc', 'F11'],
+    files: ['src/modules/views/MarkdownBlockEdit.js', 'src/modules/views/MarkdownView.js']
+  },
+  {
+    id: 'f-md-mermaid', group: 'md', title: 'Mermaid とレシピヘルパー',
+    summary: '図の書き方を調べなくてよい。種類を選んで、部品をクリックする。',
+    specs: [
+      '図の種類（シーケンス、フローチャート、クラス、ER、状態遷移、ガント、マインドマップなど）を選ぶと、その構文の部品が並ぶ。',
+      '部品をクリックするとソースに挿入され、結果はその場で描画される。',
+      '描画テーマはアプリのテーマの明暗に追従する（明るい面に暗いパレットを載せない）。',
+      '全画面は <kbd>F11</kbd>。図や画像をクリックするとライトボックスで原寸表示する。'
+    ],
+    files: ['src/modules/ui/MermaidHelper.js', 'src/modules/utils/MermaidRecipes.js', 'src/modules/utils/MermaidTheme.js']
+  },
+  {
+    id: 'f-md-math', group: 'md', title: '数式・インライン要素',
+    summary: 'KaTeX の数式、WikiLinks、バックリンク。',
+    specs: [
+      'KaTeX による数式表示（ブロックとインライン）。',
+      '[[WikiLinks]] はリンクとして解決し、バックリンク検索で「どこから参照されているか」を出せる。',
+      '本文は読みやすい書体、コードはエディターの等幅書体で表示する（スクロールでもページめくりでも同じ）。'
+    ],
+    files: ['src/modules/utils/Markdown.js', 'src/modules/utils/MarkdownInline.js', 'src/modules/utils/Backlinks.js']
+  },
+  {
+    id: 'f-md-media', group: 'md', title: '画像の貼り付けとドロップ',
+    summary: '文書の隣に保存され、相対パスでリンクされる。',
+    specs: [
+      '貼り付けまたはドロップした画像は、文書と同じ場所（または定めたアセットフォルダ）に保存する。',
+      '本文には相対パスでリンクを埋め込む。絶対パスを書かないので、フォルダごと移動しても壊れない。',
+      '図や画像はクリックでライトボックス表示（原寸）。',
+      'HTML プレビューでは、相対パスの CSS や画像を絶対のアセット URL に書き換えて解決する。'
+    ],
+    files: ['src/modules/utils/MarkdownAssets.js', 'src/modules/ui/Lightbox.js']
+  },
+  {
+    id: 'f-md-book', group: 'md', title: 'ブック表示（ページめくり）',
+    summary: '長い文書を、本のようにページをめくって読む。',
+    specs: [
+      '<kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>B</kbd> で切り替える。構文ハイライトもそのまま。',
+      '方向キー、または <kbd>Ctrl</kbd>＋<kbd>←</kbd>／<kbd>→</kbd> でページをめくる。',
+      '検索したときは、ヒットのあるページへ自動でめくる。',
+      '短いページには次のブロックを引き込むが、はみ出しは一定の割合までに制限する（見出しの直後が空かないようにする調整）。',
+      'ページの組み方は表示サイズと文書フォントに依存する。フォントを変えるとページ割りも変わる。'
+    ],
+    keys: ['Ctrl+Alt+B', 'Ctrl+←', 'Ctrl+→'],
+    files: ['src/modules/views/MarkdownView.js'],
+    note: '「スカスカのページ」と「はみ出すページ」のどちらも避ける必要があるため、引き込みには上限を置いている。'
+  },
+  {
+    id: 'f-md-template', group: 'md', title: '文書テンプレートとフォント',
+    summary: '使い回せる雛形と、本文の書体・サイズ。',
+    specs: [
+      'テンプレートは設定から登録し、新規文書の出だしに使う。',
+      '文書フォント（本文の書体とサイズ）を選べる。既定はメイリオ。游ゴシック、BIZ UD ゴシックなど。',
+      '文書フォントはスクロール表示でもページめくり表示でも共通。',
+      '<kbd>Ctrl</kbd>＋ホイールは、描画された文書の上では「文書のサイズ」を、コード上では「コードの文字サイズ」を変える（2 つは別の設定）。'
+    ],
+    files: ['src/modules/utils/MarkdownTemplates.js', 'src/modules/utils/ProseFont.js']
+  }
+  /* ---------- ファイルとワークスペース ---------- */
+  ,{
+    id: 'f-explorer', group: 'files', title: 'エクスプローラー',
+    summary: '仮想スクロールのツリー。普通のファイルマネージャーと同じように動く。',
+    specs: [
+      'いつものキーで複数選択（矢印、<kbd>Shift</kbd>＋矢印、<kbd>Ctrl</kbd>＋クリック、<kbd>Ctrl</kbd>＋<kbd>A</kbd>）。',
+      'ドラッグで移動・コピー。<kbd>Delete</kbd> でごみ箱へ。Windows エクスプローラーとの間でコピー＆ペーストできる。',
+      'コピー＆ペーストで同名のファイルは<b>決して上書きしない</b>。',
+      '行を Windows エクスプローラーやメール、チャットへドラッグするとコピーを渡せる。',
+      '文字キーで、その文字で始まる名前へ頭出しする。',
+      '*このフォルダーだけを表示* でツリーを 1 つのフォルダーから始められる（<kbd>Alt</kbd>＋<kbd>↑</kbd> で 1 つ上へ）。',
+      'フィルター欄の隣の目のボタンで、エディターで開けないファイルも一覧に出せる。',
+      '画像・圧縮ファイルはダブルクリックで既定のアプリが開く。プログラム（.exe、.jar など）はエディターからは起動しない。',
+      '*既定のアプリで開く* では文書（Excel、Word、HTML、CSV など）を OS の関連付けに渡せる。スクリプトとマクロ付きの Office ファイルは対象外。',
+      '右クリックに *パスをコピー*、*相対パスをコピー*、*エクスプローラーで表示*。'
+    ],
+    keys: ['F2', 'Delete', 'Ctrl+1', 'F5', 'Alt+↑'],
+    files: ['src/modules/core/Explorer.js', 'src/modules/utils/ExplorerTree.js', 'src/modules/utils/VirtualScroll.js'],
+    note: '「上書きしない」は仕様として明示している。同名ファイルを黙って潰す動作は、ファイルマネージャーとして最も取り返しがつかない。'
+  },
+  {
+    id: 'f-folder-list', group: 'files', title: 'フォルダー一覧',
+    summary: 'フォルダーの中身をタブに一覧表示する。サイズと日付の列付き。',
+    specs: [
+      '<kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>E</kbd> で、開いているファイルのフォルダーを一覧表示する。',
+      'サイズと日付の列があり、並べ替えと幅の変更ができる。',
+      'ファイルマネージャーと同じ操作：<kbd>Ctrl</kbd>＋<kbd>N</kbd>／<kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>N</kbd> で新規ファイル・フォルダー、切り取り・コピー・貼り付け、<kbd>F2</kbd> で名前変更、<kbd>Delete</kbd> でごみ箱へ。',
+      '<kbd>Backspace</kbd> か <kbd>Alt</kbd>＋<kbd>↑</kbd> で 1 つ上へ。上部のパスはクリックで移動できる。',
+      '2 つ選べば比較できる。一覧とツリーの間はドラッグで移動（<kbd>Ctrl</kbd> でコピー）。',
+      '設定で、ツリーで選んだフォルダーに一覧を連動させられる。'
+    ],
+    keys: ['Ctrl+Alt+E', 'Ctrl+N', 'Ctrl+Shift+N', 'F2', 'Delete'],
+    files: ['src/modules/views/FolderListView.js']
+  },
+  {
+    id: 'f-workspace', group: 'files', title: 'ワークスペース',
+    summary: '複数を同時に開ける。ウィンドウごとに別のプロジェクト。',
+    specs: [
+      'ワークスペースは複数同時に開ける。ウィンドウごとに 1 つのワークスペース。',
+      'メニュー（<kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>O</kbd>）は「開いている」「ピン留め」「その他」の順に並ぶ。',
+      '別のウィンドウで開いているものを選ぶと、新しく開かずにそのウィンドウが前面に出る。',
+      'ワークスペースごとにテーマとモードを選べる（選ばなかった側は全体設定に従う）。'
+    ],
+    keys: ['Ctrl+Alt+O'],
+    files: ['src/modules/ui/WorkspaceMenu.js', 'src/modules/utils/WorkspaceTheme.js']
+  },
+  {
+    id: 'f-folder-jump', group: 'files', title: 'フォルダジャンプ',
+    summary: 'フォルダ名の一部を打って移動する。常駐ホットキーにもできる。',
+    specs: [
+      '<kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>J</kbd> で開く。<kbd>Enter</kbd> またはクリックでワークスペースとして開く。',
+      '<kbd>Ctrl</kbd>＋<kbd>Enter</kbd> でエクスプローラーに表示する。そのフォルダを開いている窓があれば、新しく開かずに前面へ出す。',
+      '<kbd>Alt</kbd>＋<kbd>Enter</kbd> でそこにターミナルを開く。<kbd>Ctrl</kbd>＋<kbd>C</kbd> でパスをコピーする。',
+      '<kbd>Ctrl</kbd>＋<kbd>D</kbd> でピン留めしたフォルダは、その下の階層も検索できる。',
+      '何も入力していないときの一覧は、ワークスペースのメニューと同じく「開いている」「ピン留め」「その他」に分かれる。',
+      '設定でオンにすると通知領域に常駐し、どのアプリからでも <kbd>Win</kbd>＋<kbd>Shift</kbd>＋<kbd>E</kbd>（変更可）で呼び出せる。'
+    ],
+    keys: ['Ctrl+Alt+J', 'Ctrl+Enter', 'Alt+Enter', 'Ctrl+D'],
+    files: ['src/modules/ui/FolderJumpPanel.js', 'src-tauri/src/commands/folder_jump.rs']
+  },
+  {
+    id: 'f-encoding', group: 'files', title: '文字コードと改行コード',
+    summary: '自動判定と手動指定。CRLF / LF は勝手に変わらない。',
+    specs: [
+      '文字コードは自動判定（chardetng）と手動指定（UTF-8、Shift_JIS、EUC-JP など）。',
+      '改行コード（CRLF / LF）は明示的に指定でき、勝手に変わることはない。',
+      '保存は「開いたときのエンコーディングと改行のまま」書き戻す。',
+      'ステータスバーに現在の文字コードと改行が常に出る（クリックで変更できる）。'
+    ],
+    files: ['src-tauri/src/commands/fs.rs', 'src/modules/core/Editor.js'],
+    note: '「開いて保存しただけで全行差分」を起こさないための仕様。grep・CSV・巨大ファイルも同じ前提で動く。'
+  },
+  {
+    id: 'f-print', group: 'files', title: '印刷と PDF 出力',
+    summary: 'プレビューを見てから、テーマの色のままか白背景かを選ぶ。',
+    specs: [
+      '<kbd>Ctrl</kbd>＋<kbd>P</kbd> でまずプレビューが開く。',
+      'テーマの色（暗い背景も含めて）のまま印刷するか、白い背景で印刷するかを選べる。',
+      'コードは色分けと行番号（任意）付き。Markdown は表示どおりに印刷される。',
+      '「PDF として保存」は続くダイアログで選べる。',
+      'Markdown には PDF 出力の専用経路もある。'
+    ],
+    keys: ['Ctrl+P'],
+    files: ['src/modules/ui/PrintPreview.js']
+  },
+
+  /* ---------- 検索 ---------- */
+  {
+    id: 'f-palette', group: 'search', title: '何でも探せる 1 つのパレット',
+    summary: '先頭の 1 文字で探すものが決まる。ファイル・タブ・コマンド・見出し・行・全文。',
+    specs: [
+      'なし＝ファイル、<code>@</code>＝開いているタブ、<code>&gt;</code>＝コマンド、<code>#</code>＝見出し・関数、<code>:</code>＝行番号、<code>?</code>＝ワークスペース内の全文。',
+      '各キー（<kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>R</kbd>・<kbd>Ctrl</kbd>＋<kbd>T</kbd>・<kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>P</kbd>・<kbd>Ctrl</kbd>＋<kbd>O</kbd>・<kbd>Ctrl</kbd>＋<kbd>L</kbd>）は、その文字を入れた状態でパレットを開く。',
+      '一覧表示とフォルダーのツリー表示（<kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>T</kbd>）を切り替えられる。',
+      '端をドラッグして大きさを変えられる。'
+    ],
+    keys: ['Ctrl+Shift+R', 'Ctrl+T', 'Ctrl+Shift+P', 'Ctrl+O', 'Ctrl+L'],
+    files: ['src/modules/ui/CommandPalette.js', 'src/modules/utils/PaletteQuery.js']
+  },
+  {
+    id: 'f-filesearch', group: 'search', title: 'ファイル検索',
+    summary: '打つたびにミリ秒単位で絞り込まれる。順位は 4 段階。',
+    specs: [
+      '<kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>R</kbd> で開く。ワークスペースのファイル一覧を一度読み込めば、あとはキー入力ごとに絞り込む。',
+      '順位は「名前の完全一致 → 名前の先頭一致 → 名前の部分一致 → フォルダーのパスでの一致」の順。',
+      '文字が順に含まれていれば候補になる（<code>flsrch</code> で <code>FileSearch.js</code>）。',
+      '同じ順位なら最近開いたファイルが上に来る。',
+      'glob も使える（<code>*設計*.xlsx</code>）。<code>/</code> を含めればパスで絞り込む。',
+      '<kbd>Enter</kbd> で開く。Excel ブックならそのまま Office プレビューに表示される。'
+    ],
+    keys: ['Ctrl+Shift+R', 'Enter'],
+    files: ['src/modules/ui/FileSearchModal.js', 'src/modules/utils/FileSearchRank.js']
+  },
+  {
+    id: 'f-grep', group: 'search', title: 'grep（ワークスペース全文検索）',
+    summary: 'glob フィルター付き。結果は編集できるテキストとして専用タブに開く。',
+    specs: [
+      '<kbd>Ctrl</kbd>＋<kbd>G</kbd>。対象は「開いているファイルのフォルダ」「ワークスペースのルート」「開いているファイルだけ」。',
+      'glob フィルター（<code>*.java</code>）が使える。',
+      '結果は専用タブに、該当行全文の編集できるテキストとして開く。先頭に合計、ファイルごとにヒット件数を出す。',
+      'フォルダ検索の結果はフォルダのツリーで表示され、行ごとに開閉できる。テキスト自体はフルパスのままで、見出しの *ツリー表示* をオフにすると確認・編集できる。',
+      'パスや各行は <kbd>Ctrl</kbd>＋クリックで該当箇所へ飛ぶ。',
+      '*Excel も対象* をオンにすると .xlsx／.xlsm／.xls／.ods の中も検索する（既定はオフ）。',
+      '一致したセルは <code>[Sheet1!C12] 値</code> の 1 行になり、<kbd>Ctrl</kbd>＋クリックでそのセルを開く。',
+      'ヒット数の上限は設定で変えられる。'
+    ],
+    keys: ['Ctrl+G'],
+    files: ['src/modules/ui/GrepModal.js', 'src-tauri/src/commands/search.rs', 'src/modules/views/SearchResultsView.js']
+  },
+  {
+    id: 'f-find', group: 'search', title: 'ファイル内検索（検索ドック）',
+    summary: '画面に重ねず、いるペインの下に付く。開いたまま本文を編集できる。',
+    specs: [
+      '<kbd>Ctrl</kbd>＋<kbd>F</kbd> で、いるペインのエディターの下にバーが付く。',
+      '開いたままでも本文を編集できる。入力するたびにヒットを更新する。',
+      '<kbd>Enter</kbd>／<kbd>Shift</kbd>＋<kbd>Enter</kbd> でバーを閉じ、カーソルを次・前のヒットに置く。',
+      '閉じた後も検索はステータスバーに残り、<kbd>F3</kbd> で続きへ進める。',
+      '<kbd>Esc</kbd> でも閉じる。閉じた後に本文で <kbd>Esc</kbd> を押すと検索を解除する。',
+      'オプションは「オプション」メニュー（<kbd>Alt</kbd> だけを押して離す、または <kbd>Alt</kbd>＋<kbd>O</kbd>）にまとめてある。オンの項目は検索欄の横に札で出て、札を押すと切れる。',
+      '正規表現・大文字小文字・単語単位・選択範囲内・このシートだけ・正規表現テンプレートは、メニューを開かずに <kbd>Alt</kbd> のキーで切り替えられる。',
+      '<kbd>↑</kbd>／<kbd>↓</kbd> で過去の検索語。置換の行（<kbd>Alt</kbd>＋<kbd>P</kbd>）は検索の行の上に開く。',
+      'Markdown のブック表示では、ヒットのあるページへめくる。'
+    ],
+    keys: ['Ctrl+F', 'F3', 'Shift+F3', 'Alt+O', 'Alt+P', 'Alt+L'],
+    files: ['src/modules/ui/Search.js', 'src/modules/utils/TextSearchCore.js', 'src/modules/ui/RegexPresets.js'],
+    note: '「重ねない」のは、検索しながら直すのが普通の使い方だから。モーダルは本文を隠してしまう。'
+  },
+  {
+    id: 'f-titlepath', group: 'search', title: 'タイトルバーのパスとフォルダーメニュー',
+    summary: 'タイトルバーのパスから、同じフォルダーの別ファイルや見出し一覧に飛べる。',
+    specs: [
+      'フォルダーをクリックすると中身の一覧が出る（サブフォルダーへ入る、同じフォルダーの別のファイルを開く）。',
+      'ファイル名をクリックすると、見出しや関数の一覧が出る。',
+      'エクスプローラーを閉じていても、パスから移動できる。'
+    ],
+    files: ['src/modules/ui/PathCrumbMenu.js']
+  },
+
+  /* ---------- Git ---------- */
+  {
+    id: 'f-git', group: 'git', title: 'Git パネル',
+    summary: 'ステージからコミット、push/pull まで。複数ファイルをまとめて操作できる。',
+    specs: [
+      'ブランチ選択（絞り込み可）、ステージ／ステージ解除、コミット、push / pull / fetch。',
+      '<kbd>Ctrl</kbd>／<kbd>Shift</kbd>＋クリック（または <kbd>Shift</kbd>＋矢印、<kbd>Ctrl</kbd>＋<kbd>A</kbd>）で選び、ステージ／解除／元に戻す／削除を一括実行する。',
+      '*変更* と *ステージ済みの変更* の間はドラッグでも移動できる。削除はごみ箱へ。',
+      'ステータスバッジ：<code>M</code> 変更 · <code>U</code> 未追跡 · <code>D</code> 削除 · <code>S</code> ステージ済み。',
+      '*すべてステージ* はコンフリクト中のファイルには触れない。'
+    ],
+    files: ['src/modules/ui/GitPanel.js', 'src-tauri/src/commands/git.rs', 'src/modules/utils/GitSelection.js']
+  },
+  {
+    id: 'f-git-diff', group: 'git', title: 'Git の差分・履歴グラフ',
+    summary: '変更を HEAD と比較し、履歴はグラフで見る。',
+    specs: [
+      '変更・追加・削除・未追跡のファイルを HEAD と比較する。クリックか右クリックメニューから開く。',
+      '作業ツリー側は編集でき、<kbd>Ctrl</kbd>＋<kbd>↑</kbd>／<kbd>Ctrl</kbd>＋<kbd>↓</kbd> で変更ファイルを順に移動する。',
+      '履歴グラフは、検索とブランチフィルター付きのコミット一覧、コミットごとのファイル一覧、2 つのリビジョンの比較、作業ツリーとコミットの比較。',
+      'マージ・リベース・リセットと、*直前のコミットを取り消す* がある。コミットしていない変更は引き継がれる。'
+    ],
+    keys: ['Ctrl+↑', 'Ctrl+↓'],
+    files: ['src/modules/views/GitCompareView.js', 'src/modules/utils/GitGraph.js', 'src/modules/utils/GitCompare.js']
+  },
+  {
+    id: 'f-merge3', group: 'git', title: '3-way マージ（コンフリクト解決）',
+    summary: 'base・ours・theirs と結果を 1 行ずつそろえて、クリックで採用する。',
+    specs: [
+      'base・ours・theirs を結果と 1 行ずつそろえて表示する。',
+      'クリック 1 つで片側（または両方）を採用する。',
+      '*保存して解決済みにする* で次のコンフリクトファイルへ進む。',
+      'コンフリクトは専用のセクションに一覧され、マージ／リベースの状態が上部に表示される。',
+      '右クリックメニューで片側を採用することもできる。',
+      'マージやリベースがコンフリクトで止まると、最初のコンフリクトファイルが自動で 3-way 画面に開く。'
+    ],
+    files: ['src/modules/editors/ConflictEditor.js', 'src/modules/editors/MergeEditor.js', 'src/modules/utils/ConflictRegions.js']
+  },
+  {
+    id: 'f-git-auth', group: 'git', title: 'エディター内での認証',
+    summary: 'ユーザー名・パスワード、SSH 鍵のパスフレーズをアプリのダイアログで聞く。',
+    specs: [
+      '認証の入力は OS のダイアログではなく、エディターのダイアログとして出る。',
+      'J.H Editor を閉じるまで記憶させることができる。',
+      'Git Credential Manager はこれまでどおり使える。'
+    ],
+    files: ['src/modules/ui/GitAuthDialog.js']
+  },
+
+  /* ---------- データ ---------- */
+  {
+    id: 'f-compare-dir', group: 'data', title: 'フォルダー比較',
+    summary: '2 つのフォルダーを再帰的に比較し、違うファイルは差分として開く。',
+    specs: [
+      'エクスプローラーで 2 つのフォルダーを選ぶと、再帰的に比較する。',
+      '違いのあるファイルは差分として開ける。',
+      '片側にしかないファイルは <code>+</code> ／ <code>-</code> で示す。'
+    ],
+    files: ['src/modules/views/DirDiffView.js', 'src/modules/utils/GitDiffFiles.js']
+  },
+  {
+    id: 'f-htmlpreview', group: 'data', title: 'HTML プレビュー',
+    summary: '.html を横に並べてプレビューする。スクリプトは既定でオフ。',
+    specs: [
+      '<kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>P</kbd> で、編集面の横にプレビューを開く。',
+      'スクリプトは既定で<b>オフ</b>。文書を開いただけでコードが動くことはない。',
+      '相対パスの CSS や画像は、URL を絶対のアセット URL に書き換えて解決する。',
+      'Markdown のプレビューも同じキーで切り替える。'
+    ],
+    keys: ['Ctrl+Alt+P'],
+    files: ['src/modules/ui/HtmlPreview.js', 'src/modules/utils/SanitizeHtml.js']
+  },
+
+  /* ---------- ウィンドウ ---------- */
+  {
+    id: 'f-split', group: 'win', title: '画面の分割とタブの移動',
+    summary: '左右・上下に分割し、タブをどちらへでも移せる。',
+    specs: [
+      '<kbd>Ctrl</kbd>＋<kbd>\\</kbd> で左右に、<kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>\\</kbd> で上下に分割し、今のタブを新しい側へ移す。',
+      'タブを本文の右端か下端へドラッグしても、その向きに分割する。ドラッグ中は、タブが入る範囲と何が起きるかを四角で示す。',
+      '<kbd>Ctrl</kbd> を押しながらドラッグすると、同じ文書を両側に表示する（離れた 2 か所を見比べるとき）。',
+      '分割を閉じるのは <kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>W</kbd>。片側だけのタブはもう一方へ戻る。'
+    ],
+    keys: ['Ctrl+\\', 'Ctrl+Alt+\\', 'Ctrl+Shift+\\', 'Ctrl+Shift+W'],
+    files: ['src/modules/core/Panes.js']
+  },
+  {
+    id: 'f-terminal', group: 'win', title: '統合ターミナル',
+    summary: 'ネイティブ PTY 上の xterm.js。下・右・タブのどこにでも置ける。',
+    specs: [
+      '<kbd>Ctrl</kbd>＋<kbd>`</kbd>（JIS キーボードは <kbd>Ctrl</kbd>＋<kbd>@</kbd>）またはタイトルバーのボタンで切り替える。',
+      'エディターの下・右・タブのどこにでも置ける。タブに置くとウィンドウの高さいっぱいに使え、ファイルと左右に並べられる。',
+      'タブを閉じてもシェルは終了しない（新しいターミナルから戻れる）。',
+      'ファイルをターミナルにドロップするとフルパスが入力される。',
+      'スクロールバックの長さは設定できる。シェルの種類も選べる。'
+    ],
+    keys: ['Ctrl+`', 'Ctrl+@'],
+    files: ['src/modules/ui/TerminalManager.js', 'src-tauri/src/commands/pty.rs']
+  },
+
+  /* ---------- AI ---------- */
+  {
+    id: 'f-ai', group: 'ai', title: 'AI 連携の全体（既定はオフ）',
+    summary: 'LLM も埋め込みも同梱しない。エディタが MCP サーバーとして文書を公開する。',
+    specs: [
+      '既定ではオフ。設定の「エージェント」にある「AI 機能を使う (J.H AI Agent)」でオンにする。再起動は要らない。',
+      'オフの間は、エージェントを一切探さない（設定ファイルの読み込み、ローカルへの接続確認、インストールの確認のどれも行わない）。AI のコマンド・ボタン・キーも表示しない。',
+      'オンにすると、姉妹プロジェクトの J.H AI Agent サーバーに接続し、それに対して MCP サーバーとしてふるまう。',
+      '同梱しないもの：LLM、埋め込み、ベクトルインデックス。エージェント側のモデルが、文脈を得るためにエディターを呼び出す。'
+    ],
+    keys: ['Ctrl+Space', 'Ctrl+Alt+C'],
+    files: ['src/modules/ai/JhAiMcp.js', 'src/modules/ai/AIAgent.js', 'src/modules/utils/AiPrefs.js'],
+    note: '「オフの間は探さない」は仕様。起動時にこっそり接続を試みないことが、既定オフの意味になる。'
+  },
+  {
+    id: 'f-ai-tools', group: 'ai', title: 'エージェントに公開するツール',
+    summary: '6 つのツールで、開いている文書と選択と診断を渡す。',
+    specs: [
+      '公開するツール：<code>get_buffer</code>、<code>get_selection</code>、<code>list_open_files</code>、<code>read_workspace_file</code>、<code>list_workspace_files</code>、<code>get_diagnostics</code>。',
+      'どの文書をどの範囲まで見せるかは、コンテキスト範囲の設定に従う。',
+      'ワークスペースのファイル一覧と読み取りは、WebSocket 経由で動的に登録される外部アプリ側のツールとして扱う。'
+    ],
+    files: ['src/modules/ai/JhAiMcp.js', 'src/modules/ai/ContextScope.js']
+  },
+  {
+    id: 'f-ai-inline', group: 'ai', title: 'インライン AI と適用の確認',
+    summary: '書き換えは必ず差分として戻る。黙ってバッファーは変わらない。',
+    specs: [
+      '<kbd>Ctrl</kbd>＋<kbd>Space</kbd> で説明／リファクタリング／型の追加／エラー処理／コード化を選ぶ。',
+      '書き換えは<b>確認して適用する差分</b>として戻る。黙ってバッファーが書き換わることはない。',
+      'アクティビティドックでタスクの状態をリアルタイムに表示し、停止ボタンもある。',
+      '<kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>C</kbd> で AI チャットを開く。'
+    ],
+    keys: ['Ctrl+Space', 'Ctrl+Alt+C'],
+    files: ['src/modules/ui/InlineAI.js', 'src/modules/ui/AiChatPanel.js', 'src/modules/ai/JhAiActivityPanel.js']
+  },
+  {
+    id: 'f-ai-pairing', group: 'ai', title: 'ペアリングと接続',
+    summary: 'トークンのファイルではなく、6 桁コードを見比べて承認する。',
+    specs: [
+      'エディターがエージェントの場所を自分で見つけて接続を求める（エージェントが公開するポート、既定は 14300）。',
+      '6 桁のコードを見比べて、エージェント側の画面で承認する。',
+      '許可はメモリーにだけ置かれ、どちらかのアプリを閉じれば終わる。',
+      '別のアドレスは設定画面で指定できる。',
+      'オンにしたがエージェントが動いていないときは、インライン AI やチャット欄を開いた時点でその旨と「接続する…」ボタンを出す（未インストールならダウンロードページを開く）。'
+    ],
+    files: ['src/modules/ai/AgentConnection.js', 'src/modules/ai/ConnectionConfig.js', 'src/modules/ui/AgentNotice.js']
+  },
+
+  /* ---------- 言語 ---------- */
+  {
+    id: 'f-lsp', group: 'lang', title: 'LSP（補完・診断・移動）',
+    summary: 'rust-analyzer と typescript-language-server。自動インストールはしない。',
+    specs: [
+      '対応するサーバーは rust-analyzer と typescript-language-server。',
+      '補完、ホバー、診断、定義へ移動（<kbd>F12</kbd>）、参照の検索（<kbd>Shift</kbd>＋<kbd>F12</kbd>）。',
+      'サーバーが設定されているのにインストールされていなければ、ステータスバーに警告が出る。',
+      '<b>自動インストールはしない</b>。環境を勝手に変えない。'
+    ],
+    keys: ['F12', 'Shift+F12'],
+    files: ['src/modules/lsp/LspClient.js', 'src-tauri/src/commands/lsp.rs']
+  },
+  {
+    id: 'f-vim', group: 'lang', title: 'Vim モード',
+    summary: 'キー操作だけが Vim になる。表示や機能は変わらない。',
+    specs: [
+      '<kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>V</kbd> で切り替える（@replit/codemirror-vim）。',
+      'ステータスバーに NORMAL などのモードが出る。',
+      'Vim モードでも、グローバルのショートカット（タブ移動・分割・検索）はそのまま効く。'
+    ],
+    keys: ['Ctrl+Alt+V'],
+    files: ['src/modules/editors/Vim.js']
+  },
+  {
+    id: 'f-format', group: 'lang', title: '整形と構文ハイライト',
+    summary: '整形は Worker で。ハイライトはテーマの明暗に追従する。',
+    specs: [
+      '<kbd>Shift</kbd>＋<kbd>Alt</kbd>＋<kbd>F</kbd> で整形する。',
+      '整形は Web Worker で行い、UI を止めない。',
+      '構文ハイライトの配色は、テーマが明るいか暗いかで決まる（明るい面に暗いパレットを載せない）。',
+      'シンタックスの対応は CodeMirror の言語パッケージに従う。'
+    ],
+    keys: ['Shift+Alt+F'],
+    files: ['src/modules/utils/CodeFormatter.js', 'src/modules/workers/CodeFormatter.worker.js', 'src/modules/utils/CMHighlighter.js']
+  },
+
+  /* ---------- 設定 ---------- */
+  {
+    id: 'f-settings', group: 'custom', title: '設定画面',
+    summary: '一般・エージェント・テンプレート・スニペット・正規表現・キーバインド・バージョン情報。',
+    specs: [
+      '左に分類、右に項目。変更はその場で適用される（多くは再起動不要）。',
+      '一般：テーマ、モード（ライト／ダーク／システムに合わせる）、言語、表示モード、フォント（エディター／UI／文書／ターミナル）、エクスプローラーの振る舞い、巨大ファイルの閾値、grep の上限、ターミナルのスクロールバック、フォルダジャンプの常駐とホットキー。',
+      'エージェント：AI 機能のオン・オフと接続先。オフの間は関連する UI を出さない。',
+      'バージョン情報：プラットフォーム、Tauri のバージョン、インストール形態（インストーラー／ポータブル）、更新の確認。'
+    ],
+    files: ['src/modules/ui/SettingsModal.js', 'src/modules/views/SettingsView.js']
+  },
+  {
+    id: 'f-fonts', group: 'custom', title: 'フォントとズーム',
+    summary: 'エディター・UI・文書・ターミナルで別々に指定できる。',
+    specs: [
+      'エディター、UI、Markdown 文書、ターミナルでそれぞれ書体とサイズを指定できる。',
+      '<kbd>Ctrl</kbd>＋ホイールで拡大縮小。描画された文書の上では文書サイズ、コードの上ではコードの文字サイズが変わる。',
+      '行間は文字サイズから自動で決まる（読みやすさを優先し、サイズに比例させる）。'
+    ],
+    files: ['src/modules/utils/ProseFont.js', 'src/modules/core/Layout.js']
+  },
+  {
+    id: 'f-shortcuts', group: 'custom', title: 'ショートカットのカスタマイズ',
+    summary: 'スコープを意識した仕組み。ガイドは実装から生成する。',
+    specs: [
+      'ショートカットは 11 のスコープに分かれ、フォーカス位置で有効な定義が選ばれる。',
+      '設定画面のキーバインドで検索・変更できる。',
+      '<kbd>F1</kbd>（または <kbd>Ctrl</kbd>＋<kbd>/</kbd>）のガイドは、アプリが実際に使う定義から生成するので内容が古くならない。',
+      'コマンドパレット（<kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>P</kbd>）にも同じコマンドが並ぶ。'
+    ],
+    keys: ['F1', 'Ctrl+/', 'Ctrl+Shift+P'],
+    files: ['src/modules/core/ShortcutDefinitions.js', 'src/modules/core/ShortcutManager.js', 'src/modules/ui/ShortcutGuide.js']
+  },
+  {
+    id: 'f-i18n', group: 'custom', title: '表示言語',
+    summary: 'UI の言語を切り替えられる。日本語と英語。',
+    specs: [
+      '設定の「言語」で UI の表示言語を切り替える。',
+      'UI の文字列は辞書（locales）から引く。新しい文字列を追加したら辞書も更新する必要がある。',
+      '文書の中身やファイル名は翻訳しない。'
+    ],
+    files: ['src/modules/utils/I18n.js', 'src/locales/']
+  },
+
+  /* ---------- テーマ ---------- */
+  {
+    id: 'f-theme', group: 'theme', title: '8 つのテーマ群とライト／ダーク',
+    summary: 'どのテーマにもライトとダークがある。モードは「システムに合わせる」も選べる。',
+    specs: [
+      'テーマ（ファミリー）とモード（ライト／ダーク／システムに合わせる）を選ぶ。システムに合わせると、OS の切り替えにその場で追従する。',
+      'どのテーマにもライトとダークの両方がある。だから「そのテーマのダークが無い」状態にならず、モードを無効化する必要もない。',
+      'ライトとダークのどちらを表示しているかで、構文ハイライト・Mermaid・ターミナルの配色が決まる。',
+      'ワークスペースごとにテーマとモードをそれぞれ選べ、選ばなかったほうは全体の設定に従う。',
+      'テーマの一覧・明暗の判定・選択肢の生成は 1 つの定義から導く。テーマを追加するとき、明暗を宣言しないと追加できない。'
+    ],
+    files: ['src/modules/utils/Themes.js', 'src/modules/utils/ThemeInfo.js', 'src/styles/themes.css'],
+    note: '既定は「掛軸」。何も開いていない画面に掛軸が掛かる。'
+  },
+  {
+    id: 'f-theme-list', group: 'theme', title: 'テーマ一覧',
+    summary: '標準・帳面・水墨・掛軸・竹簡・珈琲・北欧・日和。',
+    specs: [
+      '<b>標準（Standard）</b> — ライトは白一色のエディターとエクスプローラー、ダークは中間的なチャコール。',
+      '<b>帳面（Paper）</b> — ライトは机の上の古い紙で、Markdown の背後に罫線。ダークは夜のクラフト紙。ブックモードでは紙を机に置いた見た目。',
+      '<b>水墨（Ink Brush）</b> — 和紙に、表装に沿って水墨の山並み。ダークは黒に近い墨。',
+      '<b>掛軸（Hanging Scroll）</b> — 既定。ライトは藍色の金襴の表装に月白の絹。ダークは深い藍の絹に金の緞子の表装と朱の落款。',
+      '<b>竹簡（Bamboo Slip）</b> — ライトは青竹の簡に茶色の墨。ダークは紐で綴じた古い竹簡。どちらも UI に明朝体。',
+      '<b>珈琲（Coffee）</b> — Catppuccin Latte / Mocha。',
+      '<b>北欧（Nord）</b> — ライトは Snow Storm の明るい灰色でインクは読める濃さに。ダークは Nord 本来のパレットで、フォーム部品まで。',
+      '<b>日和（Solarized）</b> — ライトは本文のコントラストを濃く。ダークはコントラストを上げている。'
+    ],
+    files: ['src/styles/themes.css', 'src/modules/utils/Themes.js']
+  },
+
+  /* ---------- 非目標 ---------- */
+  {
+    id: 'f-nongoal', group: 'limits', title: 'やらないと決めていること',
+    summary: 'IDE にならない。AI を同梱しない。Office を編集しない。',
+    specs: [
+      '<b>IDE にはならない。</b> 一日中開いておくエディターであることを優先する。',
+      '<b>LLM・埋め込み・ベクトル索引を同梱しない。</b> AI はエージェント側の役割で、エディタは文書を公開する側。',
+      '<b>Office ファイルを書き換えない。</b> プレビューは読み取り専用で、編集機能を持たない。',
+      '<b>プログラムを起動しない。</b> エクスプローラーから .exe や .jar を実行する経路はない。',
+      '<b>文字コードと改行を勝手に変えない。</b> 明示指定がなければ開いたときのまま。'
+    ],
+    files: ['README.ja.md', 'docs/FEATURES.ja.md']
+  },
+  {
+    id: 'f-known', group: 'limits', title: '既知の制約',
+    summary: '再現しないもの、自動化しないもの。',
+    specs: [
+      'Office プレビューはフォント、塗りつぶし、グラフ、画像、図形を再現しない。文字と数値が読めればよい、という割り切り。',
+      'LSP サーバーは自動インストールしない。設定されているのに無ければ警告を出す。',
+      'コード署名はしていない。初回実行時に Windows の警告が出る（［詳細情報］→［実行］）。',
+      '対象は Windows 10 / 11（x64）。',
+      'AI 連携は姉妹プロジェクト（J.H AI Agent）が別途必要。'
+    ],
+    files: ['docs/FEATURES.ja.md', 'README.ja.md']
+  }
+];
+
+
+
+(function () {
+  const host = document.getElementById('feature-host');
+  if (!host) return;
+
+  function esc(s) {
+    return String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  }
+  function keysOf(f) {
+    if (!f.keys || !f.keys.length) return '';
+    return '<div class="keys">' + f.keys.map((k) => '<kbd>' + esc(k) + '</kbd>').join('') + '</div>';
+  }
+  function filesOf(f) {
+    if (!f.files || !f.files.length) return '';
+    return '<div class="files">' + f.files.map((x) => '<code>' + esc(x) + '</code>').join('') + '</div>';
+  }
+
+  const searchIndex = new Map();
+  FEATURES.forEach((f) => {
+    searchIndex.set(f.id, [f.title, f.summary, (f.specs || []).join(' '), (f.note || ''), (f.keys || []).join(' '), f.group]
+      .join(' ').toLowerCase());
+  });
+
+  const groupById = new Map(GROUPS.map((g) => [g.id, g]));
+
+  let html = '';
+  GROUPS.forEach((g) => {
+    const items = FEATURES.filter((f) => f.group === g.id);
+    if (!items.length) return;
+    html += '<div class="fgroup" id="fg-' + g.id + '" data-group="' + g.id + '">';
+    html += '<div class="fgroup-head">';
+    html += '<span class="fgroup-dot" style="background:' + g.color + '"></span>';
+    html += '<h3>' + esc(g.label) + '</h3>';
+    html += '<span class="fgroup-count">' + items.length + ' 項目</span>';
+    html += '</div>';
+    html += '<p class="lead-in">' + g.intro + '</p>';
+    html += '<div class="fcards">';
+    items.forEach((f) => {
+      html += '<article class="fcard" id="' + f.id + '" data-id="' + f.id + '" style="--gc:' + g.color + '">';
+      html += '<h4>' + esc(f.title) + '</h4>';
+      html += '<p class="summary">' + esc(f.summary) + '</p>';
+      html += keysOf(f);
+      html += '<ul>' + (f.specs || []).map((s) => '<li>' + s + '</li>').join('') + '</ul>';
+      if (f.note) html += '<p class="fnote">' + f.note + '</p>';
+      html += filesOf(f);
+      html += '</article>';
+    });
+    html += '</div></div>';
+  });
+  host.innerHTML = html;
+
+  const input = document.getElementById('feature-filter');
+  const count = document.getElementById('filter-count');
+  const empty = document.getElementById('empty-state');
+  const total = FEATURES.length;
+  count.textContent = total + ' 項目';
+
+  function applyFilter(q) {
+    const term = q.trim().toLowerCase();
+    let shown = 0;
+    FEATURES.forEach((f) => {
+      const card = document.getElementById(f.id);
+      if (!card) return;
+      const hit = !term || (searchIndex.get(f.id) || '').includes(term);
+      card.hidden = !hit;
+      if (hit) shown++;
+    });
+    GROUPS.forEach((g) => {
+      const wrap = document.getElementById('fg-' + g.id);
+      if (!wrap) return;
+      const any = Array.from(wrap.querySelectorAll('.fcard')).some((c) => !c.hidden);
+      wrap.hidden = !any;
+    });
+    count.textContent = term ? shown + ' / ' + total + ' 項目' : total + ' 項目';
+    if (empty) empty.hidden = shown !== 0;
+  }
+
+  if (input) {
+    input.addEventListener('input', () => applyFilter(input.value));
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { input.value = ''; applyFilter(''); }
+    });
+  }
+})();
+</script>
+</body>
+</html>

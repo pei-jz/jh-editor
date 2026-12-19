@@ -1,0 +1,393 @@
+# JH Doc (document)。ひな形 procedure から作成。データだけを書く (HTML / CSS は書けない)。書き方は MCP の get_guide を参照
+jhdoc: 1
+type: document
+catalog: 1
+meta:
+  title: J.H Editor 詳細設計 第5部 リリース・保守手順書
+  subtitle: 通常リリース・緊急修正・署名鍵・依存更新・戻し方
+  docNo: JHED-DD-005
+  author: J.H Docs
+  owner: J.H Docs
+  lang: ja
+  status: draft
+  version: "0.1"
+  revisions:
+    - version: "0.1"
+      date: 2026-12-19
+      author: J.H Docs
+      summary: 初版 (ひな形 procedure から作成)
+  focus:
+    reader: J.H Editor のリリース担当。手元の Windows PC で版を作って GitHub Releases に公開するとき、上から順に実行しながら読む
+    goal: 誰が実行しても、署名付きのインストーラと latest.json を公開し、既存の利用者に更新が届く状態にできる
+    points:
+      - at: steps-release
+        text: ビルドと公開は 2 つのスクリプトで行い、手で資産を上げない
+      - at: rollback
+        text: 公開後に不具合が出たら、差し替えずに新しい版で直す
+      - at: steps-key
+        text: 鍵のパスフレーズはターミナルにだけ入力し、どこにも貼らない
+theme:
+  base: corporate
+body:
+  - id: keypoints
+    part: keypoints
+  - id: toc
+    part: toc
+    depth: 2
+  - id: history
+    part: revision-history
+  - id: purpose
+    part: section
+    title: 目的
+    children:
+      - children:
+          - caption: 人が判断するのは版の決定と動作確認だけで、更新経路を壊す条件は 2 つのスクリプトが機械的に弾く
+            id: purpose-flow
+            part: diagram
+            direction: LR
+            edges:
+              - from: pf-ver
+                to: pf-build
+              - from: pf-build
+                to: pf-smoke
+              - from: pf-smoke
+                to: pf-tag
+              - from: pf-tag
+                to: pf-pub
+              - from: pf-pub
+                to: pf-gh
+            nodes:
+              - id: pf-ver
+                kind: user
+                label: 版を上げる
+              - accent: true
+                id: pf-build
+                label: build-release.ps1
+                sub: テスト・署名・成果物
+              - id: pf-smoke
+                kind: user
+                label: 動作確認
+              - id: pf-tag
+                label: タグ
+              - id: pf-pub
+                label: publish-release.ps1
+                sub: 検査・公開・取得確認
+              - id: pf-gh
+                kind: ext
+                label: GitHub Releases
+          - id: purpose-table
+            part: table
+            columns: [場面, 使う章]
+            rows:
+              - [新しい版を出す, "[通常リリース](#steps-release)"]
+              - [公開済みの版に不具合が見つかった, "[緊急修正](#steps-hotfix) と [戻し方](#rollback)"]
+              - [署名鍵を初めて作る・控えを確かめる, "[署名鍵](#steps-key)"]
+              - [依存ライブラリを上げる, "[依存の更新](#steps-deps)"]
+              - [確かめる項目の一覧, "[第 4 部 チェックリスト](04-release-checklist.html)"]
+        id: purpose-body
+        part: group
+    lead: 手元の PC で署名付きの版を作り、GitHub Releases に公開して自動更新で届ける。
+  - id: prereq
+    part: section
+    title: 前提条件
+    children:
+      - id: prereq-body
+        part: table
+        columns: [前提, 内容]
+        rows:
+          - [OS とシェル, Windows 10 / 11 の PowerShell。作業フォルダーはリポジトリの直下]
+          - [Node.js, v18 以上 (node / npm が PATH にある)]
+          - [Rust, 最新の stable (cargo が PATH にある)。rust-version は 1.77.2 以上]
+          - [GitHub CLI, gh が入っていて gh auth status が認証済み]
+          - [署名鍵, ~/.tauri/jh-editor.key とそのパスフレーズ]
+          - [AI クライアント, 隣に ../jh-ai-agent がある。無いと AI をオフにした状態でビルドされる]
+          - [ブランチ, master が origin と同じで、作業ツリーに未コミットの変更がない]
+    lead: Windows の PowerShell で、Node・Rust・gh と署名鍵がそろっていること。
+  - id: steps
+    part: section
+    title: 手順
+    children:
+      - children:
+          - id: rel-vars
+            part: vars
+            items:
+              - default: 0.19.1
+                label: 今回の版
+                name: version
+                pattern: ^\d+\.\d+\.\d+$
+                patternMessage: 0.19.1 のように 3 つの数字で書く
+                warn:
+                  - text: 0.19.0 は現在の版。公開済みなら使えない
+                    values: [0.19.0]
+            title: この手順書の値
+          - id: rel-proc
+            part: procedure
+            interactive: true
+            items:
+              - check: git status に未コミットの変更がない
+                id: rp-1
+                run:
+                  - code: |-
+                      git switch master
+                      git pull
+                title: master を最新にする
+              - caution: 公開済みの版番号は使わない。更新は番号だけを比べるため、同じ番号の別ビルドは誰にも届かない
+                check: 3 つとも {{version}} になっている
+                id: rp-2
+                text: package.json の version、src-tauri/tauri.conf.json の version、src-tauri/Cargo.toml の [package] version
+                title: 3 つのファイルの版を {{version}} に書き換える
+              - check: git diff に package-lock.json と src-tauri/Cargo.lock の版の変更が出る
+                id: rp-3
+                run:
+                  - code: |-
+                      npm install
+                      cargo check --manifest-path src-tauri/Cargo.toml
+                title: ロックファイルを新しい版に追従させる
+              - check: THIRD-PARTY-NOTICES.md の差分が依存の変更と合っている
+                id: rp-4
+                run:
+                  - code: node scripts/make-third-party-notices.mjs
+                title: 依存を変えた版なら、第三者の著作権表示を作り直す
+              - check: 変えたことと、使う人がすることが書いてある
+                id: rp-5
+                text: scratch/release/release-notes-v{{version}}.md。publish-release.ps1 が自動で拾う
+                title: リリースノートを書く
+              - check: git status が清潔で、origin/master と一致している
+                id: rp-6
+                run:
+                  - code: |-
+                      git add package.json package-lock.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock THIRD-PARTY-NOTICES.md
+                      git commit -m "chore: バージョンを {{version}} へ"
+                      git push origin master
+                title: 版の変更をコミットして push する
+              - caution: パスフレーズは聞かれたときにターミナルへだけ入力する。-SkipTests は付けない
+                check: SHA-256 をリリースノートに控えた
+                expect: |-
+                  ==> 事前確認
+                      3 箇所の版が一致
+                  ...
+                  ==> 成果物
+                  ...
+                  ==> 次にすること
+                expectNote: "途中の出力は省略。error: で始まる行が出たら「困ったとき」を見る"
+                id: rp-7
+                run:
+                  - code: .\scripts\build-release.ps1 -KeyPath ~\.tauri\jh-editor.key
+                text: テスト (JS・Rust)、JH Doc MCP の組み立て、インストーラ、latest.json、ポータブル zip までを 1 回で行う。数分かかる
+                title: 署名付きでビルドする
+              - check: 必須の項目にすべてチェックが付いた
+                id: rp-8
+                text: 第 4 部の「動作確認」を上から順に行う
+                title: ビルドしたインストーラで入れて動作確認する
+              - check: git rev-list -n 1 v{{version}} が git rev-parse HEAD と同じ
+                id: rp-9
+                run:
+                  - code: |-
+                      git tag -a v{{version}} -m "J.H Editor {{version}}"
+                      git push origin v{{version}}
+                title: タグを打って push する
+              - check: 「警告」の行が 1 つも出ていない
+                expect: |2-
+                      OK   URL の指す名前が実ファイルと一致
+                  ...
+                      OK   manifest を取得できた (版 {{version}})
+                  ...
+                  ==> 完了
+                expectNote: 最後にリリースのページがブラウザで開く
+                id: rp-10
+                run:
+                  - code: .\scripts\publish-release.ps1
+                text: 名前・版・署名・URL・タグを検査してから上げ、draft を外し、latest.json が取れるところまで確かめる
+                title: 公開する
+            lang: powershell
+        id: steps-release
+        part: section
+        lead: 版を上げてコミットし、ビルドと動作確認の後にタグを打って公開する。
+        title: 通常リリース
+      - children:
+          - id: hotfix-proc
+            part: procedure
+            interactive: true
+            items:
+              - check: 配布を止めるかどうかを決めた
+                id: hf-1
+                text: データを壊すなど重大なら「戻し方」の配布停止を先に行う
+                title: 不具合のある版がこれ以上配られないようにするか決める
+              - check: npm test と cargo test --lib が通る
+                id: hf-2
+                text: 修正を再現するテストを tests/ か src-tauri に足す
+                title: 修正を master にコミットする
+              - caution: 公開済みリリースの資産を別のビルドで上書きしない (-Force で差し替えない)
+                check: 新しい版が公開され、latest.json が新しい版を指している
+                id: hf-3
+                text: 版は例えば 0.19.0 → 0.19.1
+                title: 通常リリースの手順 2 から実行する
+            lang: powershell
+        id: steps-hotfix
+        part: section
+        lead: 公開済みの版を直すときも、末尾の数を 1 つ上げた新しい版として通常リリースと同じ手順で出す。
+        title: 緊急修正 (ホットフィックス)
+      - children:
+          - id: key-danger
+            part: callout
+            variant: danger
+            text: 鍵を作り直すと tauri.conf.json の公開鍵が変わり、公開済みの全インストールは以後の更新を受け付けない。
+          - id: key-proc
+            part: procedure
+            interactive: true
+            items:
+              - caution: 既に公開した版があるなら実行しない
+                check: 秘密鍵が ~/.tauri/jh-editor.key にでき、公開鍵が表示された
+                id: k-1
+                run:
+                  - code: npm run tauri signer generate -- -w ~/.tauri/jh-editor.key
+                title: 鍵がまだ無いときだけ、鍵を作る
+              - check: pubkey が今作った鍵のものになっている
+                id: k-2
+                title: 表示された公開鍵を tauri.conf.json の plugins.updater.pubkey に書く
+              - caution: リポジトリ・チャット・クラウドの共有フォルダーには置かない
+                check: 控えから鍵ファイルを開ける
+                id: k-3
+                title: 秘密鍵ファイルを PC の外 (暗号化した外部媒体など) に控える
+              - check: 鍵とパスフレーズが同じ場所に無い
+                id: k-4
+                title: パスフレーズを鍵とは別の場所 (パスワードマネージャーなど) に控える
+            lang: powershell
+        id: steps-key
+        part: section
+        lead: 鍵は一度作ったら作り直さず、PC の外に控えを 2 つの場所に分けて持つ。
+        title: 署名鍵
+      - children:
+          - id: deps-proc
+            part: procedure
+            interactive: true
+            items:
+              - check: 上げる依存を決めた
+                id: d-1
+                run:
+                  - code: |-
+                      npm outdated
+                      npm audit
+                title: 古い依存と脆弱性を確かめる
+              - caution: "@codemirror/*・pdfjs-dist・mermaid など画面に直結するものは 1 つずつ上げて確かめる"
+                check: package-lock.json と Cargo.lock が変わった
+                id: d-2
+                run:
+                  - code: |-
+                      npm update
+                      cargo update --manifest-path src-tauri/Cargo.toml
+                title: 依存を上げる
+              - check: すべて通る
+                id: d-3
+                run:
+                  - code: |-
+                      npm test
+                      cargo test --manifest-path src-tauri/Cargo.toml --lib
+                      npx playwright test
+                title: テストを流す
+              - check: ロックファイルと THIRD-PARTY-NOTICES.md が同じコミットに入っている
+                id: d-4
+                run:
+                  - code: node scripts/make-third-party-notices.mjs
+                title: 第三者の著作権表示を作り直してコミットする
+            lang: powershell
+        id: steps-deps
+        part: section
+        lead: 依存を上げたら、テストと著作権表示の作り直しまでを 1 つのコミットにまとめる。
+        title: 依存の更新
+    lead: 通常リリースを基本に、緊急修正・署名鍵・依存更新の手順を分けて示す。
+  - id: verify
+    part: section
+    title: 確認
+    children:
+      - children:
+          - id: verify-proc
+            part: procedure
+            interactive: true
+            items:
+              - check: 今回の版が表示される
+                expect: "{{version}}"
+                id: vf-1
+                run:
+                  - code: (Invoke-RestMethod https://github.com/pei-jz/jh-editor/releases/latest/download/latest.json).version
+                title: latest.json の版を取得する
+              - check: "{{version}} が提示され、入れて再起動すると About の版が {{version}} になる"
+                id: vf-2
+                title: 前の版を入れた PC で設定 → 全般 → About の「更新を確認」を押す
+              - check: 必須の項目にすべてチェックが付いた
+                id: vf-3
+                title: 第 4 部の「公開後」にチェックを付け、結果をリリースノートの下書きに貼る
+            lang: powershell
+        id: verify-body
+        part: group
+    lead: 公開後は、更新の入口が正しい版を指し、前の版から実際に更新できることを確かめる。
+  - id: rollback
+    part: section
+    title: 戻し方
+    children:
+      - children:
+          - caption: どの手順の後で失敗したら何をするか
+            id: rollback-table
+            part: table
+            columns: [失敗した所, 状態, すること]
+            rows:
+              - [手順 2〜6 (版・コミット), 何も公開されていない, 直してコミットし直す]
+              - [手順 7 (ビルド), 何も公開されていない, 原因を直して手順 7 から]
+              - [手順 9 (タグ), タグだけ origin にある, 公開前ならタグを消して打ち直す]
+              - [手順 10 の検査, 何も上がっていない, 表示に従って直し、手順 10 から]
+              - [手順 10 のアップロード, 資産が欠けている, 同じビルドを -Force で上げ直す]
+              - [公開後に重大な不具合, 利用者に届き始めている, 配布を止め、緊急修正で新しい版]
+          - id: rollback-proc
+            part: procedure
+            interactive: true
+            items:
+              - caution: リリースを作った後のタグは消さない
+                check: git ls-remote --tags origin v{{version}} が何も返さない
+                id: rb-1
+                run:
+                  - code: |-
+                      git tag -d v{{version}}
+                      git push origin :refs/tags/v{{version}}
+                title: 公開前にタグだけ打ち直すときは、ローカルと origin のタグを消す
+              - caution: 作り直した別のビルドを -Force で上げない
+                check: 資産が 3 つそろい、latest.json が取れる
+                id: rb-2
+                run:
+                  - code: .\scripts\publish-release.ps1 -Force
+                title: アップロードが途中で失敗したときは、同じビルドの資産を上げ直す
+              - check: 手順「確認」1 のコマンドが前の版を返す
+                id: rb-3
+                run:
+                  - code: gh release edit v{{version}} --prerelease
+                text: GitHub の releases/latest は prerelease を含まないので、latest.json は前の版を指すようになり、それ以上は配られない
+                title: 公開後に重大な不具合が見つかったら、そのリリースを prerelease にして latest から外す
+              - check: latest.json が新しい版を指す
+                id: rb-4
+                text: 既に更新した利用者は、新しい版で直る。更新機能で前の版に戻すことはできない
+                title: 緊急修正の手順で新しい版を公開する
+            lang: powershell
+        id: rollback-body
+        part: group
+    lead: 公開前の失敗はやり直せるが、公開後は配布を止めて新しい版で直すしかない。
+  - id: troubleshoot
+    part: section
+    title: 困ったとき
+    children:
+      - id: troubleshoot-body
+        part: table
+        columns: [表示, 原因, 対処]
+        filter: true
+        rows:
+          - [package.json (…) と tauri.conf.json (…) の版が違う, 版の書き換え漏れ, 3 つのファイルをそろえる]
+          - [公開鍵が渡されている, 鍵の取り違え, 秘密鍵ファイルを渡す]
+          - [Rust のテストが落ちた, cargo test --lib の失敗, 直す。-SkipTests で逃げない]
+          - [latest.json が無い, ビルド前に公開した, 先に build-release.ps1]
+          - [… のインストーラが複数ある, 空白入りと空白なしが同居, node scripts/make-latest-json.mjs]
+          - [URL 末尾が実ファイル名と違う, 名前のずれ, node scripts/make-latest-json.mjs]
+          - [署名が空, 鍵なしでビルドした, build-release.ps1 で作り直す]
+          - [gh が認証されていない, gh 未ログイン, gh auth login]
+          - [タグ … がローカルに無い, 手順 9 の漏れ, git tag -a v<版>]
+          - [リリース … は既にある, 同じ版を二度公開しようとした, 版を上げる (上げ直しなら -Force)]
+          - [インストーラがソースより古い, コミット後に作り直していない, N で止めてビルドし直す]
+          - [更新が届かない (利用者から), draft・URL のずれ・ポータブル版, 「確認」1 と About の種別を見る]
+    lead: "スクリプトが止まったときは、error: の後の文で次の表を引く。"
