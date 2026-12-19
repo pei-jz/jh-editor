@@ -15,7 +15,7 @@ meta:
     - version: "0.1"
       date: 2026-12-19
       author: J.H Docs
-      summary: 初版 (ひな形 architecture から作成)
+      summary: "初版 (ひな形 architecture から作成) "
   focus:
     reader: J.H Editor の開発・保守を担当する開発者。改修の前に、変更がどの層・どのモジュールに及ぶかを掴むために読む
     goal: 改修や不具合調査の前に、どの層のどのモジュールを触るべきかを判断できる
@@ -27,7 +27,9 @@ meta:
       - at: parts-ext
         text: AI エージェントは同梱せず、JH Doc MCP は同梱するが別プロセスで動く
 theme:
-  base: old-paper
+  base: paper
+  style:
+    width: wide
 body:
   - id: keypoints
     part: keypoints
@@ -444,9 +446,11 @@ body:
               - id: d-inst
                 label: インストーラ (NSIS)
                 sub: exe・NOTICES・jhdoc-mcp/
+                accent: false
               - id: d-zip
                 label: ポータブル zip
                 sub: 自動更新なし
+                accent: false
               - id: d-json
                 label: latest.json
                 sub: 版・署名・URL
