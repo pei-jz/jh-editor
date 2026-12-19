@@ -1656,7 +1656,7 @@ const FEATURES = [
       'コード・図・数式は常に分割モーダル（<kbd>F2</kbd>）で編集する。左にソース、右にライブプレビュー。',
       '表はその場で編集できる。セルをクリックして入力、ドラッグか <kbd>Shift</kbd>＋クリックで範圍選択、<kbd>Delete</kbd> で消去。',
       '表のセル範囲は <kbd>Ctrl</kbd>＋<kbd>C</kbd>／<kbd>Ctrl</kbd>＋<kbd>V</kbd> で Excel と相互にコピーできる。',
-      '表の行・列の挿入と削除は右クリック。列追加は <kbd>Ctrl</kbd>＋<kbd>;</kbd>、今の列の削除は <kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>-</kbd>。',
+      '表の行・列の挿入と削除は右クリック。キーでは、下に行追加が <kbd>Ctrl</kbd>＋<kbd>;</kbd>、行削除が <kbd>Ctrl</kbd>＋<kbd>-</kbd>。<kbd>Shift</kbd> を足すと列になる（右に列追加が <kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>;</kbd>、列削除が <kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>-</kbd>）。',
       '書き戻すのは編集したブロックだけ。触っていない部分は 1 バイトも変えないので、コミットの差分は直したところだけになる。',
       'ブロックエディターは <kbd>F11</kbd> で全画面。<kbd>Ctrl</kbd>＋<kbd>S</kbd> はエディターを閉じずに保存する。'
     ],
@@ -1670,12 +1670,12 @@ const FEATURES = [
     specs: [
       'ダブルクリックまたは <kbd>F2</kbd> でセルを編集。仮想スクロールで大きなファイルも軽い。',
       '行・列の選択、幅の変更、並べ替え、行と列の入れ替え。',
-      '挿入・削除は Excel と同じキーで行う。',
+      '行・列の挿入と削除は Markdown の表と同じキーで行う（<kbd>Ctrl</kbd>＋<kbd>;</kbd> / <kbd>Ctrl</kbd>＋<kbd>-</kbd> で行、<kbd>Shift</kbd> を足すと列）。',
       '日付がシリアル値に化けたり、先頭の 0 が消えたりしない（型を勝手に決めない）。',
       'Shift_JIS のファイルは Shift_JIS のまま保存される。',
       '<kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>E</kbd> でテキスト表示と行き来する。'
     ],
-    keys: ['F2', 'Delete', 'Ctrl+;', 'Ctrl+Shift+-'],
+    keys: ['F2', 'Delete', 'Ctrl+;', 'Ctrl+-', 'Ctrl+Shift+;', 'Ctrl+Shift+-'],
     files: ['src/modules/views/CsvView.js', 'src/modules/editors/CsvEditor.js', 'src/modules/editors/TableEditor.js']
   },
   {
