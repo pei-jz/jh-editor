@@ -684,6 +684,7 @@ export class JhDocView extends BaseView {
                     'cell-left': t('Join with the cell on the left'), 'cell-up': t('Join with the cell above'), 'cell-split': t('Split this cell'),
                     'row-add.s': t('Row+'), 'row-del.s': t('Row−'), 'col-add.s': t('Col+'), 'col-del.s': t('Col−'),
                     'cover-add': t('Add this to the cover'),
+                    'rev.add': t('+ Add a revision'), 'rev.title': t('Raise the version by one and write what changed'),
                     'st.title': t('Document status'), 'st.add': t('+ Status'), 'st.draft': t('Draft (with a watermark in print)'), 'st.review': t('In review (with a watermark in print)'), 'st.none': t('No mark'),
                 data: t('Edit the data of this figure in a table'), 'data.s': t('Data'),
                 dataParts: this._dataParts(),
@@ -703,6 +704,7 @@ export class JhDocView extends BaseView {
                 this._post({ type: 'labels', palette: this._palette(), cats: this._paletteCats(), ...this._writeLabels() });
                 this._postRequests();
                 this._beginBlank();
+                if (this._focusAfter) { this._post({ type: 'patch', patch: null, done: [{ key: '', ok: true, focus: this._focusAfter }] }); this._focusAfter = null; }
                 if (this._pendingHighlight) { this._post({ type: 'highlight', id: this._pendingHighlight }); this._pendingHighlight = null; }
                 break;
             case 'scroll':
@@ -734,6 +736,9 @@ export class JhDocView extends BaseView {
                 copied = values && { text: d.text.replace(/\n+$/, ''), values };
                 break;
             }
+            case 'revision':
+                this._queue(d.key, (doc) => this._addRevision(doc));
+                break;
             case 'part-used':
                 this._partUsed(d.id);
                 break;
@@ -1952,8 +1957,24 @@ export class JhDocView extends BaseView {
             return;
         }
         // 日付は書き方を空の枠に薄く出す (今日の日付を例に)
-        const hint = /(^|\.)date$/.test(path) ? `YYYY-MM-DD (${localDate()})` : '';
+        const hint = /(^|\.)date$/.test(path) ? `YYYY-MM-DD (${localDate()})` : /^meta\.revisions\.\d+\.summary$/.test(path) ? t('What changed in this version') : '';
         this._post({ type: 'edit-value', doc: path, value: value == null ? '' : value, hint });
+    }
+
+    /** 改訂を足す: 版を 1 つ上げ、改訂履歴の先頭に今日の行を入れて、内容を書き始める */
+    async _addRevision(doc) {
+        const meta = doc.meta || {};
+        const revs = Array.isArray(meta.revisions) ? meta.revisions : [];
+        const author = meta.author || (revs[0] && revs[0].author);
+        const op = { op: 'bump', date: localDate(), summary: '', ...(author ? { author } : {}) };
+        if (!revs.length && meta.version) op.version = meta.version; // 最初の行は、今の版のこと
+        if (!await this._applyOps([op])) return null;
+        const focus = { doc: 'meta.revisions.0.summary' };
+        if (meta.status && meta.status !== 'draft') { // 透かしが変わると枠を読み直すので、そのあとで書き始める
+            this._focusAfter = focus;
+            if (window.showToast) window.showToast(t('A new version starts as a draft.'));
+        }
+        return { ok: true, focus };
     }
 
     async _docEditCommit(path, value) {
@@ -1963,7 +1984,8 @@ export class JhDocView extends BaseView {
         if (path === 'meta.title' && !value.trim()) { this._rebuild(); return; } // 題は空にできない。元の題に戻す
         // 空にしたら、そのキーを消す (作成者・副題など書かなくてよい値)。題のように必要な値は検証が止める
         // 当たらなかったら (検証の誤りなど)、直す前の表示に戻す
-        if (!await this._applyOps([{ op: 'set-doc', path, value: value === '' ? null : value }])) this._rebuild();
+        const keep = /^meta\.revisions\.\d+\.summary$/.test(path); // 改訂の内容は要るキーなので、空のまま残す
+        if (!await this._applyOps([{ op: 'set-doc', path, value: value === '' && !keep ? null : value }])) this._rebuild();
         else if (path === 'meta.title') this._nameAfter(value);
     }
 

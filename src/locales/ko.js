@@ -1533,4 +1533,8 @@ export default {
     'Draft (with a watermark in print)': '초안 (인쇄 시 워터마크)',
     'In review (with a watermark in print)': '검토 중 (인쇄 시 워터마크)',
     'No mark': '없음',
+    '+ Add a revision': '+ 개정 추가',
+    'Raise the version by one and write what changed': '버전을 하나 올리고 변경 내용을 쓰기',
+    'What changed in this version': '이 버전에서 바뀐 내용',
+    'A new version starts as a draft.': '새 버전이므로 상태를 초안으로 되돌렸습니다.',
 };

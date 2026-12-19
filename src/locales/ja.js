@@ -1533,4 +1533,8 @@ export default {
     'Draft (with a watermark in print)': '下書き (印刷に透かし)',
     'In review (with a watermark in print)': 'レビュー中 (印刷に透かし)',
     'No mark': 'なし',
+    '+ Add a revision': '+ 改訂を足す',
+    'Raise the version by one and write what changed': '版を 1 つ上げて、変えた内容を書く',
+    'What changed in this version': 'この版で変えた内容',
+    'A new version starts as a draft.': '新しい版なので、状態を下書きに戻しました。',
 };

@@ -22,7 +22,8 @@
 //   { op: 'resolve-request', id, reply? }              頼みを済みにする (reply に何をしたかを書ける)
 //   { op: 'delete-request', id }                       頼みを消す
 //   { op: 'bump', version?, date?, author?, summary? } 版を上げる (仕様 16.1)。ほかの操作のあとに当て、
-//        meta.version を進め、status を draft に戻し、改訂履歴の先頭に 1 行足す (summary を省くと差分から下書きを作る)
+//        meta.version を進め、status を draft に戻し、改訂履歴の先頭に 1 行足す (summary を省くと差分から下書きを作る。
+//        空の文字なら空のまま)
 //
 // final の文書の中身を変える patch は、bump を伴わなければ拒否する (仕様 16.2)。状態と承認の記録 (meta.status / meta.approvals) と、
 // 頼み (requests) だけは変えてよい。
@@ -743,7 +744,7 @@ export function patchSource(src, ops, catalog, { baseDir, themeDirs, partDirs = 
       const version = rawOp.version || nextVersion(meta.version);
       if (typeof version !== 'string' || !/^\d+(\.\d+){0,2}$/.test(version)) throw new PatchError(`ops[${i}]: version は 1 / 1.2 / 1.2.3 の形で書いてください`, { index: i });
       const date = rawOp.date || today || new Date().toISOString().slice(0, 10);
-      const summary = rawOp.summary || diffSummaryFor(original, current, catalog) || '版を上げた';
+      const summary = rawOp.summary ?? (diffSummaryFor(original, current, catalog) || '版を上げた');
       const entry = { version, date, ...(rawOp.author ? { author: rawOp.author } : {}), summary };
       const steps = [
         { op: 'set-doc', path: 'meta.version', value: version },

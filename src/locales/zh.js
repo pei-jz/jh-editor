@@ -1533,4 +1533,8 @@ export default {
     'Draft (with a watermark in print)': '草稿 (打印时带水印)',
     'In review (with a watermark in print)': '审阅中 (打印时带水印)',
     'No mark': '无',
+    '+ Add a revision': '+ 添加修订',
+    'Raise the version by one and write what changed': '版本号加一并填写变更内容',
+    'What changed in this version': '此版本的变更内容',
+    'A new version starts as a draft.': '新版本的状态已恢复为草稿。',
 };

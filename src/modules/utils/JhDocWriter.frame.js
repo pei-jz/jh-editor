@@ -71,8 +71,12 @@
     '.jh-host-starter button:hover,.jh-host-ph button:hover{background:rgba(37,99,235,.1)}',
     '.jh-host-starter button:focus-visible,.jh-host-ph button:focus-visible{outline:2px solid #2563eb;outline-offset:1px}',
     '.jh-host-starter button.is-main{background:#2563eb;border-color:#2563eb;color:#fff}',
+    '.jh-host-rev{display:none;margin:8px 0 0}html.jh-host-edit .jh-host-rev{display:block}',
+    '.jh-host-rev button{all:unset;box-sizing:border-box;padding:4px 10px;border-radius:6px;font-size:13px;color:var(--muted,#646e7d);background:var(--surface,rgba(127,127,127,.1));cursor:pointer}',
+    '.jh-host-rev button:hover{color:var(--fg,#1e2530);background:var(--surface-2,rgba(127,127,127,.2))}',
+    '.jh-host-rev button:focus-visible{outline:2px solid #2563eb;outline-offset:1px}',
     '.jh-host-ph{display:none;gap:6px;margin-left:10px}html.jh-host-edit .jh-host-ph{display:inline-flex}',
-    '@media print{.jh-host-starter,.jh-host-draft,.jh-host-ph{display:none !important}}'
+    '@media print{.jh-host-starter,.jh-host-draft,.jh-host-ph,.jh-host-rev{display:none !important}}'
   ].join('\n');
   (document.head || document.documentElement).appendChild(css);
 
@@ -82,7 +86,7 @@
   function partOf(el) { return el ? el.getAttribute('data-jh-part') || '' : ''; }
   function block(id) { return main.querySelector('[data-jh-part][data-jh-id="' + esc(id) + '"]'); }
   function field(w) {
-    if (w.doc) return document.querySelector('.jh-cover [data-jh-doc="' + esc(w.doc) + '"]');
+    if (w.doc) return main.querySelector('[data-jh-doc="' + esc(w.doc) + '"]');
     return main.querySelector('[data-jh-id="' + esc(w.id) + '"][data-jh-field="' + esc(w.field) + '"]');
   }
   function isBlock(el) { return el.nodeType === 1 && el.hasAttribute('data-jh-part') && !!el.getAttribute('data-jh-id'); }
@@ -874,6 +878,13 @@
     if (dropClick) { dropClick = false; ev.preventDefault(); ev.stopPropagation(); return true; } // セルを選ぶドラッグの終わり
     if ((palEl && palEl.contains(t)) || t.closest('.jh-host-starter')) return true;
     if (D && D.root.contains(t)) return true;
+    if (t.closest('.jh-host-rev')) {
+      ev.preventDefault(); ev.stopPropagation();
+      if (!t.closest('button')) return true;
+      if (D) commitDraft(); else if (H.cur()) H.commit();
+      later(function () { send({ type: 'revision' }); });
+      return true;
+    }
     if ((own = t.closest('.jh-host-ph button'))) {
       ev.preventDefault(); ev.stopPropagation();
       var id = H.blockEl(own).getAttribute('data-jh-id');
@@ -945,6 +956,12 @@
         var b = make('button', '', String(H.L['ph.write']).replace('{kind}', label(q[0]))); b.type = 'button'; b.setAttribute('data-kind', q[0]); box.appendChild(b);
       });
       if (box.firstChild) p.appendChild(box);
+    });
+    // 改訂履歴: 版を 1 つ上げて、内容を書き始めるボタン
+    Array.prototype.forEach.call(main.querySelectorAll('.jh-revisions'), function (r) {
+      if (r.querySelector('.jh-host-rev') || !H.L['rev.add']) return;
+      var row = make('div', 'jh-host-rev'), b = make('button', '', H.L['rev.add']);
+      b.type = 'button'; b.title = H.L['rev.title'] || ''; row.appendChild(b); r.appendChild(row);
     });
   }
   function showStarter() {

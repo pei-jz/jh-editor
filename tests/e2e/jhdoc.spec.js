@@ -583,6 +583,60 @@ test.describe('未記入の所', () => {
     });
 });
 
+test.describe('改訂を足す', () => {
+    const BODY = 'body:\n  - { id: rev, part: revision-history }\n  - { id: t, part: text, text: 本文 }';
+    async function openWith(p, meta) {
+        await open(p);
+        await page.evaluate(([b, m]) => { file.content = file.content.replace('body: []', b).replace('  status: draft\n', m); view.render(file.content, file); }, [BODY, meta]);
+        await expect(frame.locator('.jh-revisions')).toBeVisible({ timeout: 15000 });
+        await page.waitForTimeout(300);
+    }
+    const ONE = '  version: "0.9"\n  author: 担当\n  revisions:\n    - { version: "0.9", date: 2026-01-02, author: 担当, summary: 初版 }\n';
+    const add = () => frame.locator('.jh-host-rev button');
+    const today = () => page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
+
+    test('版が 1 つ上がり、その場で内容を書ける。元に戻すのは 1 回', async ({ page: p }) => {
+        await openWith(p, '  status: draft\n' + ONE);
+        await add().click();
+        const cell = frame.locator('[data-jh-doc="meta.revisions.0.summary"]');
+        await expect(cell).toHaveAttribute('data-jh-host-editing', /.*/);
+        await type('配布物を見直した'); await press('Enter');
+        await expect.poll(async () => (await doc()).meta.revisions).toEqual([{ version: '0.10', date: await today(), author: '担当', summary: '配布物を見直した' }, { version: '0.9', date: '2026-01-02', author: '担当', summary: '初版' }]);
+        expect((await doc()).meta.version).toBe('0.10');
+        await expect(frame.locator('.jh-doc-bar-version')).toHaveText('版 0.10');
+        await expect(add()).toHaveCount(1);
+        await page.waitForTimeout(300);
+        await press('Control+z', 'Control+z');
+        await expect.poll(async () => (await doc()).meta.version).toBe('0.9');
+    });
+    test('書かずにやめても誤りにならず、あとから書ける', async ({ page: p }) => {
+        await openWith(p, '  status: draft\n' + ONE);
+        await add().click();
+        const cell = frame.locator('[data-jh-doc="meta.revisions.0.summary"]');
+        await expect(cell).toHaveAttribute('data-jh-host-editing', /.*/);
+        await press('Escape'); await page.waitForTimeout(300);
+        await cell.click(); await type('あとで書いた'); await press('Enter');
+        await expect.poll(async () => (await doc()).meta.revisions[0].summary).toBe('あとで書いた');
+        await cell.click(); await press('Control+a', 'Delete', 'Enter');
+        await expect.poll(async () => (await doc()).meta.revisions[0].summary).toBe('');
+        expect(await page.evaluate(() => window.toasts || [])).toEqual([]);
+    });
+    test('レビュー中の文書は下書きに戻り、読み直したあとに書き始める', async ({ page: p }) => {
+        await openWith(p, '  status: review\n' + ONE);
+        await add().click();
+        await expect(frame.locator('.jh-cover .jh-status')).toHaveText('下書き');
+        await expect(frame.locator('[data-jh-doc="meta.revisions.0.summary"]')).toHaveAttribute('data-jh-host-editing', /.*/);
+    });
+    test('履歴がまだないときは、今の版の行を作る。読むだけの表示ではボタンを出さない', async ({ page: p }) => {
+        await openWith(p, '  status: draft\n  version: "2.1"\n');
+        await page.evaluate(() => window.view._setEdit(false));
+        await expect(add()).toBeHidden();
+        await page.evaluate(() => window.view._setEdit(true));
+        await add().click();
+        await expect.poll(async () => (await doc()).meta.revisions?.[0]?.version).toBe('2.1');
+    });
+});
+
 test.describe('文書の状態', () => {
     const menu = () => frame.locator('#jh-host-menu');
     const status = async () => (await doc()).meta.status;
