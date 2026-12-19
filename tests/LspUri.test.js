@@ -35,12 +35,12 @@ describe('path → URI', () => {
     /* The outgoing half was broken too, just less visibly: a path with a space
        or a '#' in it went out malformed and the server answered about a file
        that does not exist. This machine's own home directory is
-       C:/Users/裴京植, so "non-ASCII paths are rare" was never true here. */
+       C:/Users/利用者, so "non-ASCII paths are rare" was never true here. */
     it('percent-encodes what a URI cannot carry raw', () => {
         expect(pathToUri('C:/my docs/a.rs')).toBe('file:///C:/my%20docs/a.rs');
         expect(pathToUri('C:/proj/a#b.rs')).toBe('file:///C:/proj/a%23b.rs');
-        expect(pathToUri('C:/Users/裴京植/x.rs'))
-            .toBe('file:///C:/Users/%E8%A3%B4%E4%BA%AC%E6%A4%8D/x.rs');
+        expect(pathToUri('C:/Users/利用者/x.rs'))
+            .toBe('file:///C:/Users/%E5%88%A9%E7%94%A8%E8%80%85/x.rs');
     });
 
     // Per segment, not whole: encodeURIComponent on the lot turns every
@@ -63,8 +63,8 @@ describe('URI → path', () => {
     it('decodes what the server encoded', () => {
         expect(uriToPath('file:///c%3A/proj/main.rs')).toBe('C:/proj/main.rs');
         expect(uriToPath('file:///C:/my%20docs/a.rs')).toBe('C:/my docs/a.rs');
-        expect(uriToPath('file:///C:/Users/%E8%A3%B4%E4%BA%AC%E6%A4%8D/x.rs'))
-            .toBe('C:/Users/裴京植/x.rs');
+        expect(uriToPath('file:///C:/Users/%E5%88%A9%E7%94%A8%E8%80%85/x.rs'))
+            .toBe('C:/Users/利用者/x.rs');
     });
 
     /* The drive letter is upper-cased on the way back, because the only thing
@@ -106,7 +106,7 @@ describe('the two conversions agree with each other', () => {
         for (const path of [
             'C:/proj/src/main.rs',
             'C:/my docs/a #1.rs',
-            'C:/Users/裴京植/x.rs',
+            'C:/Users/利用者/x.rs',
             '/home/x/main.rs',
             '//server/share/a.rs',
         ]) {

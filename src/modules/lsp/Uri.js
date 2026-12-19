@@ -7,7 +7,7 @@
  *     const path = uri.replace('file:///', '').replace('file://', '');
  *
  * Neither is a URI conversion. The first never percent-encodes, so a path with
- * a space, a `#` or a non-ASCII character in it — `C:/Users/裴京植/...` is one —
+ * a space, a `#` or a non-ASCII character in it — `C:/Users/利用者/...` is one —
  * goes out malformed. The second never percent-DECODES, and a language server
  * answers with a properly encoded URI, so what came back was `c%3A/Users/...`.
  *
