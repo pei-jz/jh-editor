@@ -21,6 +21,8 @@
 .jh-scene-place.is-done { --k: var(--success); }
 .jh-scene-place.is-error { --k: var(--danger); }
 .jh-scene-label { font-weight: 700; text-align: center; overflow-wrap: anywhere; }
+.jh-scene-icon { width: 1.15em; height: 1.15em; margin-right: .4em; vertical-align: -.2em; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.jh-scene-label > .jh-scene-icon { stroke: var(--accent); }
 .jh-scene-sub { font-size: .82em; text-align: center; color: var(--muted); }
 .jh-scene-state { display: none; min-height: 1.7em; font-size: .84em; text-align: center; color: color-mix(in srgb, var(--k) 70%, var(--fg)); }
 .has-state .jh-scene-state { display: block; }

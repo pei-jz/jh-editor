@@ -1463,7 +1463,7 @@ export class JhDocView extends BaseView {
             const g = el('div', 'jhdoc-look-seg');
             g.setAttribute('role', 'radiogroup');
             for (const [v, label, tip] of options) {
-                const b = el('button', v !== value ? '' : v === '' ? 'is-on is-default' : 'is-on', label);
+                const b = el('button', v === value ? 'is-on' : '', label);
                 b.type = 'button';
                 if (tip) b.title = tip;
                 b.setAttribute('role', 'radio');

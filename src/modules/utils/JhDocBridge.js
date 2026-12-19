@@ -188,7 +188,7 @@ function fieldEl(t){ return t && t.closest ? t.closest('[data-jh-field],[data-jh
 function where(el){ return { id: el.getAttribute('data-jh-id'), field: el.getAttribute('data-jh-field'), doc: el.getAttribute('data-jh-doc') }; }
 function same(el, d){ var w = where(el); return w.id === (d.id == null ? null : d.id) && w.field === (d.field == null ? null : d.field) && w.doc === (d.doc == null ? null : d.doc); }
 
-// ブロックの取っ手 (文字を直すモードで、マウスを載せたブロックの右横に出す。余白がなければ右上)
+// ブロックの取っ手 (文字を直すモードで、マウスを載せたブロックの先頭のすぐ上に出す)
 var bar = document.createElement('div');
 bar.id = 'jh-host-bar'; bar.className = 'jh-host-tools';
 function mk(tag, id, text){ var e = document.createElement(tag); e.id = id; e.textContent = text; return e; }
@@ -280,13 +280,13 @@ function aimsAt(e){
 // そのまま止まっていれば、少し待ってから移す
 var swapTimer = null;
 function keepBar(el){ return !!hoverEl && (el.contains(hoverEl) || aimsAt(bar) || aimsAt(grip) || aimsAt(igrip) || aimsAt(ibar)); }
-function wantBar(el, y){
+function wantBar(el){
   clearTimeout(swapTimer); swapTimer = null;
   if (el === hoverEl) return;
-  if (!keepBar(el)) { showBar(el, y); return; }
-  swapTimer = setTimeout(function(){ swapTimer = null; if (editOn && !cur && !drafting() && !drag && !menuOpen && hoverEl && el.isConnected) showBar(el, y); }, 350);
+  if (!keepBar(el)) { showBar(el); return; }
+  swapTimer = setTimeout(function(){ swapTimer = null; if (editOn && !cur && !drafting() && !drag && !menuOpen && hoverEl && el.isConnected) showBar(el); }, 350);
 }
-function showBar(el, y){
+function showBar(el){
   if (hoverEl === el) return;
   hideItem();
   hoverEl = el;
@@ -302,14 +302,9 @@ function showBar(el, y){
   bar.firstChild.textContent = k === 'cover' ? 'meta' : part;
   bar.style.display = 'flex';
   var r = el.getBoundingClientRect(), w = bar.offsetWidth, h = bar.offsetHeight;
-  var top = r.top - h - 2; if (top < 2) top = Math.max(2, r.top + 2);
-  var left = Math.min(window.innerWidth - w - 4, Math.max(4, r.right - w));
-  // 右横の余白が空いていれば、マウスと同じ高さでそこに出す (真横に動かすだけで届き、前の行も隠さない)。
-  // 空いていなければ、ブロックの右上
-  var sideTop = Math.min(Math.max(r.top, y == null ? r.top : y - h / 2), Math.max(r.top, r.bottom - h));
-  sideTop = Math.max(2, Math.min(sideTop, window.innerHeight - h - 2));
-  var side = rightOf(el, r);
-  if (freeRight(el, side, sideTop, w, h)) { left = side; top = sideTop; }
+  // ブロックの先頭 (左上) のすぐ上。上に空きがなければ (長いブロックの途中を見ているときなど)、見えている所の上端
+  var top = r.top - h - 4; if (top < 2) top = Math.max(2, r.top + 2);
+  var left = Math.max(4, Math.min(window.innerWidth - w - 4, r.left));
   place(bar, left, top);
   // 左の取っ手 (表紙は動かせないので出さない)
   if (k !== 'cover') {
@@ -729,7 +724,7 @@ document.addEventListener('mousemove', function(ev){
   if (askFor && askFor.quote) return;
   if (isTool(ev.target)) { clearTimeout(swapTimer); swapTimer = null; return; }
   var el = blockEl(ev.target) || (ev.target.closest ? ev.target.closest('.jh-cover') : null);
-  if (el) wantBar(el, ev.clientY); else { clearTimeout(swapTimer); swapTimer = null; }
+  if (el) wantBar(el); else { clearTimeout(swapTimer); swapTimer = null; }
   if (hoverEl) showItemFor(ev.target);
   // 表のセル (rows.行.列 / columns.列) を覚えておく (取っ手の行・列のボタンの基準)
   var cell = ev.target.closest ? ev.target.closest('td[data-jh-field],th[data-jh-field]') : null;

@@ -509,6 +509,49 @@ test.describe('新しい部品', () => {
         await expect(now()).toContainText('運ぶ!');
         await expect(frame.locator('.jh-scene .fl-count')).toHaveText('2 / 3');
     });
+    test('データの表だけで、物を足して動かし、種別を付け、消せる', async ({ page: p }) => {
+        await open(p, { body: SCENE });
+        const sc = async () => (await doc()).body[1];
+        const panel = page.locator('.jhdoc-view-data'), cell = (path) => panel.locator(`[data-path="${path}"]`);
+        await frame.locator('.jh-scene').hover();
+        await frame.locator('#jh-host-bar [data-act="data"]').click();
+        await expect(panel.locator('.jhdoc-data-scenes')).toBeVisible();
+        await panel.locator('.jhdoc-data-list').nth(1).locator('.jhdoc-data-add').click();
+        await expect.poll(async () => (await sc()).scenes[0].put).toEqual({ x: 'a', 'item-2': 'a' });
+        await cell('scenes.2.put.item-2').selectOption({ label: 'B' });
+        await expect.poll(async () => (await sc()).scenes[2].put).toEqual({ x: null, 'item-2': 'b' });
+        await cell('items.1.kind').selectOption({ label: '品物' });
+        await expect(frame.locator('.jh-scene .is-now [data-item="item-2"] svg')).toBeVisible();
+        await panel.getByRole('button', { name: '+ 吹き出し' }).nth(1).click();
+        await expect.poll(async () => (await sc()).scenes[1].say).toEqual({ a: 'ひとこと' });
+        await panel.locator('.jhdoc-data-list').nth(1).getByTitle('この行を消す').nth(1).click();
+        await expect.poll(async () => (await sc()).scenes[2].put).toEqual({ x: null });
+        expect(await page.evaluate(() => window.toasts || [])).toEqual([]);
+    });
+    test('部品のメニューは、部品の先頭のすぐ上に出て、そこまでマウスを動かしても消えない', async ({ page: p }) => {
+        await open(p, { body: SCENE });
+        const block = frame.locator('.jh-block[data-jh-part="calc"], [data-jh-part="calc"]').first(), bar = frame.locator('#jh-host-bar');
+        await block.hover();
+        await expect(bar).toBeVisible();
+        const b = await block.boundingBox(), m = await bar.boundingBox();
+        expect(Math.abs(m.x - b.x)).toBeLessThan(2);
+        expect(b.y - (m.y + m.height)).toBeGreaterThanOrEqual(0);
+        expect(b.y - (m.y + m.height)).toBeLessThan(8);
+        await page.mouse.move(m.x + m.width / 2, m.y + m.height / 2, { steps: 15 });
+        await page.waitForTimeout(500);
+        await expect(bar.locator('span, b, i, div').first()).toHaveText('calc');
+    });
+    test('年表の「データ」で、時期と状態を直せる', async ({ page: p }) => {
+        await open(p, { body: 'body:\n  - { id: t, part: timeline, view: row, items: [{ when: 4 月, label: 設計, status: done }, { when: 2027, label: 公開 }] }' });
+        await frame.locator('.timeline').hover();
+        await frame.locator('#jh-host-bar [data-act="data"]').click();
+        const cell = (path) => page.locator(`.jhdoc-view-data [data-path="${path}"]`);
+        await expect(cell('items.1.when')).toHaveValue('2027');
+        await cell('items.1.status').selectOption({ label: '今' });
+        await expect.poll(async () => (await doc()).body[0].items[1].status).toBe('now');
+        await cell('items.0.when').fill('3 月'); await press('Enter');
+        await expect(frame.locator('.timeline')).toContainText('3 月');
+    });
     test('つまみを動かすと、結果と線が変わる', async ({ page: p }) => {
         await open(p, { body: SCENE });
         const y = frame.locator('.jh-calc-result b'), line = frame.locator('.jh-calc-plot circle');

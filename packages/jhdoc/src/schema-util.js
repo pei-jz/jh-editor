@@ -19,4 +19,5 @@ export const AJV_KEYWORDS = [
   { keyword: 'x-jh-format', schemaType: 'string' },
   { keyword: 'x-jh-asset', schemaType: 'boolean' },
   { keyword: 'x-jh-id', schemaType: 'boolean' },
+  { keyword: 'x-jh-auto', schemaType: 'boolean' },
 ];

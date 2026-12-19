@@ -27,6 +27,8 @@ function kindOf(s0, root) {
     const s = resolve(s0, root);
     if (Array.isArray(s.enum)) return { kind: 'enum', values: s.enum.map(String) };
     if (s.type === 'string') return { kind: 'text' };
+    // 文字でも数でも書ける欄 (年表の時期)
+    if (Array.isArray(s.anyOf) && s.anyOf.every((x) => ['string', 'number', 'integer'].includes(resolve(x, root).type))) return { kind: 'text' };
     if (s.type === 'number' || s.type === 'integer') return { kind: 'number' };
     if (s.type === 'boolean') return { kind: 'bool' };
     if (s.type === 'array') {
@@ -80,15 +82,17 @@ function buildList(key, p, value, root, { mixed = false } = {}) {
     if (!branches.every((b) => b.type === 'object' && b.properties)) return null;
     const req = branches.length === 1 ? (it.required || []) : [];
     const columns = [];
+    let partial = false; // 表に出せない欄がある
     for (const b of branches) {
         for (const [ck, cs] of Object.entries(b.properties)) {
             if (columns.some((c) => c.key === ck)) continue;
             const k = kindOf(cs, root);
-            if (k) columns.push({ key: ck, ...k, required: req.includes(ck) });
+            if (k) columns.push({ key: ck, ...k, required: req.includes(ck), auto: resolve(cs, root)['x-jh-auto'] === true });
+            else partial = true;
         }
     }
     const starts = branches.length > 1 ? (branches[0].required || []) : [];
-    return columns.length ? { key, strings: false, columns, rows, starts } : null;
+    return columns.length ? { key, strings: false, columns, rows, starts, partial, min: p.minItems || 0, max: p.maxItems || Infinity } : null;
 }
 
 /**
@@ -103,15 +107,18 @@ export function dataModel(def, data) {
     const d = data && typeof data === 'object' ? data : {};
     const scalars = [];
     const lists = [];
+    let partial = false;
     for (const [key, p0] of Object.entries(ds.properties)) {
         const p = resolve(p0, root);
         if (p.type !== 'array') {
             const k = kindOf(p, root);
             if (k) scalars.push({ key, ...k, value: d[key] });
+            else partial = true;
             continue;
         }
         const l = buildList(key, p, d[key], root);
         if (l) lists.push(l);
+        if (!l || l.partial) partial = true;
     }
     // 指す欄 (from / to / lane) に出す候補
     const idsOf = (name) => {
@@ -129,7 +136,7 @@ export function dataModel(def, data) {
             else if ((c.key === 'from' || c.key === 'to') && entity && entity !== l.key) l.refs[c.key] = idsOf(entity);
         }
     }
-    return { scalars, lists };
+    return { scalars, lists, partial };
 }
 
 /** 欄の値を、入力の枠に出す文字にする。直せない値なら { text, readOnly: true } */
@@ -164,7 +171,7 @@ export function parseCell(col, text) {
 }
 
 // 最初から出す欄 (ほかは値を書いた欄と必須の欄だけ。残りは「全部の欄」で出す)
-const MAIN_KEYS = ['id', 'name', 'label', 'from', 'to', 'lane', 'kind', 'type', 'card', 'direction', 'title', 'unit', 'text', 'values'];
+const MAIN_KEYS = ['id', 'name', 'label', 'from', 'to', 'lane', 'kind', 'type', 'card', 'direction', 'title', 'unit', 'text', 'values', 'when', 'status'];
 
 /**
  * 画面に出す形に絞る。all でなければ、主な欄・必須の欄・値を書いた欄だけにする。
@@ -181,13 +188,13 @@ export function visibleModel(model, all = false) {
     const lists = model.lists.map((l) => {
         if (l.strings) return l;
         const columns = l.columns.filter((c) => {
-            const keep = c.required || MAIN_KEYS.includes(c.key) || l.rows.some((r) => r && r[c.key] !== undefined);
+            const keep = c.required && !c.auto || MAIN_KEYS.includes(c.key) && !c.auto || !c.auto && l.rows.some((r) => r && r[c.key] !== undefined);
             if (!keep) hidden++;
             return keep;
         });
         return { ...l, columns };
     });
-    return { scalars, lists, hidden };
+    return { ...model, scalars, lists, hidden };
 }
 
 /** ブロックの中の道筋 (nodes.1.label) */
@@ -212,7 +219,7 @@ function usedIds(v, out = new Set()) {
     return out;
 }
 
-const SINGULAR = { nodes: 'node', lanes: 'lane', tables: 'table', participants: 'actor', edges: 'edge', messages: 'message', relations: 'rel', items: 'item', steps: 'step', layers: 'layer' };
+const SINGULAR = { nodes: 'node', lanes: 'lane', tables: 'table', participants: 'actor', edges: 'edge', messages: 'message', relations: 'rel', items: 'item', places: 'place', steps: 'step', layers: 'layer' };
 
 /** 足す行。必須の欄は埋め、名前は data の中でかぶらないものにする */
 export function newRow(list, data, label = 'New') {
@@ -309,13 +316,13 @@ export function listShape(path) {
 
 /**
  * 部品の中で、項目として足す・消す・動かせる並び。{ 形 (items.items): [真偽の欄 (required など)] }。
- * 表は行 (rows) だけ (列は表の取っ手で足す・消す)。図・グラフ (データの表で直す) は含めない
+ * 表は行 (rows) だけ (列は表の取っ手で足す・消す)。図・グラフ (データの表で直す) は、itemHandles がなければ含めない
  */
 export function itemShapes(def) {
     const root = def && def.schema;
     const out = {};
     if (def && def.name === 'table') return { rows: [] };
-    if (!root || !root.properties || def.dataPanel) return out;
+    if (!root || !root.properties || (def.dataPanel && !def.itemHandles)) return out;
     const walk = (props, prefix, depth) => {
         for (const [k, p0] of Object.entries(props || {})) {
             const p = resolve(p0, root);

@@ -66,5 +66,7 @@
     "use": "予定・経緯を時の順に並べる。status: done で済み、now で今。文書では縦に並ぶ (view: row で横。項目が短く、期間の流れを一目で見せたいとき)。スライドではいつも横",
     "avoid": "日時のない手順 (flow・procedure)。期間の重なり (chart の gantt)",
     "limits": "スライドは 6 項目、文書は 12 項目まで"
-  }
+  },
+  "dataPanel": true,
+  "itemHandles": true
 }

@@ -2869,8 +2869,6 @@ body.jhdoc-resizing-x, body.jhdoc-resizing-x * { cursor: col-resize !important; 
 .jhdoc-view .jhdoc-look-seg > button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; min-height: 32px; padding: 4px 14px; font-size: 13px; color: var(--text-color); background: var(--look-fill); border-radius: 6px; cursor: pointer; white-space: nowrap; transition: background 0.12s, color 0.12s; }
 .jhdoc-view .jhdoc-look-seg > button:hover { background: var(--look-fill-hover); }
 .jhdoc-view .jhdoc-look-seg > button.is-on { color: var(--text-on-primary, #fff); background: var(--primary-color); }
-/* 書いていない (既定のまま) ときは塗らず、自分で決めた値だけを目立たせる */
-.jhdoc-view .jhdoc-look-seg > button.is-on.is-default { color: var(--text-color); background: var(--look-fill-hover); box-shadow: inset 0 -2px 0 var(--primary-color); }
 .jhdoc-view .jhdoc-look-seg > button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
 /* 枠の中の操作ボタン (見た目の枠の操作、どの枠にもある右上の 2 つ) */
 .jhdoc-view .jhdoc-look-page .deck-view-btn { min-height: 32px; padding: 4px 12px; gap: 7px; font-size: 13px; color: var(--text-color); background: none; border: 0; border-radius: 6px; }
@@ -2898,18 +2896,46 @@ body.jhdoc-resizing-x, body.jhdoc-resizing-x * { cursor: col-resize !important; 
 .jhdoc-ask-text { margin-top: 0; min-height: 120px; resize: vertical; line-height: 1.55; white-space: pre-wrap; }
 .jhdoc-ask-note { font-size: 11px; color: var(--text-secondary); }
 
-/* JH Doc: 図・グラフのデータの表 */
-.jhdoc-data-body { display: flex; flex-direction: column; gap: 8px; padding: 4px 12px 12px; overflow: auto; }
-.jhdoc-data-scalars { display: flex; flex-wrap: wrap; gap: 6px 16px; }
-.jhdoc-data-scalar { display: flex; align-items: center; gap: 6px; font-size: 12px; }
-.jhdoc-data-scalar > span { font-family: var(--editor-font-family, monospace); font-size: 11px; color: var(--text-secondary); }
-.jhdoc-data-table { border-collapse: collapse; font-size: 12px; }
-.jhdoc-data-table th { padding: 2px 6px; text-align: left; font-weight: 600; font-family: var(--editor-font-family, monospace); font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
-.jhdoc-data-table td { padding: 1px 2px; }
-.jhdoc-data-input { min-width: 6em; width: 100%; box-sizing: border-box; padding: 2px 4px; font: inherit; font-size: 12px; color: var(--text-color); background: var(--bg-color); border: 1px solid var(--border-color); border-radius: 4px; }
-.jhdoc-data-input[type="checkbox"] { min-width: 0; width: auto; }
-.jhdoc-data-input.is-readonly { color: var(--text-secondary); background: transparent; border-style: dashed; }
+/* JH Doc: 図・グラフのデータの表。「見た目」の枠と同じく、枠線を使わず薄い地の色だけで形を出す。
+   テーマの CSS が欄・ボタン・見出しの行に枠と地を付けるので、.jhdoc-view から書いてそれに勝たせる */
+.jhdoc-view-data { --data-fill: color-mix(in srgb, var(--text-color) 7%, transparent); --data-fill-hover: color-mix(in srgb, var(--text-color) 12%, transparent); }
+.jhdoc-data-body { display: flex; flex-direction: column; align-items: flex-start; gap: 22px; padding: 8px 12px 24px; }
+.jhdoc-data-list { max-width: 100%; }
+.jhdoc-data-title { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--text-color); }
+.jhdoc-data-title > span { font-size: 12px; font-weight: normal; color: var(--text-secondary); }
+.jhdoc-data-title + .jhdoc-look-hint { margin-bottom: 8px; }
+.jhdoc-data-scalars { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.jhdoc-data-scalar { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }
+.jhdoc-data-scalar > span { white-space: nowrap; }
+.jhdoc-view .jhdoc-data-table { border-collapse: collapse; border: 0; font-size: 13px; background: none; }
+.jhdoc-view .jhdoc-data-table tr, .jhdoc-view .jhdoc-data-table td { border: 0; background: none; }
+.jhdoc-view .jhdoc-data-table th { padding: 2px 10px 4px; border: 0; background: none; text-align: left; font-weight: normal; font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+.jhdoc-view .jhdoc-data-table td { padding: 2px 3px; vertical-align: middle; }
+.jhdoc-view .jhdoc-data-table tr > :first-child { padding-left: 0; }
+.jhdoc-view .jhdoc-data-body .jhdoc-data-input { box-sizing: border-box; width: 100%; min-width: 7em; height: 30px; margin: 0; padding: 0 10px; font: inherit; font-family: var(--ui-font-family, inherit) !important; font-size: 13px; color: var(--text-color); background-color: var(--data-fill); border: 0; border-radius: 6px; box-shadow: none; outline: none; transition: background-color 0.12s; }
+.jhdoc-view .jhdoc-data-body select.jhdoc-data-input { padding: 0 6px; cursor: pointer; }
+.jhdoc-view .jhdoc-data-body select.jhdoc-data-input > option { color: var(--text-color); background-color: var(--bg-color); }
+.jhdoc-view .jhdoc-data-body .jhdoc-data-input:hover { background-color: var(--data-fill-hover); }
+.jhdoc-view .jhdoc-data-body .jhdoc-data-input:focus { box-shadow: inset 0 0 0 2px var(--primary-color); }
+.jhdoc-view .jhdoc-data-body .jhdoc-data-input[type="checkbox"] { width: 16px; min-width: 0; height: 16px; margin: 0 10px; vertical-align: middle; accent-color: var(--primary-color); }
+.jhdoc-view .jhdoc-data-body .jhdoc-data-input.is-readonly { color: var(--text-secondary); background: none; }
 .jhdoc-data-actions { white-space: nowrap; }
-.jhdoc-data-btn { padding: 1px 6px; font: inherit; font-size: 12px; color: var(--text-color); background: transparent; border: 1px solid transparent; border-radius: 4px; cursor: pointer; }
-.jhdoc-data-btn:hover { background: var(--hover-bg, rgba(127,127,127,.15)); border-color: var(--border-color); }
-.jhdoc-data-add { align-self: flex-start; margin-top: 2px; border-color: var(--border-color); }
+.jhdoc-view .jhdoc-data-body .jhdoc-data-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; padding: 0 12px; font: inherit; font-size: 12.5px; color: var(--text-color); background: none; border: 0; border-radius: 6px; box-shadow: none; cursor: pointer; transition: background-color 0.12s, color 0.12s; }
+.jhdoc-view .jhdoc-data-body .jhdoc-data-btn.is-icon { width: 28px; padding: 0; color: var(--text-secondary); }
+.jhdoc-view .jhdoc-data-body .jhdoc-data-btn:hover:not(:disabled) { color: var(--text-color); background: var(--data-fill-hover); }
+.jhdoc-view .jhdoc-data-body .jhdoc-data-btn:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+.jhdoc-view .jhdoc-data-body .jhdoc-data-btn:disabled { opacity: .3; cursor: default; }
+.jhdoc-view .jhdoc-data-body .jhdoc-data-btn.jhdoc-data-add { margin-top: 6px; background: var(--data-fill); }
+/* 動く場面: 物がどこにあるかを選ぶ表。前の場面のままの所は地を付けず、その場面で動く所だけを目立たせる */
+.jhdoc-view .jhdoc-data-table .jhdoc-data-no { min-width: 1.4em; padding-right: 8px; color: var(--text-secondary); text-align: right; font-variant-numeric: tabular-nums; }
+.jhdoc-view .jhdoc-data-wide .jhdoc-data-input { min-width: 20em; }
+.jhdoc-view .jhdoc-data-scenes select.jhdoc-data-input { min-width: 9em; }
+.jhdoc-view .jhdoc-data-body .jhdoc-data-input.is-same:not(:hover) { background-color: transparent; }
+.jhdoc-view .jhdoc-data-body .jhdoc-data-input.is-same { color: var(--text-secondary); }
+.jhdoc-data-changes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 0 12px; }
+/* 状態・吹き出しは 1 つずつ、ひとまとまりの薄い地に入れる */
+.jhdoc-data-change { display: inline-flex; align-items: center; gap: 2px; padding-left: 10px; border-radius: 6px; background: var(--data-fill); font-size: 12px; color: var(--text-secondary); }
+.jhdoc-data-change > span { white-space: nowrap; }
+.jhdoc-view .jhdoc-data-changes .jhdoc-data-change > .jhdoc-data-input { width: auto; min-width: 0; max-width: 11em; height: 28px; font-size: 12.5px; background-color: transparent; }
+.jhdoc-view .jhdoc-data-changes .jhdoc-data-change > .jhdoc-data-input:hover { background-color: var(--data-fill); }
+.jhdoc-view .jhdoc-data-body .jhdoc-data-changes > .jhdoc-data-btn { padding: 0 10px; color: var(--text-secondary); }

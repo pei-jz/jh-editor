@@ -70,7 +70,7 @@ AI からは MCP サーバー (`packages/jhdoc-mcp`) を通して使う。
   紙には最後の状態の図と、「受付済 → 確定」の形の変化を出す
 - MCP の `patch_doc` は、AI が書きがちな似た名前 (`desc`・`detail`・`name`・`data:` など) を決まった名前に直してから書く (`src/tidy.js`)
 - `part.json` の `runtime` には、要るときだけ入れる実行部品を `{ "name": "iso", "when": { "view": "3d" } }` と書ける。
-  `dataPanel: true` の部品は、エディタの「データ」で表の形で直せる
+  `dataPanel: true` の部品は、エディタの「データ」で表の形で直せる。項目の取っ手 (足す・動かす) も残すなら `itemHandles: true` を添える
 
 ## 文書 (.jhdoc) と、書き出した HTML・PDF
 
@@ -243,7 +243,7 @@ part.json の独自のキー: `topOnly` (最上位だけ)、`parents` (入れ子
 表のつながったセルは `rows` に印だけを書く: `"<"` は左のセルと、`"^"` は上のセルとつながる (`src/cells.js`)。
 文の中の `^[注]` は番号になって文書の終わりに並び、`[x^2]{.math}` は MathML になる (`src/math.js`)。`~~文~~` は取り消し線。
 
-スキーマの印: `x-jh-format: inline-markup` (インライン記法)、`x-jh-asset` (assets の名前)、`x-jh-id` (文書全体で一意な項目の id)。
+スキーマの印: `x-jh-format: inline-markup` (インライン記法)、`x-jh-asset` (assets の名前)、`x-jh-id` (文書全体で一意な項目の id)、`x-jh-auto` (エディタが付ける id。「データ」の表では、ふだん隠す)。
 
 ## 決まりごと
 
