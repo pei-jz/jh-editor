@@ -429,6 +429,7 @@
         go: function (i) { if (opt.goto) opt.goto(items[Math.max(0, i)].step); else if (i < 0) show(null); else show(items[i], items[i].edges, items[i].nodes); },
       });
       notes = items.length ? kit.Notes(container, items, function (i) { player.stop(); pickItem(items[i]); }) : null;
+      player.list(notes && notes.el);
       panel = kit.Panel(container, function () { show(null); });
       container.addEventListener('click', function (ev) { if (pick(ev)) ev.stopPropagation(); });
       container.addEventListener('keydown', function (ev) { if ((ev.key === 'Enter' || ev.key === ' ') && !ev.target.isContentEditable && pick(ev)) { ev.preventDefault(); ev.stopPropagation(); } });

@@ -227,6 +227,7 @@
     var notes = steps.length ? kit.Notes(container, steps, function (i) { player.stop(); show(chosen === steps[i] ? null : steps[i]); }) : null;
     var player = kit.Player(container, {}, { count: steps.length, at: function () { return steps.indexOf(chosen); }, text: function (i) { return steps[i].text; }, go: go });
     if (notes) container.appendChild(notes.el); // 再生バーを説明の上に置く
+    player.list(notes && notes.el);
     var panel = kit.Panel(container, function () { show(null); });
     function go(i) { if (now) kit.slideBy(i - now()); else show(i < 0 ? null : steps[i]); }
     /** what: 説明か、箱。なければ null */

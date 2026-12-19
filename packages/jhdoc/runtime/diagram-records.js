@@ -194,6 +194,7 @@
       go: function (i) { if (now) { show(null); kit.slideBy(i - now()); } else show(i < 0 ? null : i); },
     });
     var notes = told.length ? kit.Notes(container, told, function (k) { player.stop(); show(chosen === told[k].i ? null : told[k].i); }) : null;
+    player.list(notes && notes.el);
     function show(i) {
       chosen = i;
       container.classList.toggle('has-focus', i != null);

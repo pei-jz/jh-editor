@@ -213,13 +213,14 @@ function sourceForOutput(doc) {
 
 /**
  * minify: 表示の仕組み (CSS・JS) の空白とコメントを詰める。人に渡す HTML の大きさが 3 割ほど減る
+ * allParts: 使っていない部品の CSS と実行部品も入れる。エディタのプレビューが、読み直さずに新しい部品を差し込むため
  * sourceName: 元の文書のファイル名 (report.jhdoc)。HTML に書いておき、「どれを直すか」を読む人とエディタに伝える
  * engine: 'inline' (既定) は表示の仕組み (CSS と JS) を HTML に埋める 1 ファイル。
  *   'shared' は仕組みを engineDir (既定 jhdoc-engine) の別ファイルにし、HTML からは参照だけにする。
  *   shared のファイルは全部の部品を含み、中身の hash を名前にするので、同じ版のエンジンで作った文書どうしで共有でき、
  *   文書の差分にはデータと本文だけが出る。返す engineFiles を出力先の横に書く (writeEngineFiles)
  */
-export function render(docIn, catalog, { baseDir, brand = null, source = true, sourceText = null, themeDirs = [], partDirs = [], compare = null, engine = 'inline', engineDir = 'jhdoc-engine', draw = 'server', minify = false, sourceName = '' } = {}) {
+export function render(docIn, catalog, { baseDir, brand = null, source = true, sourceText = null, themeDirs = [], partDirs = [], compare = null, engine = 'inline', engineDir = 'jhdoc-engine', draw = 'server', minify = false, sourceName = '', allParts = false } = {}) {
   const readPkg = pkgReader(minify);
   const shared = engine === 'shared';
   const result = validate(docIn, catalog, { baseDir, themeDirs, partDirs });
@@ -270,9 +271,9 @@ export function render(docIn, catalog, { baseDir, brand = null, source = true, s
   // part.json の uses: 見た目を借りる部品 (revision-history は table の CSS を使う)
   for (const name of [...state.usedParts]) for (const dep of catalog.parts.get(name).uses || []) state.usedParts.add(dep);
   for (const [name, part] of catalog.parts) {
-    if (!shared && !state.usedParts.has(name)) continue; // shared は全部の部品を入れる (どの文書からも同じファイルを使う)
+    if (!shared && !allParts && !state.usedParts.has(name)) continue; // shared は全部の部品を入れる (どの文書からも同じファイルを使う)
     if (part.css) partCss.push(minify ? readPkg('catalog', 'parts', name, 'style.css') : `/* part: ${name} */\n${part.css}`);
-    if (shared) for (const r of part.runtime || []) runtimes.add(r.name || r);
+    if (shared || allParts) for (const r of part.runtime || []) runtimes.add(r.name || r);
   }
   const runtimeCss = [], runtimeJs = [];
   for (const [name, rt] of Object.entries(catalog.runtimes)) {

@@ -1,0 +1,17 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><link rel="stylesheet" href="/src/styles/themes.css"><link rel="stylesheet" href="/src/styles/editor.css"><style>html,body{height:100%;margin:0}#box{height:100%;display:flex;flex-direction:column}.jhdoc-view{flex:1;min-height:0}</style></head><body><div id="box"></div>
+<script type="module">
+import { setLanguage } from '/src/modules/utils/I18n.js';
+setLanguage('ja');
+const { JhDocView } = await import('/src/modules/views/JhDocView.js');
+const { blankDocText } = await import('/src/modules/utils/JhDocAuthor.js');
+const { newDocText, listBlueprintsFor } = await import('/src/modules/utils/JhDocHost.js');
+const q = new URLSearchParams(location.search);
+let content = blankDocText();
+if (q.get('bp')) content = await newDocText((await listBlueprintsFor(null)).find((b) => b.id === q.get('bp')), { title: '試し' });
+if (q.get('body')) content = content.replace('body: []', q.get('body'));
+if (q.get('theme')) content = content.replace('base: default', 'base: ' + q.get('theme'));
+window.showToast = (m) => { (window.toasts = window.toasts || []).push(m); };
+window.file = { path: q.get('path') || null, name: 'Untitled.jhdoc', content, savedContent: content };
+window.view = new JhDocView(document.getElementById('box'), { saveFile: async () => {} });
+view.render(content, file);
+</script></body></html>

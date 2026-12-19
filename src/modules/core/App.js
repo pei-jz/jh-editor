@@ -1228,11 +1228,11 @@ async function jhdocFromHtml(file = null) {
 }
 
 /**
- * 新しい JH Doc (.jhdoc) を作る。新規作成の画面を、JH Doc を選んだ所から開く。
+ * 新しい JH Doc (.jhdoc) を作る。白紙をすぐ開き、ひな形と AI は紙の上で選ぶ (JhDocView)。
  * 作った文書は保存するまでディスクに書かない (Ctrl+S で保存先を聞く)
  */
 async function newJhDoc() {
     try { window.app.ensureEditorVisible?.(); } catch (_) { /* non-critical */ }
-    const { NewFileModal } = await import('../ui/NewFileModal.js');
-    NewFileModal.show((ext, text) => createNewFileOfType(ext, text), { initial: 'jhdoc' });
+    const { blankDocText } = await import('../utils/JhDocAuthor.js');
+    await createNewFileOfType('jhdoc', blankDocText());
 }

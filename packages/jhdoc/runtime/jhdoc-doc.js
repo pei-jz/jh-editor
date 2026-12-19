@@ -18,12 +18,15 @@
   // ---- 埋め込み画像 -------------------------------------------------------
   var assets = {};
   try { assets = JSON.parse((document.getElementById('jh-assets') || {}).textContent || '{}'); } catch (e) { assets = {}; }
-  document.querySelectorAll('[data-asset]').forEach(function (e) {
-    var uri = assets[e.getAttribute('data-asset')];
-    if (!uri) { console.warn('[jhdoc] asset が見つかりません: ' + e.getAttribute('data-asset')); return; }
-    if (e.tagName === 'IMG') e.setAttribute('src', uri);
-    else e.style.backgroundImage = 'url("' + uri + '")';
-  });
+  function showAssets(scope) {
+    scope.querySelectorAll('[data-asset]').forEach(function (e) {
+      var uri = assets[e.getAttribute('data-asset')];
+      if (!uri) { console.warn('[jhdoc] asset が見つかりません: ' + e.getAttribute('data-asset')); return; }
+      if (e.tagName === 'IMG') e.setAttribute('src', uri);
+      else e.style.backgroundImage = 'url("' + uri + '")';
+    });
+  }
+  showAssets(document);
 
   // ---- 移動 ---------------------------------------------------------------
   function findTarget(id) {
@@ -130,8 +133,12 @@
   }
 
   // ---- 今読んでいる章 -------------------------------------------------------
-  var links = nav ? Array.prototype.slice.call(nav.querySelectorAll('.jh-nav-link')) : [];
-  var sections = links.map(function (l) { return { link: l, el: findTarget(l.getAttribute('data-target')) }; }).filter(function (x) { return x.el; });
+  var links = [], sections = [];
+  function readNav() {
+    links = nav ? Array.prototype.slice.call(nav.querySelectorAll('.jh-nav-link')) : [];
+    sections = links.map(function (l) { return { link: l, el: findTarget(l.getAttribute('data-target')) }; }).filter(function (x) { return x.el; });
+  }
+  readNav();
   var ticking = false;
   function markActive() {
     ticking = false;
@@ -178,22 +185,25 @@
 
   // ---- 図の全画面 ------------------------------------------------------------
   var FIGS = '.diagram, .er-diagram, .seq-diagram, .chart, .swimlane, .iso, .compare';
-  document.querySelectorAll('.jh-fig').forEach(function (fig) {
-    if (!fig.querySelector(FIGS)) return;
-    var btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'jh-fig-full';
-    btn.textContent = '全画面';
-    btn.addEventListener('click', function () {
-      var full = document.fullscreenElement === fig || fig.classList.contains('is-full');
-      if (full) {
-        if (document.fullscreenElement) document.exitFullscreen(); else fig.classList.remove('is-full');
-      } else if (fig.requestFullscreen) {
-        fig.requestFullscreen().catch(function () { fig.classList.add('is-full'); });
-      } else fig.classList.add('is-full');
+  function fullButtons(scope) {
+    scope.querySelectorAll('.jh-fig').forEach(function (fig) {
+      if (!fig.querySelector(FIGS) || fig.querySelector('.jh-fig-full')) return;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'jh-fig-full';
+      btn.textContent = '全画面';
+      btn.addEventListener('click', function () {
+        var full = document.fullscreenElement === fig || fig.classList.contains('is-full');
+        if (full) {
+          if (document.fullscreenElement) document.exitFullscreen(); else fig.classList.remove('is-full');
+        } else if (fig.requestFullscreen) {
+          fig.requestFullscreen().catch(function () { fig.classList.add('is-full'); });
+        } else fig.classList.add('is-full');
+      });
+      fig.insertBefore(btn, fig.firstChild);
     });
-    fig.insertBefore(btn, fig.firstChild);
-  });
+  }
+  fullButtons(document);
   function syncFull() {
     document.querySelectorAll('.jh-fig-full').forEach(function (b) {
       var fig = b.parentElement;
@@ -249,6 +259,12 @@
     if (window.JhDiagrams) window.JhDiagrams.audit().forEach(function (d) { add(d.type, d.container, d.message); });
     return out;
   }
-  window.JhDoc = { audit: audit, jump: jump };
+  /** 本文か目次を差し替えたあとに呼ぶ (エディタのプレビュー)。scope は新しく入れた要素の入れ物 */
+  function refresh(scope) {
+    if (scope) { showAssets(scope); fullButtons(scope); }
+    readNav();
+    markActive();
+  }
+  window.JhDoc = { audit: audit, jump: jump, refresh: refresh };
   root.classList.add('jh-ready');
 })();

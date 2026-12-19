@@ -146,10 +146,11 @@
    * 再生バー。説明が 2 つ以上ある図に付ける。自分からは動き出さない
    * run: 再生中かどうか。図を描き直しても続くように、図ごとに 1 つ持って渡す ({} で始める)
    * opt: { count, at() 今の番号 (なければ -1), go(i) 移る (-1 は始める前), text(i) 説明 (読む時間を決める) }
-   * @returns {{ sync(), stop() }} sync: 今の番号が変わったとき、stop: ほかの操作をしたとき
+   * @returns {{ sync(), stop(), list(el) }} sync: 今の番号が変わったとき、stop: ほかの操作をしたとき。
+   *   list: 説明の並び (Notes) を渡すと、今の番号の説明だけを見せる。「一覧」で全部にできる。印刷では全部出す
    */
   function Player(container, run, opt) {
-    if (IS_PRINT || opt.count < 2) return { sync: function () {}, stop: function () {} };
+    if (IS_PRINT || opt.count < 2) return { sync: function () {}, stop: function () {}, list: function () {} };
     var bar = h('div', 'fl-player', container), last = opt.count - 1;
     bar.setAttribute('role', 'group');
     bar.setAttribute('aria-label', '順に再生');
@@ -165,7 +166,7 @@
     icon(prev, 'prev', '前へ'); icon(next, 'next', '次へ');
     var track = h('div', 'fl-track', bar), ticks = [];
     for (var i = 0; i < opt.count; i++) (function (n) { var b = button(track, '', function () { stop(); move(n); }); b.setAttribute('aria-label', (n + 1) + ' 番目へ'); ticks.push(b); })(i);
-    var num = h('span', 'fl-count', bar);
+    var num = h('span', 'fl-count', bar), notes = null, all = null;
     function move(n) { opt.go(Math.max(-1, Math.min(last, n))); sync(); }
     function stop() { run.on = false; clearTimeout(run.timer); sync(); }
     function toggle() {
@@ -197,9 +198,25 @@
       next.disabled = n >= last;
       ticks.forEach(function (b, k) { b.classList.toggle('is-past', k <= n); if (k === n) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
       num.textContent = (n + 1) + ' / ' + opt.count;
+      if (notes) {
+        notes.classList.toggle('is-single', !run.all);
+        notes.classList.toggle('is-before', n < 0);
+        all.setAttribute('aria-pressed', String(!!run.all));
+      }
     }
     sync();
-    return { sync: sync, stop: stop };
+    return {
+      sync: sync, stop: stop,
+      list: function (el) {
+        if (!el) return;
+        notes = el;
+        notes.setAttribute('data-hint', '再生するか、線を押すと、その番号の説明が出ます');
+        all = button(bar, 'fl-all', function () { run.all = !run.all; sync(); });
+        all.textContent = '一覧';
+        all.title = '説明を全部並べる';
+        sync();
+      },
+    };
   }
 
   /** スライドの段を、今の段から by だけ動かす (再生バーと → キーで、同じ段を使う) */

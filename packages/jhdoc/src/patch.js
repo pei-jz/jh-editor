@@ -26,7 +26,7 @@
 //
 // final の文書の中身を変える patch は、bump を伴わなければ拒否する (仕様 16.2)。状態と承認の記録 (meta.status / meta.approvals) と、
 // 頼み (requests) だけは変えてよい。
-import { parseDocument, stringify, isMap, isSeq, isScalar, isPair } from 'yaml';
+import { Document, parseDocument, stringify, visit, isMap, isSeq, isScalar, isPair } from 'yaml';
 import { parseSource } from './load.js';
 import { validate } from './validate.js';
 import { diffDocs, diffSummary } from './diff.js';
@@ -228,9 +228,23 @@ function itemSpan(src, node) {
   return { start, end, indent: dash };
 }
 
+const ONE_LINE = new Set(['columns', 'labels', 'values']);
+/** 値を YAML にする。表の行と、列・項目の名前・数値の並びは、手で書くときと同じく 1 行 ([a, b, 1]) にする */
+function yamlOf(value) {
+  const doc = new Document(value);
+  visit(doc, {
+    Seq(key, node, path) {
+      const up = path[path.length - 1];
+      const row = isSeq(up) || (isPair(up) && isScalar(up.key) && ONE_LINE.has(up.key.value));
+      if (row && node.items.length && node.items.every((x) => isScalar(x) && !String(x.value ?? '').includes('\n')) && JSON.stringify(node.toJSON()).length <= 120) node.flow = true;
+    },
+  });
+  return doc.toString(STRINGIFY).replace(/\n$/, '');
+}
+
 /** ブロックを、'-' の位置 indent の列の要素として書く */
 function blockText(block, indent) {
-  const lines = stringify(block, STRINGIFY).replace(/\n$/, '').split('\n');
+  const lines = yamlOf(block).split('\n');
   return lines.map((l, i) => spaces(indent) + (i === 0 ? '- ' : '  ') + l).join('\n') + '\n';
 }
 
@@ -239,7 +253,7 @@ function valueText(value, keyIndent) {
   if (value !== null && typeof value === 'object') {
     if (Array.isArray(value) && !value.length) return ' []';
     if (!Array.isArray(value) && !Object.keys(value).length) return ' {}';
-    const body = stringify(value, STRINGIFY).replace(/\n$/, '');
+    const body = yamlOf(value);
     return '\n' + body.split('\n').map((l) => spaces(keyIndent + 2) + l).join('\n');
   }
   const s = stringify(value, STRINGIFY).replace(/\n$/, '');
@@ -420,6 +434,14 @@ function spliceYaml(src, op, slots, expected) {
       parentMap = p.node;
       seq = parentMap.get(op.slot || 'children', true);
     } else seq = d2.contents.get('body', true);
+    // 空の列 (body: [] / children: []) は、行ごとに書く形に変える。[ ] のままだと、中身が全部 1 行に並ぶ
+    if (isSeq(seq) && !seq.items.length && seq.range && !(parentMap && parentMap.flow) && /^\[\s*\]$/.test(text.slice(seq.range[0], seq.range[1]))) {
+      const line = text.slice(lineStart(text, seq.range[0]), seq.range[0]);
+      const end = lineEndAfter(text, seq.range[1] - 1), rest = text.slice(seq.range[1], end).trim();
+      if (!rest && /^\s*(?:- )?\w+:\s*$/.test(line)) {
+        return text.slice(0, seq.range[0]).replace(/[ \t]+$/, '') + '\n' + render(line.search(/\w/) + 2) + text.slice(end);
+      }
+    }
     if (seq && (!isSeq(seq) || seq.flow)) return null;
     const items = seq ? seq.items.filter(isMap) : [];
     let index = items.length;

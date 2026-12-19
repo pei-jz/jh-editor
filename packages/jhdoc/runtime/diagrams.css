@@ -98,6 +98,15 @@
 .fl-track button::after { content: ""; position: absolute; inset: calc(50% - .15em) 0; border-radius: .15em; background: var(--border); }
 .fl-track button:hover::after { background: color-mix(in srgb, var(--accent) 45%, var(--border)); }
 .fl-track button.is-past::after { background: var(--accent); }
+/* 再生バーのある図は、今の番号の説明だけを見せる。全部を同じ所に重ねておき、送っても下の文が動かないようにする */
+.fl-player .fl-all { width: auto; height: auto; padding: .25em .8em; font-size: .9em; }
+.fl-player .fl-all[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+@media not print {
+  .fl-list.is-single { grid-template-columns: 1fr; }
+  .fl-list.is-single > li { grid-area: 1 / 1; }
+  .fl-list.is-single > li:not(.is-on) { visibility: hidden; }
+  .fl-list.is-single.is-before::before { content: attr(data-hint); grid-area: 1 / 1; padding: .25em .45em; line-height: 1.5; color: var(--muted); }
+}
 .fl-count { font-size: .9em; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
 .jh-doc :is(.fl-list, .fl-picks, .fl-crumbs, .fl-player) { font-size: .92em; }
 @media (max-width: 560px) { .fl-list { grid-template-columns: 1fr; } }

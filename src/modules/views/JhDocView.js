@@ -6,7 +6,7 @@ import { iconEl } from '../ui/Icons.js';
 import { isAtSavedState } from '../utils/DirtyState.js';
 import { recordSourceEdit, undoSourceEdit } from '../utils/SourceHistory.js';
 import {
-    forgetDirs, buildDoc, blockRanges, problemRange, problemText, findBlock, fieldValue, minimalChange, applyOps, headVersion, loadEngine, blockSlots, blockPlace, moveOp, partChoices, newBlockFor, themeChoices, partDefaultChoices, customThemeText, customPartText, localDate, buildExport, exportPath, exportState, mergeHtmlEdits,
+    forgetDirs, buildDoc, blockRanges, problemRange, problemText, findBlock, fieldValue, minimalChange, applyOps, headVersion, loadEngine, blockSlots, blockPlace, moveOp, partChoices, newBlockFor, themeChoices, partDefaultChoices, customThemeText, customPartText, localDate, buildExport, exportPath, exportState, mergeHtmlEdits, listBlueprintsFor, newDocText,
 } from '../utils/JhDocHost.js';
 import { State } from '../core/Store.js';
 import { withFrameKeys } from '../utils/FrameKeys.js';
@@ -14,6 +14,9 @@ import { readMarks, writeMark } from '../utils/JhDocMarks.js';
 import { withBridge, BRIDGE_TAG } from '../utils/JhDocBridge.js';
 import { hasDataPanel, itemShapes, itemList, itemOp, figureLabel, freshCopy, remapAccentRows, emptyTextOps } from '../utils/JhDocData.js';
 import { renderDataPanel } from '../ui/JhDocDataPanel.js';
+import { writeOps, turnOps, indentOps, joinOps, pasteOps, cellsOps, parseFigure, TURNABLE } from '../utils/JhDocWrite.js';
+import { patchOf } from '../utils/JhDocPatch.js';
+import { JHDOC_KINDS, blueprintsOf, fileNameFor, writeRequest } from '../utils/JhDocAuthor.js';
 
 /** クリップボードへ (Tauri の WebView で navigator.clipboard が使えないときはプラグインで) */
 async function copyToClipboard(text) {
@@ -64,6 +67,9 @@ function isCell(block, field) {
  * 画面: 上に操作バー、中央にプレビュー、下に誤り・注意の一覧。
  * - 文字を直す (最初からオン。E で切り替え): 文字をクリックすると原文の値 (インライン記法のまま) で直せる。Enter で確定、Esc で取り消し。
  *   確定すると patchSource の set で原文の該当範囲だけを書き換え、ソース表示の Undo 履歴に積む
+ * - 空白を押すと、その場所から続けて書ける (utils/JhDocWriter.frame.js)。# や - は見出しや箇条書きになり、/ か Ctrl+Space で部品を選ぶ。
+ *   書いた 1 行ごとに原文を書き換え、変わったブロックだけを枠に差し込む (書いている途中の行を消さないため)
+ * - 「AI と書く」: 保存してから、そのファイルに書く依頼を J.H AI Agent の入力欄に渡す
  * - 文字を直すモードでブロックにマウスを載せると取っ手が出る: 上へ・下へ・後ろに足す (部品を選ぶ)・AI に頼む・消す
  * - 「頼み」: AI (と人) への頼み (文書の requests) の一覧。ブロックへ飛ぶ・済みにする・消す
  * - 「見た目」: テーマ・スタイルの選択肢・部品ごとの既定を選ぶ (文書の theme に書く)。自作テーマ・自作部品のファイルを作る
@@ -77,6 +83,14 @@ const plainQuote = (s) => String(s).replace(/\*\*|`|~~/g, '');
 /** 長い文は先頭だけ見せる */
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
+/** 部品の一覧で探せる、ほかの言い方 (変換する前の読みでも見つかるように) */
+const ALSO = {
+    text: 'text ぶん テキスト 文章', section: 'heading みだし 見出し しょう せつ', list: 'かじょうがき りすと リスト', num: 'ばんごう 番号', check: 'todo ちぇっく', callout: 'ちゅうい 補足 メモ',
+    code: 'こーど こまんど', table: 'table ひょう 表 てーぶる', diagram: 'figure ず 構成図 つながり', step: 'procedure てじゅん ステップ', chart: 'ぐらふ 棒 折れ線', stats: 'すうじ 数値', flow: 'ながれ',
+    swimlane: 'ぎょうむ 担当', 'seq-diagram': 'しーけんす シーケンス', 'er-diagram': 'ER テーブル定義', timeline: 'ねんぴょう よてい スケジュール', layers: 'そう 階層', image: 'がぞう 写真', columns: 'だんぐみ 列',
+    card: 'かーど', compare: 'ひかく', tabs: 'たぶ', more: 'おりたたみ 詳細', group: 'まとめ', vars: 'へんすう 変数', glossary: 'ようご', keypoints: 'ようてん', toc: 'もくじ', 'revision-history': 'かいてい', markdown: 'まーくだうん',
+};
+
 export class JhDocView extends BaseView {
     constructor(container, options = {}) {
         super(container);
@@ -85,8 +99,18 @@ export class JhDocView extends BaseView {
         this.frame = null;
         this.result = null;
         this._seq = 0;
+        this._reset();
         this._onMessage = this._onMessage.bind(this);
         this._onSaved = (ev) => { if (this.file && ev.detail && ev.detail.path === this.file.path) this._checkExport(); };
+    }
+
+    /** 続けて書く操作の状態 (枠を読み直すたびに初めから) */
+    _reset() {
+        this._shown = null;         // 枠に出している HTML
+        this._busy = false;         // 枠の中で書いている最中か
+        this._reloadDue = false;    // 差し込んだだけでは動かない部品がある。書き終えたら読み直す
+        this._done = [];            // 済んだ操作。次に差し込むときに枠へ返す
+        this._touched = new Set();  // 枠の中で文字を直したブロック
     }
 
     render(content, file) {
@@ -141,6 +165,9 @@ export class JhDocView extends BaseView {
         this.requestsBtn = this._button(t('Requests'), 'sparkles', () => this._openRequests(this.requestsPanel.hidden),
             t('Requests to AI left in this document (not shown in the output)'));
 
+        this.aiBtn = this._button(t('Write with AI'), 'ai', () => this._askToWrite(),
+            t('Save this document and hand it to the AI with what to write'));
+
         this.lookBtn = this._button(t('Look'), 'settings', () => this._openLook(this.lookPanel.hidden),
             t('Theme, style options, part defaults and custom parts'));
 
@@ -151,7 +178,7 @@ export class JhDocView extends BaseView {
             s.setAttribute('aria-hidden', 'true');
             return s;
         };
-        head.append(this.statusBtn, sep(), undoBtn, redoBtn, sep(), this.editBtn, this.requestsBtn, this.lookBtn, this.compareBtn, sep(), this.exportBtn, sourceBtn);
+        head.append(this.statusBtn, sep(), undoBtn, redoBtn, sep(), this.editBtn, this.aiBtn, this.requestsBtn, this.lookBtn, this.compareBtn, sep(), this.exportBtn, sourceBtn);
 
         this.banner = document.createElement('div');
         this.banner.className = 'jhdoc-view-banner';
@@ -321,13 +348,14 @@ export class JhDocView extends BaseView {
         }
         let r;
         try {
-            r = await buildDoc(src, file.path || file.name || null, { previous });
+            r = await buildDoc(src, file.path || file.name || null, { previous, allParts: true });
         } catch (err) {
             console.error('JhDocView: render failed', err);
             r = { doc: null, html: null, errors: [{ code: 'engine', message: String((err && err.message) || err) }], warnings: [], diff: null };
         }
         if (seq !== this._seq || !this.frame) return;
         this.result = { ...r, src };
+        this._drawn = seq;
         this._showResult();
     }
 
@@ -361,8 +389,9 @@ export class JhDocView extends BaseView {
             this.banner.hidden = true;
             this.placeholder.hidden = true;
             this._lastHtml = r.html;
-            this._load(r.html);
+            if (!this._patch(r.html)) this._load(r.html);
         } else {
+            this._flush();
             // 誤りがある間は、前に描けた内容を残す (打っている途中で画面が消えないように)
             this.banner.hidden = false;
             this.banner.textContent = this._lastHtml
@@ -377,9 +406,36 @@ export class JhDocView extends BaseView {
         if (!this.dataPanel.hidden) this._renderData();
     }
 
+    /**
+     * 変わったブロックだけを枠に差し込む。読み直しが要るとき (テーマ・スライド・比較の表示など) は false。
+     * 書いている最中は、動かすのに読み直しが要る部品が入っても差し込んでおき、書き終えてから読み直す
+     */
+    _patch(html) {
+        if (!this.ready || !this._shown || this.state.compare || this._comparing) return false;
+        const patch = patchOf(this._shown, html, this._touched);
+        if (!patch || (patch.live && !this._busy)) return false;
+        this._reloadDue = this._reloadDue || patch.live;
+        this._shown = html;
+        this._flush(patch);
+        this._postRequests();
+        if (this._pendingHighlight) { this._post({ type: 'highlight', id: this._pendingHighlight }); this._pendingHighlight = null; }
+        return true;
+    }
+
+    /** 済んだ操作を枠に返す。枠は、待っていた行を片付けて次へ進む */
+    _flush(patch = null) {
+        if (!patch && !this._done.length) return;
+        this._post({ type: 'patch', patch, done: this._done });
+        this._done = [];
+        this._touched.clear();
+    }
+
     _load(html) {
         if (!this.frame) return;
         this.ready = false;
+        this._reset();
+        this._shown = html;
+        this._comparing = !!this.state.compare;
         const slides = this.result && this.result.doc && this.result.doc.type === 'slides';
         this.frame.srcdoc = withFrameKeys(withBridge(html, {
             slide: slides ? this.state.slide || 0 : null,
@@ -489,7 +545,9 @@ export class JhDocView extends BaseView {
                     'm.duplicate': t('Duplicate the block'), 'm.copy-block': t('Copy the block'), 'm.paste-block': t('Paste a block below'), 'm.source': t('Show in the source'),
                     'meta.subtitle': t('+ Subtitle'), 'meta.docNo': t('+ Document number'), 'meta.date': t('+ Cover date'), 'meta.author': t('+ Cover author'),
                 });
+                this._post({ type: 'labels', palette: this._palette(), ...this._writeLabels() });
                 this._postRequests();
+                this._beginBlank();
                 if (this._pendingHighlight) { this._post({ type: 'highlight', id: this._pendingHighlight }); this._pendingHighlight = null; }
                 break;
             case 'scroll':
@@ -502,9 +560,30 @@ export class JhDocView extends BaseView {
                 if (d.doc) this._docEditStart(d.doc);
                 else this._editStart(d.id, d.field, this._alias(d.id, d.field));
                 break;
-            case 'edit-commit':
-                if (d.doc) this._docEditCommit(d.doc, d.value);
-                else this._editCommit(d.id, d.field, d.value, this._alias(d.id, d.field));
+            case 'edit-commit': {
+                const alias = d.doc ? null : this._alias(d.id, d.field);
+                this._touched.add(d.doc ? '' : d.id);
+                if (alias) this._touched.add(alias.id);
+                this._queue(d.key, () => (d.doc ? this._docEditCommit(d.doc, d.value) : this._editCommit(d.id, d.field, d.value, alias)));
+                break;
+            }
+            case 'write': case 'join': case 'indent': case 'turn': case 'paste': case 'cells': case 'remove':
+                this._queue(d.key, (doc) => this._write(doc, d));
+                break;
+            case 'figure-preview':
+                this._figurePreview(d.text);
+                break;
+            case 'starter':
+                this._startFrom(d.id);
+                break;
+            case 'ask-write':
+                this._askToWrite();
+                break;
+            case 'busy':
+                this._busy = !!d.on;
+                break;
+            case 'idle':
+                if (this._reloadDue && this._lastHtml && !this._busy) this._load(this._lastHtml);
                 break;
             case 'reveal':
                 this._showSource({ id: d.id });
@@ -513,7 +592,8 @@ export class JhDocView extends BaseView {
                 this._onFrameKey(d);
                 break;
             case 'block-action':
-                if (/^(row|col)-(add|del)$/.test(d.action)) this._tableAction(d.id, d.action, d.cell);
+                if (/^(row|col)-(add|del|above)$/.test(d.action)) this._queue(d.key, () => this._tableAction(d.id, d.action, d.cell, !!d.blank));
+                else if (d.action === 'turn') this._queue(d.key, (doc) => this._write(doc, { type: 'turn', id: d.id, kind: d.kind, depth: d.depth }));
                 else if (d.action === 'move-to') this._moveTo(d.id, d.target, d.pos);
                 else this._blockAction(d.id, d.action);
                 break;
@@ -548,10 +628,258 @@ export class JhDocView extends BaseView {
     _onFrameKey(d) {
         const k = String(d.key || '').toLowerCase();
         if (d.ctrl && d.shift && k === 'e') this._showSource();
-        else if (d.ctrl && k === 's') this._save();
-        else if (d.ctrl && k === 'z') { if (d.shift) this.redo(); else this.undo(); }
-        else if (d.ctrl && k === 'y') this.redo();
+        // 書いた行を原文に入れ終えてから
+        else if (d.ctrl && k === 's') this._queue(null, () => this._save());
+        else if (d.ctrl && k === 'z') this._queue(null, () => (d.shift ? this.redo() : this.undo()));
+        else if (d.ctrl && k === 'y') this._queue(null, () => this.redo());
         else if (!d.ctrl && k === 'e') this._setEdit(!this.state.edit);
+    }
+
+    // -----------------------------------------------------------------
+    // 続けて書く (枠の中は utils/JhDocWriter.frame.js、JH Doc の形にするのは utils/JhDocWrite.js)
+    // -----------------------------------------------------------------
+
+    /**
+     * 枠からの書き換えを、届いた順に 1 つずつ当てる。fn には、その時点の原文を読んだ文書を渡す
+     * (前の行を当てたあとの形。描き直しはまだ済んでいないことがある)。
+     * key があれば、描き直したものと一緒に結果を枠へ返す。返すまで、枠は次の操作の場所を決められない
+     */
+    _queue(key, fn) {
+        const run = async () => {
+            if (!this.frame) return;
+            const before = this.file.content, seq = this._seq;
+            let r = null;
+            try {
+                const { engine } = await loadEngine();
+                const doc = engine.parseSource(this.file.content || '');
+                if (this.result) this.result = { ...this.result, doc };
+                r = await fn(doc);
+            } catch (err) { console.error('JhDocView: write failed', err); }
+            if (!key || !this.frame) return;
+            const ok = this.file.content !== before;
+            this._done.push({ key, ok: ok || !!(r && r.ok), ...(r || {}) });
+            // 描き直しの途中なら、その中で返る。まだ・もう済んだなら、返すために描き直す
+            if (this._seq === seq || this._drawn === this._seq) this._rebuild();
+        };
+        this._writing = (this._writing || Promise.resolve()).then(run, run);
+        return this._writing;
+    }
+
+    /** 書いた行・つなぐ・段・種類の変更・貼り付けを、原文に当てる。@returns 次の行の場所と、直し始める欄 */
+    async _write(doc, d) {
+        const { catalog: builtin } = await loadEngine();
+        const catalog = (this.result && this.result.catalog) || builtin;
+        const slots = blockSlots(catalog);
+        const place = this._resolvePlace(d.place);
+        let r = null;
+        if (d.type === 'join') r = joinOps(doc, d.to, String(d.value || ''), d.from || null);
+        else if (d.type === 'indent') r = indentOps(doc, d.id, d.field, d.dir);
+        else if (d.type === 'paste') r = pasteOps(doc, slots, place, d.text);
+        else if (d.type === 'remove') r = findBlock(doc, d.id) ? { ops: [{ op: 'delete', id: d.id }] } : null;
+        else if (d.type === 'cells') r = cellsOps(doc, d.id, d.field, d.text);
+        else if (d.type === 'turn') {
+            const ops = turnOps(doc, slots, d.id, d.kind, d.depth);
+            r = ops ? { ops } : null;
+            if (!ops && window.showToast) window.showToast(t('This block cannot be changed to that.'));
+        } else {
+            const block = d.part ? await newBlockFor(d.part, doc, catalog) : null;
+            r = writeOps(doc, slots, { place, kind: d.kind, value: d.value, depth: d.depth, indent: d.indent, lang: d.lang, block });
+            if (d.replace && r && findBlock(doc, d.replace)) {
+                // 同じ場所のブロックどうしの入れ替えは、id を保つ (ほかの所からの参照が切れないように)
+                const one = r.ops.length === 1 && r.ops[0].op === 'insert' && r.ops[0].block.part !== 'section' ? r.ops[0].block : null;
+                if (one) {
+                    const old = one.id, rename = (v) => JSON.parse(JSON.stringify(v || null).split(`"${old}"`).join(`"${d.replace}"`));
+                    r = { ...r, ops: [{ op: 'replace', id: d.replace, block: { ...one, id: d.replace } }], id: d.replace, next: rename(r.next), after: rename(r.after), focus: rename(r.focus) };
+                } else r.ops.push({ op: 'delete', id: d.replace });
+            }
+            if (d.part && r) this._pendingHighlight = r.id;
+        }
+        if (!r) return d.type === 'join' || d.type === 'indent' ? { ok: true } : null;
+        if (r.ops.length && !await this._applyOps(r.ops)) { this._pendingHighlight = null; return null; }
+        const out = { ok: true, id: r.id, next: r.next, after: r.after, focus: r.focus || null, ...(d.type === 'paste' ? { open: r.after } : {}) };
+        if (d.key) (this._places = this._places || new Map()).set(d.key, out);
+        return out;
+    }
+
+    /** 前の行 (まだ枠に id が返っていない) を指す場所を、本当の場所にする */
+    _resolvePlace(place) {
+        const ref = place && place.ref && this._places && this._places.get(place.ref);
+        if (!place || !place.ref) return place || {};
+        return (ref && (place.mode === 'next' ? ref.next : ref.after)) || {};
+    }
+
+    /** 図を文字で書いている間の見本 */
+    async _figurePreview(text) {
+        const n = this._figSeq = (this._figSeq || 0) + 1;
+        const fig = parseFigure(text);
+        let html = '';
+        if (fig) {
+            const { stringify } = await import('yaml');
+            const cur = (this.result && this.result.doc) || {};
+            const r = await buildDoc(stringify({ jhdoc: 1, type: 'document', catalog: 1, meta: { title: '-' }, theme: cur.theme || { base: 'default' }, body: [{ id: 'preview', part: 'diagram', ...fig }] }), this.file.path || null);
+            if (r.html) {
+                const el = new DOMParser().parseFromString(r.html, 'text/html').querySelector('[data-jh-id="preview"]');
+                // 見本の中は直せない
+                html = el ? el.outerHTML.replace(/ data-jh-(?:id|part|field)="[^"]*"/g, '') : '';
+            }
+        }
+        if (n === this._figSeq) this._post({ type: 'preview', html });
+    }
+
+    /** / と Ctrl+Space の一覧。使いどころでまとめる。kind はその場で書ける種類、part は見本を入れる部品 */
+    _palette() {
+        const doc = this.result && this.result.doc, catalog = this.result && this.result.catalog;
+        if (!doc || !catalog || doc.type !== 'document') return '[]';
+        const groups = [
+            [t('Basics'), [
+                { kind: 'text', icon: 'file-text', name: t('Paragraph') },
+                { kind: 'section', depth: 1, icon: 'flag', name: t('Chapter'), use: t('The content below goes into it'), mark: '#' },
+                { kind: 'section', depth: 2, icon: 'tag', name: t('Subsection'), use: t('A heading inside a chapter'), mark: '##' },
+                { kind: 'list', icon: 'list', name: t('Bulleted list'), mark: '-' }, { kind: 'num', icon: 'list', name: t('Numbered list'), mark: '1.' },
+                { kind: 'check', icon: 'check-circle', name: t('Checklist'), mark: '[]' }, { kind: 'callout', icon: 'warning', name: t('Caution'), use: t('What must not be missed'), mark: '>' },
+                { kind: 'code', icon: 'command', name: t('Code or command'), mark: '```' },
+            ]],
+            [t('Numbers and tables'), [{ kind: 'table', icon: 'file-table', name: t('Table') }, ['chart', 'layout-columns', t('Chart')], ['stats', 'coin', t('Big numbers')], ['glossary', 'search', t('Glossary')]]],
+            [t('Flows and figures'), [
+                { kind: 'diagram', icon: 'branch', name: t('Figure'), use: t('Write it as: A -> B: label') }, ['flow', 'play', t('Flow in a row')], ['swimlane', 'layout-rows', t('Work flow by role')],
+                ['seq-diagram', 'swap', t('Sequence')], ['er-diagram', 'link', t('Table relations')], ['timeline', 'clock', t('Timeline')], ['layers', 'layers', t('Layers')], ['image', 'file-plus', t('Image')],
+            ]],
+            [t('Side by side'), [['columns', 'layout-columns', t('Columns')], ['card', 'copy', t('Card')], ['compare', 'swap', t('Before and after')], ['tabs', 'layout-rows', t('Tabs')], ['more', 'plus', t('Collapsible')], ['group', 'copy', t('Group')]]],
+            [t('Work'), [{ kind: 'step', icon: 'tool', name: t('Procedure steps'), use: t('One action per step') }, ['vars', 'pencil', t('Values to fill in')]]],
+            [t('Document frame'), [['keypoints', 'lightbulb', t('Key points')], ['toc', 'scroll', t('Contents')], ['revision-history', 'commit', t('Revision history')]]],
+            [t('Free blocks'), [['markdown', 'file-code', 'Markdown'], ['html', 'file-globe', 'HTML']]],
+        ];
+        const rules = (catalog.types && catalog.types.document) || {};
+        const hasAssets = !!(doc.assets && Object.keys(doc.assets).length);
+        const usable = (p) => p && !(rules.forbid || []).includes(p.name) && !p.topOnly && !p.parents && (hasAssets || p.name !== 'image');
+        const useOf = (p) => String((p.guide && p.guide.use) || '').split('。')[0];
+        const out = [];
+        for (const [group, items] of groups) {
+            for (const it of items) {
+                if (!Array.isArray(it)) { out.push({ group, ...it }); continue; }
+                const p = catalog.parts.get(it[0]);
+                if (usable(p)) out.push({ group, part: it[0], icon: it[1], name: it[2], use: useOf(p) });
+            }
+        }
+        // ここに並べていない部品 (足した部品・自作部品) も選べるようにする
+        const known = new Set([...out.map((x) => x.part), 'section', 'text', 'list', 'checklist', 'callout', 'code', 'table', 'diagram', 'procedure', 'placeholder']);
+        for (const p of catalog.parts.values()) {
+            if (known.has(p.name) || !usable(p)) continue;
+            out.push({ group: p.custom ? t('Custom parts') : t('Other'), part: p.name, icon: 'bolt', name: p.custom ? p.label || p.name : p.name, use: useOf(p) });
+        }
+        return JSON.stringify(out.map((c) => ({ ...c, also: ALSO[c.part || c.kind] || '' })));
+    }
+
+    _writeLabels() {
+        const names = { text: t('Paragraph'), list: t('Bulleted list'), num: t('Numbered list'), check: t('Checklist'), callout: t('Caution'), code: t('Code or command'), table: t('Table'), diagram: t('Figure'), section: t('Chapter'), step: t('Procedure steps') };
+        return {
+            ...Object.fromEntries(Object.entries(names).map(([k, v]) => [`k.${k}`, v])),
+            'h.text': t('Write, or press / for parts'), 'h.section': t('Heading'), 'h.code': t('Code. Ctrl+Enter to finish'), 'h.diagram': t('Screen -> API: send (one arrow per line, Ctrl+Enter to finish)'),
+            'pal.none': t('No part matches'), 'pal.keys': t('↑↓ choose · Enter insert · Esc close'), 'ph.write': t('Write as {kind}', { kind: '{kind}' }), 'write.failed': t('This line could not be written. Click to edit it again.'),
+            'm.turn': t('Change to'), turnable: TURNABLE.join(','),
+            starter: this._starterText || '',
+        };
+    }
+
+    // -----------------------------------------------------------------
+    // 白紙の始め方・AI と書く
+    // -----------------------------------------------------------------
+
+    /** 白紙なら、ひな形と AI の案内を出し、初めて開いたときは題から書き始める */
+    async _beginBlank() {
+        const doc = this.result && this.result.doc;
+        if (!doc || doc.type !== 'document' || (Array.isArray(doc.body) && doc.body.length)) return;
+        if (!this._starterText) {
+            const all = await listBlueprintsFor(this._folder());
+            const names = { document: t('Document'), work: t('Procedure / checklist'), slides: t('Slides') };
+            this._blueprints = all;
+            this._starterText = JSON.stringify({
+                note: t('Start writing, or pick a structure. This disappears once there is content.'),
+                groups: JHDOC_KINDS.map((k) => ({ name: names[k.id], items: blueprintsOf(k.id, all).map((b) => ({ id: b.id, label: b.label, use: b.use })) })),
+                ai: t('Write with AI'),
+            });
+            this._post({ type: 'labels', starter: this._starterText });
+        }
+        if (!this.state.begun && !this.file.path) {
+            this.state.begun = true;
+            this.focus();
+            this._post({ type: 'begin' });
+        }
+    }
+
+    _folder() {
+        const p = this.file && this.file.path;
+        return p ? String(p).replace(/[\\/][^\\/]*$/, '') : State.currentDir || null;
+    }
+
+    /** 白紙に、ひな形の構成を入れる (書いてある題は残す) */
+    async _startFrom(id) {
+        const bp = (this._blueprints || []).find((b) => b.id === id);
+        if (!bp) return;
+        const meta = (this.result && this.result.doc && this.result.doc.meta) || {};
+        const title = meta.title && meta.title !== t('Untitled') ? meta.title : bp.label;
+        const before = this.file.content || '';
+        const text = await newDocText(bp, { title });
+        if ((this.file.content || '') !== before) return;
+        this._commit(minimalChange(before, text));
+        this._nameAfter(title);
+    }
+
+    /** まだ保存していない文書は、題をファイル名にする */
+    _nameAfter(title) {
+        const name = fileNameFor(title);
+        if (!name || this.file.path || !/\.jhdoc$/i.test(this.file.name || '')) return;
+        this.file.name = name;
+        if (this.options.renderTabs) this.options.renderTabs();
+    }
+
+    /** AI と書く: 保存してから、このファイルに書く依頼を渡す (書く場所がないと、AI は書けない) */
+    async _askToWrite() {
+        const [{ showDialog }, { aiEnabled }, { aiClientBundled }] = await Promise.all([import('../ui/Dialog.js'), import('../utils/AiPrefs.js'), import('../ai/AgentConnection.js')]);
+        const canAsk = aiEnabled() && aiClientBundled;
+        const wrap = document.createElement('div');
+        wrap.className = 'jhdoc-ask';
+        const area = document.createElement('textarea');
+        area.className = 'app-dialog-input jhdoc-ask-text';
+        area.rows = 6;
+        area.placeholder = t('e.g. The release procedure of jh-editor, from the build to checking the published page. Include how to go back when it fails.');
+        const note = document.createElement('div');
+        note.className = 'jhdoc-ask-note';
+        note.textContent = this.file.path ? t('The AI writes into {name}. It is saved first.', { name: this.file.path }) : t('The AI writes into this document, so it is saved first. You choose where.');
+        wrap.append(area, note);
+        area.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return;
+            e.preventDefault();
+            const ok = area.closest('.app-dialog') && area.closest('.app-dialog').querySelector('.app-dialog-btn.primary');
+            if (ok) ok.click();
+        });
+        const buttons = [{ label: t('Cancel'), value: null, cancel: true }, { label: t('Copy the request'), value: 'copy', primary: !canAsk }];
+        if (canAsk) buttons.push({ label: t('Open in J.H AI Agent'), value: 'agent', primary: true });
+        const how = await showDialog({ title: t('What should it say?'), message: '', content: wrap, width: 'min(640px, 92vw)', buttons });
+        const request = String(area.value || '').trim();
+        if (!how || !request || !this.file) return;
+        if (!await this._saved()) return;
+        const doc = this.result && this.result.doc;
+        const prompt = writeRequest({ path: this.file.path, request, blank: !(doc && Array.isArray(doc.body) && doc.body.length) });
+        const toast = (text) => { if (window.showToast) window.showToast(text); };
+        if (how === 'agent') {
+            try {
+                const { default: AIAgent } = await import('../ai/AIAgent.js');
+                if (await AIAgent.openInAgent({ prompt, workspace: this._folder() })) { toast(t('The request is in J.H AI Agent. Send it from there.')); return; }
+            } catch (err) { console.error('JhDocView: agent', err); }
+        }
+        try {
+            await copyToClipboard(prompt);
+            toast(how === 'agent' ? t('J.H AI Agent did not open, so the request was copied instead.') : t('Copied. Paste it into Claude or another AI that has the jhdoc MCP.'));
+        } catch (_) { toast(t('Could not copy to the clipboard.')); }
+    }
+
+    /** 書きかけの行まで入れて保存する。保存先を選ばずに閉じたら false */
+    async _saved() {
+        await (this._writing || Promise.resolve());
+        if (this.file.path && !this.file.isDirty) return true;
+        await this._save();
+        return !!this.file.path && !this.file.isDirty;
     }
 
     // -----------------------------------------------------------------
@@ -859,9 +1187,9 @@ export class JhDocView extends BaseView {
 
     /**
      * 表の行・列を足す・消す。cell はマウスを載せていたセルの欄 (rows.行.列 / columns.列 / columns.列.label)。
-     * セルを指していなければ、行は最後に、列は右端に足す
+     * セルを指していなければ、行は最後に、列は右端に足す。row-above は上に足す。blank なら、足した列の名前を空にする (すぐ書くため)
      */
-    async _tableAction(id, action, cell) {
+    async _tableAction(id, action, cell, blank = false) {
         const block = findBlock((this.result && this.result.doc) || {}, id);
         if (!block || block.part !== 'table') return;
         const m = /^rows\.(\d+)\.(\d+)$/.exec(cell || '') || null;
@@ -872,8 +1200,8 @@ export class JhDocView extends BaseView {
         const col = m ? Number(m[2]) : h ? Number(h[1]) : cols.length - 1;
         const ops = [];
         let accent = Array.isArray(block.accentRows) ? block.accentRows.slice() : null;
-        if (action === 'row-add') {
-            const at = m ? row + 1 : (h ? 0 : rows.length);
+        if (action === 'row-add' || action === 'row-above') {
+            const at = action === 'row-above' ? Math.max(0, row) : m ? row + 1 : (h ? 0 : rows.length);
             rows.splice(at, 0, cols.map(() => ''));
             if (accent) accent = accent.map((n) => (n > at ? n + 1 : n));
         } else if (action === 'row-del') {
@@ -882,7 +1210,7 @@ export class JhDocView extends BaseView {
             if (accent) accent = accent.filter((n) => n !== row + 1).map((n) => (n > row + 1 ? n - 1 : n));
         } else if (action === 'col-add') {
             const at = col + 1;
-            const label = t('New column');
+            const label = blank ? '' : t('New column');
             cols.splice(at, 0, typeof cols[0] === 'string' || !cols.length ? label : { label });
             rows.forEach((r) => r.splice(at, 0, ''));
         } else if (action === 'col-del') {
@@ -1352,9 +1680,11 @@ export class JhDocView extends BaseView {
         const doc = this.result && this.result.doc;
         const old = doc ? fieldValue(doc, path) : undefined;
         if (old == null && value === '') { this._rebuild(); return; }
+        if (path === 'meta.title' && !value.trim()) { this._rebuild(); return; } // 題は空にできない。元の題に戻す
         // 空にしたら、そのキーを消す (作成者・副題など書かなくてよい値)。題のように必要な値は検証が止める
         // 当たらなかったら (検証の誤りなど)、直す前の表示に戻す
         if (!await this._applyOps([{ op: 'set-doc', path, value: value === '' ? null : value }])) this._rebuild();
+        else if (path === 'meta.title') this._nameAfter(value);
     }
 
     /** 原文の書き換えを Undo 履歴に積み、バッファともう一方のペインに反映して描き直す */

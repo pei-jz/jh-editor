@@ -238,6 +238,17 @@ describe('再生と状態の変化', () => {
     button(q, '次へ').click(); button(q, '次へ').click();
     expect([...q.querySelectorAll('.seq-msg')].map((g) => g.classList.contains('is-focus'))).toEqual([false, true]);
   });
+
+  it('説明は今の番号だけを見せ、「一覧」で全部並べる。描き直しても選んだほうを保つ', () => {
+    const el = run(data), list = el.querySelector('.fl-list'), all = el.querySelector('.fl-all');
+    expect([list.classList.contains('is-single'), list.classList.contains('is-before')]).toEqual([true, true]);
+    button(el, '次へ').click();
+    expect(list.classList.contains('is-before')).toBe(false);
+    expect([...list.querySelectorAll('li.is-on')]).toHaveLength(1);
+    expect(list.querySelectorAll('li')).toHaveLength(steps.length); // 印刷と読み上げのために、全部は残す
+    all.click();
+    expect([list.classList.contains('is-single'), all.getAttribute('aria-pressed')]).toEqual([false, 'true']);
+  });
   it('状態の変化が指す箱を調べる', () => {
     const bad = (set, more = {}) => errors({ ...data, ...more, steps: [{ text: 'x', set }] });
     expect(bad({ zzz: { state: 'x' } })).toContain('set の箱がありません: zzz');

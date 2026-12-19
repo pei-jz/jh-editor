@@ -36,7 +36,7 @@ afterEach(() => {
     views = []; doms = []; document.body.innerHTML = '';
 });
 
-/** sandbox の枠の代わり。srcdoc を入れるたびに中身を開き直す */
+/** sandbox の枠の代わり。srcdoc を入れるたびに中身を開き直す。loads は描き直した回数 (読み直しと、変わったブロックの差し込み) */
 function fakeFrame(view) {
     const frame = { style: {}, contentWindow: null, loads: 0, dom: null };
     Object.defineProperty(frame, 'srcdoc', {
@@ -48,6 +48,7 @@ function fakeFrame(view) {
                     const ev = new w.Event('message');
                     Object.defineProperties(ev, { data: { value: JSON.parse(JSON.stringify(data)) }, source: { value: w.parent } });
                     w.dispatchEvent(ev);
+                    if (data.type === 'patch' && data.patch) frame.loads++;
                 },
             };
             frame.contentWindow = win;
@@ -96,6 +97,7 @@ async function retype(view, sel, value, key = 'Enter') {
     expect(el.hasAttribute('data-jh-host-editing'), '直し始めていること').toBe(true);
     const shown = el.textContent;
     el.textContent = value;
+    w.getSelection().selectAllChildren(el); w.getSelection().collapseToEnd(); // 打ったあとのカーソルは終わりにある
     el.dispatchEvent(new w.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
     if (key === 'Enter') await loaded(view, n + 1);
     return shown;

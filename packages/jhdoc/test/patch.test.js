@@ -250,3 +250,11 @@ body:
     expect(r.text).toContain('      - [b, null, "", y]');
   });
 });
+
+it('空の並び (body: [] / children: []) に足すと、行ごとの書き方になる', () => {
+  const head = 'jhdoc: 1\ntype: document\ncatalog: 1\nmeta: { title: 題 }\n';
+  const a = patchSource(`${head}body: []\nrequests: []\n`, [
+    { op: 'insert', block: { id: 's', part: 'section', title: '章', children: [] } }, { op: 'insert', block: { id: 't', part: 'text', text: '文' }, parent: 's' },
+  ].map((x) => JSON.parse(JSON.stringify(x))), catalog);
+  expect(a.text).toBe(`${head}body:\n  - id: s\n    part: section\n    title: 章\n    children:\n      - id: t\n        part: text\n        text: 文\nrequests: []\n`);
+});

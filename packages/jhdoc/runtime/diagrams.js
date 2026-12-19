@@ -86,8 +86,8 @@
   // ------------------------------------------------------------------
   // 初期化 (エンジンがステップを数える前に、目印を作っておく)
   // ------------------------------------------------------------------
-  function each(selector, draw) {
-    document.querySelectorAll(selector).forEach(function (el) {
+  function each(root, selector, draw) {
+    root.querySelectorAll(selector).forEach(function (el) {
       try {
         if (selector === '.compare') { draw(el); return; }
         var data = kit.readData(el);
@@ -98,11 +98,15 @@
       }
     });
   }
-  each('.diagram', window.JhFigures.diagram);
-  each('.er-diagram', window.JhFigures.er);
-  each('.seq-diagram', window.JhFigures.seq);
-  each('.chart', function (el, data) { window.JhFigures.chart(el, data, kit); });
-  each('.compare', renderCompare);
+  // 新しく差し込んだ図は、入れ物を渡して描く (エディタのプレビュー)
+  function drawAll(root) {
+    each(root, '.diagram', window.JhFigures.diagram);
+    each(root, '.er-diagram', window.JhFigures.er);
+    each(root, '.seq-diagram', window.JhFigures.seq);
+    each(root, '.chart', function (el, data) { window.JhFigures.chart(el, data, kit); });
+    each(root, '.compare', renderCompare);
+  }
+  drawAll(document);
 
   /**
    * 図の監査。スライドと文書の両方から呼ぶ。{ type, container, message } の並びを返す
@@ -126,7 +130,7 @@
     });
     return out;
   }
-  window.JhDiagrams = { audit: auditFigures };
+  window.JhDiagrams = { audit: auditFigures, draw: drawAll };
   if (Deck && Deck.addAuditor) {
     Deck.addAuditor(function () {
       return auditFigures().map(function (d) {

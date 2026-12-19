@@ -327,14 +327,15 @@ export async function preloadFiles(doc, filePath, store, engine) {
  * 原文を読み、検証し、描画する。
  * @param {string} src 原文
  * @param {string|null} filePath
- * @param {{ previous?: string|null }} [opts] previous: 比べる前の版の原文 (変更点の表示)
+ * @param {{ previous?: string|null, allParts?: boolean }} [opts] previous: 比べる前の版の原文 (変更点の表示)。
+ *   allParts: 使っていない部品の見た目も入れる (新しい部品を、読み直さずに差し込むプレビュー用)
  * @returns {Promise<{ doc: object|null, html: string|null, errors: object[], warnings: object[], diff: object|null }>}
  */
 export function buildDoc(src, filePath, opts = {}) {
     return serial(() => buildDocNow(src, filePath, opts));
 }
 
-async function buildDocNow(src, filePath, { previous = null, sourceText = null, minify = false, sourceName = '' } = {}) {
+async function buildDocNow(src, filePath, { previous = null, sourceText = null, minify = false, sourceName = '', allParts = false } = {}) {
     const { engine, catalog, store } = await loadEngine();
     let doc;
     try {
@@ -358,7 +359,7 @@ async function buildDocNow(src, filePath, { previous = null, sourceText = null, 
         aliases = engine.customAliases(doc, full);
     } catch (_) { /* 自作部品の誤りは検証が知らせる */ }
     try {
-        const r = engine.render(doc, catalog, { baseDir, themeDirs, partDirs, compare: compare || undefined, ...(sourceText != null ? { sourceText } : {}), minify, sourceName });
+        const r = engine.render(doc, catalog, { baseDir, themeDirs, partDirs, compare: compare || undefined, ...(sourceText != null ? { sourceText } : {}), minify, sourceName, allParts });
         return { doc, html: r.html, errors: [], warnings: r.warnings || [], diff: r.diff || null, catalog: full, aliases };
     } catch (e) {
         // 検証の誤り (render は描く前に検証する) と、描画の途中の誤り

@@ -64,7 +64,8 @@ AI からは MCP サーバー (`packages/jhdoc-mcp`) を通して使う。
 - 図の説明は、どの図でも `steps: [{ on, text }]`。番号が付き、図の下に同じ番号の説明が並ぶ
 - 繰り返しは、`diagram` では `groups` の `kind: loop`、`seq-diagram` では繰り返すメッセージの全部に同じ `loop` (条件) を書く。
   どちらも点線の枠と条件の札で描く。`diagram` の戻りの線は枠の内側を通る
-- 順を追う図 (`diagram`・`swimlane` の `steps` が 2 つ以上、`seq-diagram`) には再生バーが付く。自分からは動き出さず、スライドでは → キーと同じ段を動かす
+- 順を追う図 (`diagram`・`swimlane` の `steps` が 2 つ以上、`seq-diagram`) には再生バーが付く。自分からは動き出さず、スライドでは → キーと同じ段を動かす。
+  説明は今の番号の 1 つだけを見せ、「一覧」で全部並べる (印刷ではいつも全部)
 - 状態の変化は `diagram` の `steps[].set` に、その時点で変わる箱だけを書く (`{ 箱の id: { state, tone } }`)。前の状態に重ねて計算するので、どの段へ飛んでも同じ見た目になる。
   紙には最後の状態の図と、「受付済 → 確定」の形の変化を出す
 - MCP の `patch_doc` は、AI が書きがちな似た名前 (`desc`・`detail`・`name`・`data:` など) を決まった名前に直してから書く (`src/tidy.js`)
@@ -144,6 +145,12 @@ jh-editor は `.jhdoc` を JH Doc View (`src/modules/views/JhDocView.js`) で開
 
 - `virtual:jhdoc-bundle`: カタログ・実行部品・テーマ・スキーマ・ひな形の文字と、各部品の `render.js` / `check.js`
 - `virtual:jhdoc-validators`: スキーマの検証関数 (ajv の standalone で前もって作ったコード。eval を使わない)
+
+文書は、プレビューの中で続けて書ける (`src/modules/utils/JhDocWriter.frame.js` が枠の中の操作、`JhDocWrite.js` が書いた行を JH Doc の形にする):
+空白を押すと書き始め、`# ` `- ` `1. ` `[] ` `> ` ` ``` ` は見出しや箇条書きになり、`/` か Ctrl+Space で部品を選ぶ。`#` の下の内容はその章に入り、id は自動で付く。
+書くたびに原文の該当範囲を書き換え、変わったブロックだけを枠に差し込む (`JhDocPatch.js`)。実行部品が要る部品 (チェックリスト・タブなど) が入ったときだけ、書き終えてから枠を読み直す。
+差し込みのために、プレビューの HTML には使っていない部品の見た目も入れる (`render` の `allParts`)。書き出す HTML には入らない。
+表のセルのキーは Markdown 表示の表と同じ (Enter 下・Tab 右・Ctrl+方向 隣・Ctrl+; 右に列・Ctrl+Shift++ 上に行・Ctrl+- 行を消す・Ctrl+Shift+- 列を消す)。
 
 エディタが文字を直す手がかりは、出力の HTML の印: ブロックの中の値は `data-jh-id` + `data-jh-field` (部品の `ctx.el` の `field`)、
 ブロックの外の値 (文書の頭の題・副題・文書番号・日付・作成者、改訂履歴の日付・作成者・内容) は `data-jh-doc` (値の場所。`meta.revisions.0.summary` など)。
