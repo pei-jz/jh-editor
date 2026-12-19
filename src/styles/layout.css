@@ -892,32 +892,70 @@ th {
 }
 
 .welcome-container {
-    text-align: center;
+    box-sizing: border-box;
     max-width: 600px;
     width: 100%;
     padding: 40px;
 }
 
 .welcome-container h1 {
-    font-size: 2.5rem;
-    margin-bottom: 0.5rem;
+    margin: 0 0 6px;
+    padding: 0 12px;
+    font-size: 2rem;
+    font-weight: 600;
     color: var(--primary-color);
 }
 
 .welcome-container .subtitle {
-    font-size: 1.2rem;
-    color: var(--text-color);
-    opacity: 0.8;
-    margin-bottom: 2rem;
+    margin: 0 0 24px;
+    padding: 0 12px;
+    font-size: 0.95rem;
+    color: var(--text-secondary, var(--text-color));
 }
 
+/* Flat: no frames or rules, only soft fills — as in JH Doc's panels. The
+   buttons are styled from #welcome-screen because the themes box every button
+   (`body.theme-* button`). */
 .welcome-actions {
-    margin-bottom: 3rem;
+    margin-bottom: 32px;
+    padding: 0 12px;
     display: flex;
-    justify-content: center;
     align-items: center;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 8px;
+}
+
+#welcome-screen .welcome-actions > button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 8px;
+    box-shadow: none;
+    font-family: inherit;
+    font-size: 0.9rem;
+    letter-spacing: normal;
+    transition: background-color 0.12s;
+}
+
+#welcome-screen .welcome-actions > .secondary-btn {
+    color: var(--text-color);
+    background: color-mix(in srgb, var(--text-color) 7%, transparent);
+}
+
+#welcome-screen .welcome-actions > .secondary-btn:hover {
+    background: color-mix(in srgb, var(--text-color) 14%, transparent);
+}
+
+#welcome-screen .welcome-actions > .primary-btn {
+    color: var(--text-on-primary, #fff);
+    background: var(--primary-color);
+}
+
+.welcome-actions [data-icon] {
+    display: inline-flex;
 }
 
 .primary-btn {
@@ -960,20 +998,12 @@ th {
     outline-offset: 2px;
 }
 
-.recent-workspaces {
-    text-align: left;
-    background: var(--bg-color-secondary);
-    padding: 20px;
-    border-radius: var(--radius);
-    border: 1px solid var(--border-color);
-}
-
 .recent-workspaces h3 {
-    margin-top: 0;
-    margin-bottom: 10px;
-    font-size: 1rem;
-    border-bottom: 1px solid var(--border-color);
-    padding-bottom: 5px;
+    margin: 0 0 4px;
+    padding: 0 12px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-secondary, var(--text-color));
 }
 
 #recent-workspaces-list {
@@ -988,7 +1018,7 @@ th {
 /* The rows are the workspace menu's (WorkspaceMenu.js), a little larger here
    because this list is the page rather than a drop-down. */
 #recent-workspaces-list .ws-menu-title {
-    padding: 10px 10px 4px;
+    padding: 12px 12px 4px;
 }
 
 #recent-workspaces-list .ws-menu-title:first-child {
@@ -997,10 +1027,32 @@ th {
 
 #recent-workspaces-list .ws-menu-item,
 #recent-workspaces-list .ws-menu-item.current {
-    padding: 6px 10px;
-    border-radius: var(--radius);
+    padding: 7px 12px;
+    gap: 12px;
+    border-radius: 8px;
     font-size: 0.9rem;
     cursor: pointer;
+    transition: background-color 0.12s;
+}
+
+#recent-workspaces-list .ws-menu-item:hover {
+    background: color-mix(in srgb, var(--text-color) 7%, transparent);
+}
+
+#recent-workspaces-list .ws-menu-mark {
+    display: inline-flex;
+    flex-basis: 16px;
+    color: var(--text-secondary, var(--text-color));
+}
+
+/* Green is for folders open in another window. */
+#recent-workspaces-list .ws-menu-item:not(.elsewhere) .ws-menu-mark .jh-icon {
+    color: inherit;
+}
+
+#recent-workspaces-list .ws-menu-btn {
+    border: 0;
+    background: none;
 }
 
 #recent-workspaces-list .ws-menu-item:focus-visible {
@@ -1021,8 +1073,7 @@ th {
     opacity: 0.5;
     font-style: italic;
     opacity: 0.5;
-    font-style: italic;
-    padding: 5px;
+    padding: 5px 12px;
 }
 
 

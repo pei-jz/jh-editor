@@ -2,6 +2,7 @@ import { exists } from '../utils/FileSystem.js';
 import { t } from '../utils/I18n.js';
 import { showAlert } from './Dialog.js';
 import { RecentFiles, sameWorkspace } from '../utils/RecentFiles.js';
+import { iconEl } from './Icons.js';
 import { createWorkspaceRow, workspaceGroups } from './WorkspaceMenu.js';
 
 const EL = {
@@ -179,6 +180,9 @@ function renderRecents(onWorkspaceSelect, handlers) {
                 // Open this workspace in a SEPARATE window (multi-workspace support).
                 onOpenInNewWindow: (p) => { try { window.app?.openWorkspaceInNewWindow?.(p); } catch (_) { /* ignore */ } },
             });
+            // The slot marks folders that are open; here the rest get a folder.
+            const mark = row.querySelector('.ws-menu-mark');
+            if (mark && !mark.hasChildNodes()) mark.appendChild(iconEl('folder', { size: 16 }));
             row.setAttribute('role', 'button');
             row.tabIndex = 0;
             row.onclick = () => activate(path, kind);
