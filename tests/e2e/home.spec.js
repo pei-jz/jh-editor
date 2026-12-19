@@ -98,13 +98,13 @@ test.describe('JHEditor E2E', () => {
     await expect(page.locator('.cmdp-item').first()).toBeVisible();
 
     // Typing initials is how a palette is actually driven.
-    await page.locator('.cmdp-input').fill('tgp');
+    await page.locator('.cmdp-input').fill('>tgp'); // without > it looks for files
     await expect(page.locator('.cmdp-item').first().locator('.cmdp-item-label'))
       .toHaveText('Toggle Git Panel');
 
     // Enter runs the highlighted row. The shortcut guide is a command like any
     // other now, which is how it stays reachable from here.
-    await page.locator('.cmdp-input').fill('shortcut guide');
+    await page.locator('.cmdp-input').fill('>shortcut guide');
     await page.keyboard.press('Enter');
     await expect(palette).toBeHidden();
     await expect(page.locator('#shortcut-guide-overlay')).toBeVisible();
