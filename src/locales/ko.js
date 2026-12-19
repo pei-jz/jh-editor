@@ -1524,4 +1524,13 @@ export default {
     'For each scene, choose where each thing is. It stays there until you move it. A new thing first appears in scene 1.': '장면마다 물건이 어디에 있는지 고릅니다. 고르지 않으면 이전 자리에 그대로 있습니다. 추가한 물건은 첫 장면부터 나타납니다.',
     'Small note': '보충',
     'Paper document': '문서',
+    'Back to 100%': '100%로 되돌리기',
+    'This link cannot be opened here: {link}': '이 링크는 여기서 열 수 없습니다: {link}',
+    'Save this document first. Links are relative to its folder.': '먼저 이 문서를 저장하세요. 링크는 문서가 있는 폴더를 기준으로 합니다.',
+    'The linked file does not exist: {path}': '링크된 파일이 없습니다: {path}',
+    'Document status': '문서 상태',
+    '+ Status': '+ 상태',
+    'Draft (with a watermark in print)': '초안 (인쇄 시 워터마크)',
+    'In review (with a watermark in print)': '검토 중 (인쇄 시 워터마크)',
+    'No mark': '없음',
 };

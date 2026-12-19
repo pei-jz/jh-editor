@@ -1,6 +1,7 @@
 import { convertFileSrc } from '@tauri-apps/api/core';
 import * as FS from '../utils/FileSystem.js';
 import { withFrameKeys } from '../utils/FrameKeys.js';
+import { followLink } from './DocLinks.js';
 
 /**
  * HtmlPreview — render the HTML you are editing, beside the source.
@@ -98,6 +99,8 @@ function _collapse(p) {
 /**
  * Rewrite src/href (and srcset) attributes that point at files next to the
  * document, so images, stylesheets and scripts actually load in the preview.
+ * Links to follow (<a>, <area>) keep their address: the editor opens the file
+ * they name (DocLinks.js), which the asset URL would hide.
  */
 export function rewriteRelativeUrls(html, filePath) {
     if (!filePath || !html) return html;
@@ -106,7 +109,8 @@ export function rewriteRelativeUrls(html, filePath) {
     // which is exactly what a live preview of half-typed HTML must not do.
     return String(html).replace(
         /\b(src|href|poster)\s*=\s*("([^"]*)"|'([^']*)')/gi,
-        (full, attr, _q, dq, sq) => {
+        (full, attr, _q, dq, sq, at, whole) => {
+            if (/^href$/i.test(attr) && /^<(a|area)\s/i.test(whole.slice(whole.lastIndexOf('<', at), at))) return full;
             const val = dq !== undefined ? dq : sq;
             const next = resolveRelative(val, filePath);
             if (next === val) return full;
@@ -144,6 +148,19 @@ export function createPreviewFrame() {
             const { key, code, ctrlKey, altKey, shiftKey, metaKey } = ev;
             const copy = new KeyboardEvent('keydown', { key, code, ctrlKey, altKey, shiftKey, metaKey, bubbles: true, cancelable: true });
             if (!frame.dispatchEvent(copy)) ev.preventDefault();
+        });
+        doc.addEventListener('click', (ev) => {
+            const a = ev.target.closest && ev.target.closest('a[href]');
+            if (!a || ev.button || a.hasAttribute('download')) return;
+            const href = a.getAttribute('href').trim();
+            ev.preventDefault();
+            if (href.startsWith('#')) {
+                // With a <base>, even #section would leave the page.
+                let id = href.slice(1);
+                try { id = decodeURIComponent(id); } catch (_) { /* as written */ }
+                const to = id ? doc.getElementById(id) || doc.getElementsByName(id)[0] : doc.documentElement;
+                if (to) to.scrollIntoView();
+            } else if (href && frame.jhLinks) followLink(href, frame.jhLinks());
         });
     });
     return frame;

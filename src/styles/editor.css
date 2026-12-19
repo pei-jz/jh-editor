@@ -2619,6 +2619,7 @@ body.theme-solarized-light .md-view-mode-toggle {
     white-space: nowrap;
     cursor: pointer;
 }
+.jhdoc-view .deck-view-btn[hidden] { display: none; }
 .deck-view-btn:hover:not(:disabled) { border-color: var(--primary-color); }
 .deck-view-btn:disabled { opacity: 0.5; cursor: default; }
 .deck-view-btn.active {
@@ -2662,6 +2663,15 @@ body.theme-solarized-light .md-view-mode-toggle {
     background: var(--bg-color-secondary, var(--bg-color));
 }
 .jhdoc-view-status { font-variant-numeric: tabular-nums; }
+/* 狭い画面では、右端のボタンを切らずに次の段へ送る */
+.jhdoc-view-head { flex-wrap: wrap; }
+.jhdoc-view-head > .deck-view-btn { min-height: 32px; }
+.jhdoc-view-zooms { display: inline-flex; align-items: stretch; }
+.jhdoc-view-zooms > .deck-view-sep { align-self: center; width: 1px; height: 16px; margin: 0 6px; background: var(--border-color); }
+.jhdoc-view .jhdoc-view-zooms > .deck-view-btn { min-height: 32px; padding: 0 10px; color: var(--text-secondary); background: none; border: 0; border-radius: 0; }
+.jhdoc-view .jhdoc-view-zooms > .deck-view-btn:hover:not(:disabled) { color: var(--text-color); background: var(--hover-color); }
+.jhdoc-view .jhdoc-view-zooms > .deck-view-btn:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+.jhdoc-view .jhdoc-view-zooms > .jhdoc-view-zoom { min-width: 4.4em; justify-content: center; padding: 0 4px; font-variant-numeric: tabular-nums; }
 .deck-view-head > .jhdoc-view-status.has-errors { color: var(--danger-color, #c0392b); font-weight: 600; }
 .deck-view-head > .jhdoc-view-status.has-warnings { color: var(--warning-color, #b7791f); }
 .jhdoc-view-banner {
@@ -2679,6 +2689,9 @@ body.theme-solarized-light .md-view-mode-toggle {
 .jhdoc-view-stage { position: relative; flex: 1; min-height: 120px; display: flex; }
 /* 文書は白い紙の上に描く (エディタのテーマに関係なく、テーマの色は文書のもの) */
 .jhdoc-view-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--bg-color); }
+.jhdoc-view-frame.is-zoomed { flex: none; position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.jhdoc-view-stage { overflow: hidden; }
+.jhdoc-view-stage.is-scroll { overflow: auto; }
 .jhdoc-view-placeholder {
     position: absolute;
     inset: 0;

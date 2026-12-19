@@ -33,6 +33,13 @@ async function open(p, params = {}) {
     await expect(frame.locator('.jh-cover-title')).toBeVisible({ timeout: 15000 });
     await page.waitForTimeout(300);
 }
+/** 長い本文は URL に入らないので、開いてから渡す。last は最後のブロックの id */
+async function openBody(p, body, last) {
+    await open(p);
+    await page.evaluate((b) => { file.content = file.content.replace('body: []', b); view.render(file.content, file); }, body);
+    await expect(frame.locator(`[data-jh-id="${last}"]`).first()).toBeAttached({ timeout: 15000 });
+    await page.waitForTimeout(300);
+}
 const src = () => page.evaluate(() => window.file.content);
 const doc = async () => parse(await src());
 /** 章立てを短く: 章は [題, 中身…]、ほかは 部品:文 */
@@ -397,10 +404,186 @@ test.describe('画面の色', () => {
         await page.evaluate(() => { document.body.className = 'theme-paper'; window.dispatchEvent(new CustomEvent('themeChanged')); });
         await expect.poll(() => color('body')).toBe('rgb(231, 218, 185)');
     });
-    test('テーマを選んだ文書は、外側だけ合わせる', async ({ page: p }) => {
-        await open(p, { body: LIST, editor: 'paper', theme: 'kakejiku' });
-        expect(await color('body')).toBe('rgb(231, 218, 185)');
-        expect(await color('.jh-doc-main')).toBe('rgb(250, 247, 238)');
+    test('テーマを選んだ文書は、上の帯と目次もそのテーマの色になる。標準に戻すとエディタの色になる', async ({ page: p }) => {
+        await open(p, { body: LIST, editor: 'dark', theme: 'kakejiku' });
+        const eye = page.locator('.jhdoc-view-head button[aria-pressed]');
+        await expect(eye).toBeHidden();
+        expect(await frame.locator('#jh-host-look').count()).toBe(0);
+        // エディタのテーマが変わっても、色は変わらない
+        const parts = () => Promise.all(['body', '.jh-doc-bar', '.jh-doc-nav', '.jh-doc-main'].map((x) => color(x)));
+        const before = await parts();
+        await page.evaluate(() => { document.body.className = 'theme-paper'; window.dispatchEvent(new CustomEvent('themeChanged')); });
+        await page.waitForTimeout(400);
+        expect(await parts()).toEqual(before);
+        await page.evaluate(() => window.view._applyOps([{ op: 'set-doc', path: 'theme.base', value: 'default' }]));
+        await expect.poll(() => color('body')).toBe('rgb(231, 218, 185)');
+        await expect(eye).toBeVisible();
+    });
+});
+
+test.describe('リンク', () => {
+    const DOC = `body:
+  - { id: p, part: text, text: "[第 2 部](02-map.html#list) と [外](https://example.com/x) と [ない](none.html)" }
+  - { id: q, part: text, text: つぎ }`;
+    async function openLinked(p, files) {
+        await p.addInitScript((list) => {
+            window.opened = []; window.went = [];
+            window.__TAURI_INTERNALS__ = { invoke: async (cmd, a) => {
+                if (cmd === 'exists') return list.includes(a.path);
+                if (cmd === 'plugin:shell|open') { window.opened.push(a.path); return null; }
+                throw new Error(cmd);
+            } };
+        }, files);
+        await open(p, { body: DOC, host: '1', path: 'C:/w/docs/01.jhdoc' });
+        await page.evaluate(() => { window.app = { openFile: async (x) => { window.opened.push(x); }, getCurrentView: () => ({ goToAnchor: (id) => window.went.push(id) }) }; });
+    }
+    const opened = () => page.evaluate(() => window.opened);
+    const link = (name) => frame.locator('a', { hasText: name });
+
+    test('別の資料へのリンクは、書きかけを入れてから、元データのほうを開く', async ({ page: p }) => {
+        await openLinked(p, ['C:/w/docs/02-map.jhdoc', 'C:/w/docs/02-map.html']);
+        await field('q', 'text').click(); await press('End'); await type('打ちかけ');
+        await link('第 2 部').click();
+        await expect.poll(opened).toEqual(['C:/w/docs/02-map.jhdoc']);
+        expect(await page.evaluate(() => window.went)).toEqual(['list']);
+        expect(await src()).toContain('つぎ打ちかけ');
+        expect(await frame.locator('[data-jh-host-editing]').count()).toBe(0);
+    });
+    test('元データがなければ HTML、外のページはブラウザ、ないファイルは知らせる', async ({ page: p }) => {
+        await openLinked(p, ['C:/w/docs/02-map.html']);
+        await link('第 2 部').click();
+        await expect.poll(opened).toEqual(['C:/w/docs/02-map.html']);
+        await link('外').click();
+        await expect.poll(opened).toEqual(['C:/w/docs/02-map.html', 'https://example.com/x']);
+        await link('ない').click();
+        await expect.poll(() => page.evaluate(() => (window.toasts || []).join())).toContain('リンク先のファイルがありません');
+        // リンクでない所は、今までどおり直せる
+        await field('q', 'text').click();
+        await expect(frame.locator('[data-jh-host-editing]')).toHaveCount(1);
+    });
+});
+
+test.describe('文書の状態', () => {
+    const menu = () => frame.locator('#jh-host-menu');
+    const status = async () => (await doc()).meta.status;
+    test('印を押して、レビュー中・なしに替え、また付けられる', async ({ page: p }) => {
+        await open(p, { body: LIST });
+        await frame.locator('.jh-cover .jh-status').click();
+        await expect(menu().locator('button')).toHaveText(['下書き (印刷に透かし)', 'レビュー中 (印刷に透かし)', 'なし']);
+        await expect(menu().locator('button').first()).toBeDisabled();
+        await menu().locator('button').nth(1).click();
+        await expect.poll(status).toBe('review');
+        await expect(frame.locator('.jh-doc-bar .jh-status')).toHaveText('レビュー中');
+        await frame.locator('.jh-doc-bar .jh-status').click();
+        await menu().locator('button').nth(2).click();
+        await expect.poll(status).toBeUndefined();
+        expect(await src()).not.toContain('status');
+        await expect(frame.locator('.jh-status')).toHaveCount(0);
+        await expect(frame.locator('.jh-watermark')).toHaveCount(0);
+        // 表紙のメニューから付け直す
+        await frame.locator('.jh-cover-title').hover();
+        await frame.locator('#jh-host-bar [data-act="status"]').click();
+        await menu().locator('button').first().click();
+        await expect.poll(status).toBe('draft');
+        await expect(frame.locator('.jh-watermark')).toHaveText('下書き');
+        expect(await page.evaluate(() => window.toasts || [])).toEqual([]);
+    });
+    test('読むだけの表示では、押しても何も出ない', async ({ page: p }) => {
+        await open(p, { body: LIST });
+        await page.evaluate(() => window.view._setEdit(false));
+        await page.waitForTimeout(200);
+        await frame.locator('.jh-cover .jh-status').click();
+        await expect(menu()).toBeHidden();
+    });
+});
+
+test.describe('目次', () => {
+    const DOC = `body:\n${Array.from({ length: 12 }, (_, i) => `  - { id: s${i}, part: section, title: 章${i}, children: [{ id: t${i}, part: table, columns: [文], rows: [["${'長い文を書いて折り返す。'.repeat(12)}"]] }] }`).join('\n')}`;
+    const nav = () => frame.locator('.jh-doc-nav');
+    const toggle = () => frame.locator('.jh-nav-toggle');
+    test.use({ viewport: { width: 1400, height: 800 } });
+
+    test('ボタンで隠すと本文が広がり、読んでいた所は動かない。次に開いた文書でも隠れたまま', async ({ page: p }) => {
+        await openBody(p, DOC, 't11');
+        await expect(nav()).toBeVisible();
+        const main = () => frame.locator('.jh-doc-main').evaluate((e) => e.getBoundingClientRect().width);
+        const top = () => frame.locator('[data-jh-id="s6"]').first().evaluate((e) => e.getBoundingClientRect().top);
+        const wide = await main();
+        await frame.locator('[data-jh-id="s6"]').first().evaluate((e) => window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - 80));
+        const at = await top();
+        // click() は押す前に自分でスクロールすることがあるので、見えている所をマウスで押す
+        const b = await toggle().boundingBox();
+        await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+        await expect(nav()).toBeHidden();
+        expect(await main()).toBeGreaterThan(wide + 250);
+        expect(Math.abs(await top() - at)).toBeLessThan(3);
+        await expect(toggle()).toHaveAttribute('title', '目次を表示する');
+        await open(p, { body: LIST });
+        await expect(nav()).toBeHidden();
+        await toggle().click();
+        await expect(nav()).toBeVisible();
+        await open(p, { body: LIST });
+        await expect(nav()).toBeVisible();
+        expect(await src()).not.toContain('nav');
+    });
+    test('狭い画面では、今までどおり本文の上に重ねて開く', async ({ page: p }) => {
+        await p.setViewportSize({ width: 700, height: 700 });
+        await openBody(p, DOC, 't11');
+        await expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+        await toggle().click();
+        await expect(nav()).toHaveClass(/is-open/);
+        await frame.locator('.jh-nav-link').nth(3).click();
+        await expect(nav()).not.toHaveClass(/is-open/);
+    });
+});
+
+test.describe('拡大・縮小', () => {
+    const LONG = `body:\n${Array.from({ length: 30 }, (_, i) => `  - { id: p${i}, part: text, text: "${i} 番目。${'長い文を書いて折り返しを起こす。'.repeat(8)}" }`).join('\n')}`;
+    const openLong = (p) => openBody(p, LONG, 'p29');
+    const label = () => page.locator('.jhdoc-view-zoom');
+    const tall = (sel) => frame.locator(sel).evaluate((e) => parseFloat(getComputedStyle(e).fontSize)).then(async (f) => f * await page.evaluate(() => { const r = document.querySelector('iframe.jhdoc-view-frame'); return r.getBoundingClientRect().width / r.offsetWidth; }));
+
+    test('ボタン・Ctrl+ホイール・キーで大きさが変わり、幅からはみ出さず、次に開いても残る', async ({ page: p }) => {
+        await openLong(p);
+        const before = await tall('[data-jh-id="p0"]');
+        const stage = await page.locator('.jhdoc-view-stage').boundingBox();
+        await page.locator('.jhdoc-view-head button', { hasText: /^\+$/ }).click();
+        await expect(label()).toHaveText('110%');
+        await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2);
+        await page.keyboard.down('Control'); await page.mouse.wheel(0, -100); await page.waitForTimeout(100); await page.mouse.wheel(0, -100); await page.keyboard.up('Control');
+        await expect(label()).toHaveText('150%');
+        expect(await tall('[data-jh-id="p0"]')).toBeCloseTo(before * 1.5, 0);
+        const box = await page.locator('iframe.jhdoc-view-frame').boundingBox();
+        expect(Math.abs(box.width - stage.width)).toBeLessThan(2);
+        expect(Math.abs(box.height - stage.height)).toBeLessThan(2);
+        expect(await frame.locator('html').evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+        // 枠の中を押したあとでも、キーが効く。文字もその場で直せる
+        await field('p0', 'text').click();
+        await press('Control+-');
+        await expect(label()).toHaveText('125%');
+        await press('Control+End'); await type('終わり'); await press('Enter');
+        await expect.poll(async () => (await doc()).body[0].text).toContain('終わり');
+        expect(await src()).not.toContain('zoom');
+        await openLong(p);
+        await expect(label()).toHaveText('125%');
+        await frame.locator('.jh-cover-title').click();
+        await press('Control+0');
+        await expect(label()).toHaveText('100%');
+    });
+    test('読んでいた所が、大きさを変えても動かない', async ({ page: p }) => {
+        await openLong(p);
+        await frame.locator('[data-jh-id="p15"]').first().evaluate((e) => window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - 60));
+        await page.waitForTimeout(300);
+        for (const n of [1, 1, 1, -1, -1, -1, -1]) { await page.evaluate((d) => window.view._zoomTo(d), n); await page.waitForTimeout(250); }
+        const top = await frame.locator('[data-jh-id="p15"]').first().evaluate((e) => e.getBoundingClientRect().top);
+        expect(Math.abs(top - 60)).toBeLessThan(40);
+    });
+    test('表のセルの Ctrl+- は、行を消す操作のまま', async ({ page: p }) => {
+        await open(p, { body: LIST });
+        await field('tb', 'rows.0.0').click();
+        await press('Control+-');
+        await expect.poll(async () => (await doc()).body[0].children[2].rows.length).toBe(1);
+        await expect(label()).toHaveText('100%');
     });
 });
 

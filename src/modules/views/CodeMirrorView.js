@@ -829,6 +829,11 @@ export class CodeMirrorView {
             pvHead.append(pvTitle, scriptsLabel);
 
             this._htmlFrame = HtmlPreview.createPreviewFrame();
+            // A link to another page opens it the way this one is being read.
+            this._htmlFrame.jhLinks = () => {
+                const mode = this.htmlPreviewMode;
+                return { path: this.file && this.file.path, after: (view) => { if (view.setHtmlPreviewMode) view.setHtmlPreviewMode(mode); } };
+            };
             right.append(pvHead, this._htmlFrame);
             split.append(left, bar, right);
 

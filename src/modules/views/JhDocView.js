@@ -10,7 +10,7 @@ import {
 } from '../utils/JhDocHost.js';
 import { State } from '../core/Store.js';
 import { withFrameKeys } from '../utils/FrameKeys.js';
-import { lookCss, withLook, finalLook, setFinalLook } from '../utils/JhDocLook.js';
+import { lookCss, withLook, followsEditor, finalLook, setFinalLook } from '../utils/JhDocLook.js';
 import { readMarks, writeMark } from '../utils/JhDocMarks.js';
 import { withBridge, BRIDGE_TAG } from '../utils/JhDocBridge.js';
 import { hasDataPanel, itemShapes, itemList, itemOp, figureLabel, freshCopy, remapAccentRows, emptyTextOps } from '../utils/JhDocData.js';
@@ -100,6 +100,29 @@ const ALSO = {
 const FAVORITES = 5;
 const FAVORITE_START = { 'section-1': 3, list: 3, table: 3, diagram: 3, callout: 3 };
 
+/** 目次を隠したか・目次の幅。印 (チェックなど) と違い、どの文書でも同じにする */
+const NAV_KEYS = ['jhdoc:nav-off', 'jhdoc:nav-width'];
+const NAV_PREFS = 'jhdoc.nav';
+function navPrefs() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(NAV_PREFS) || '{}'); } catch { /* 読めなければ既定 */ }
+    return Object.fromEntries(NAV_KEYS.filter((k) => saved && typeof saved[k] === 'string').map((k) => [k, saved[k]]));
+}
+function setNavPref(key, value) {
+    if (value !== null && !/^\d{1,4}$/.test(String(value))) return;
+    const next = { ...navPrefs(), [key]: value === null ? undefined : String(value) };
+    try { localStorage.setItem(NAV_PREFS, JSON.stringify(next)); } catch { /* 覚えられなくても動く */ }
+}
+
+/** 拡大率の段 */
+const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+const ZOOM_KEY = 'jhdoc.zoom';
+/** 次の段。dir: 1 で拡大、-1 で縮小、0 で元の大きさ */
+export function nextZoom(z, dir) {
+    if (!dir) return 1;
+    return (dir > 0 ? ZOOMS.find((x) => x > z + 0.001) : ZOOMS.findLast((x) => x < z - 0.001)) || z;
+}
+
 export class JhDocView extends BaseView {
     constructor(container, options = {}) {
         super(container);
@@ -125,6 +148,10 @@ export class JhDocView extends BaseView {
 
     render(content, file) {
         this.destroy();
+        // 枠を作り直すので、前の枠に出していたものは引き継がない (差し込む相手がいない)
+        this._reset();
+        this.ready = false;
+        this._lastHtml = null;
         this.file = file;
         // 文字は最初からクリックで直せる (Markdown 表示と同じ)。E で読むだけの表示に切り替える
         if (!file._jhdocState) file._jhdocState = { y: 0, slide: 0, edit: true, compare: false };
@@ -195,7 +222,30 @@ export class JhDocView extends BaseView {
             s.setAttribute('aria-hidden', 'true');
             return s;
         };
-        head.append(this.statusBtn, sep(), undoBtn, redoBtn, sep(), this.editBtn, this.aiBtn, this.requestsBtn, this.lookBtn, this.compareBtn, sep(), this.finalBtn, this.exportBtn, sourceBtn);
+        this.zoomOutBtn = this._button('−', null, () => this._zoomTo(-1), `${t('Zoom out')} (Ctrl+-)`);
+        this.zoomBtn = this._button('100%', null, () => this._zoomTo(0), `${t('Back to 100%')} (Ctrl+0)\n${t('Ctrl+wheel to zoom')}`);
+        this.zoomInBtn = this._button('+', null, () => this._zoomTo(1), `${t('Zoom in')} (Ctrl++)`);
+        this.zoomBtn.classList.add('jhdoc-view-zoom');
+        for (const b of [this.zoomOutBtn, this.zoomInBtn]) { b.classList.add('icon-only'); b.setAttribute('aria-label', b === this.zoomInBtn ? t('Zoom in') : t('Zoom out')); }
+        // 狭い画面で次の段へ送るとき、3 つが分かれないようにまとめる
+        const zooms = document.createElement('span');
+        zooms.className = 'jhdoc-view-zooms';
+        zooms.append(sep(), this.zoomOutBtn, this.zoomBtn, this.zoomInBtn);
+        head.append(this.statusBtn, sep(), undoBtn, redoBtn, sep(), this.editBtn, this.aiBtn, this.requestsBtn, this.lookBtn, this.compareBtn, sep(), this.finalBtn, this.exportBtn, sourceBtn,
+            zooms);
+        // 帯や枠の上でも、エディタの文字ではなく文書の大きさを変える
+        this.root.addEventListener('wheel', (e) => {
+            if (!e.ctrlKey && !e.metaKey) return;
+            e.preventDefault();
+            e.stopPropagation();
+            this._zoomWheel(e.deltaY);
+        }, { passive: false });
+        this.root.addEventListener('keydown', (e) => {
+            if (!(e.ctrlKey || e.metaKey) || e.altKey || !(/^[-=+0]$/.test(e.key) && !e.shiftKey || e.key === '+')) return;
+            e.preventDefault();
+            e.stopPropagation();
+            this._zoomTo(e.key === '0' ? 0 : e.key === '-' ? -1 : 1);
+        });
 
         this.banner = document.createElement('div');
         this.banner.className = 'jhdoc-view-banner';
@@ -208,6 +258,8 @@ export class JhDocView extends BaseView {
         this.frame.title = t('JH Doc preview');
         this.frame.setAttribute('sandbox', 'allow-scripts');
         this.frame.jhShortcuts = () => this._finishTyping(); // 枠の中のショートカットを受ける (ui/FrameInput.js)
+        // 別の資料や外のページへのリンク (ui/DocLinks.js)
+        this.frame.jhLinks = () => ({ path: this.file && this.file.path, before: () => this._finishTyping() });
         this.placeholder = document.createElement('div');
         this.placeholder.className = 'jhdoc-view-placeholder';
         this.placeholder.textContent = t('Rendering…');
@@ -231,6 +283,65 @@ export class JhDocView extends BaseView {
         this._placeDocks();
         this._syncButtons();
         this._checkExport();
+        this._applyZoom();
+    }
+
+    // -----------------------------------------------------------------
+    // 拡大・縮小 (画面だけ。書き出す HTML・PDF は変わらない)
+    // -----------------------------------------------------------------
+
+    get _slides() {
+        const doc = this.result && this.result.doc;
+        return doc ? doc.type === 'slides' : this.kind === 'slides';
+    }
+
+    /** 文書の拡大率は次に開く文書でも使う。スライドは窓に合わせるのがふつうなので、開いている間だけ */
+    _zoom() {
+        if (this._slides) return this.state.zoom || 1;
+        let z = 1;
+        try { z = Number(localStorage.getItem(ZOOM_KEY)) || 1; } catch { /* 読めなければ 100% */ }
+        return Math.min(ZOOMS[ZOOMS.length - 1], Math.max(ZOOMS[0], z));
+    }
+
+    _zoomTo(dir) {
+        const z = nextZoom(this._zoom(), dir);
+        if (this._slides) this.state.zoom = z;
+        else try { localStorage.setItem(ZOOM_KEY, String(z)); } catch { /* 覚えられない */ }
+        this._applyZoom();
+    }
+
+    /** ホイールは 1 目盛りで 1 段。タッチパッドの細かい動きは、たまってから 1 段動かす */
+    _zoomWheel(dy) {
+        if (!Number.isFinite(dy) || !dy) return;
+        const now = Date.now();
+        if (now - (this._wheelAt || 0) > 400 || Math.sign(dy) !== Math.sign(this._wheelSum || dy)) this._wheelSum = 0;
+        this._wheelAt = now;
+        this._wheelSum = (this._wheelSum || 0) + dy;
+        if (Math.abs(this._wheelSum) < 50) return;
+        this._wheelSum = 0;
+        this._zoomTo(dy < 0 ? 1 : -1);
+    }
+
+    /**
+     * 文書: 枠を 1/z の大きさにして z 倍で見せる。中では窓が狭くなったのと同じなので、行は折り返し、横にはみ出さない。
+     * スライド: 枠の大きさに合わせて描かれるので、枠そのものを z 倍にして、はみ出した分は動かして見る
+     */
+    _applyZoom() {
+        const stage = this.frame && this.frame.parentElement;
+        if (!stage || !this.zoomBtn) return;
+        const z = this._zoom();
+        const s = this.frame.style;
+        const pct = (v) => `${Math.round(v * 1e4) / 100}%`;
+        stage.classList.toggle('is-scroll', this._slides && z > 1);
+        this.frame.classList.toggle('is-zoomed', z !== 1);
+        Object.assign(s, { width: '', height: '', transform: '', left: '', top: '' });
+        if (z !== 1 && this._slides) {
+            Object.assign(s, { width: pct(z), height: pct(z) });
+            if (z < 1) Object.assign(s, { left: pct((1 - z) / 2), top: pct((1 - z) / 2) });
+        } else if (z !== 1) Object.assign(s, { width: pct(1 / z), height: pct(1 / z), transform: `scale(${z})` });
+        this.zoomBtn.textContent = `${Math.round(z * 100)}%`;
+        this.zoomOutBtn.disabled = z <= ZOOMS[0];
+        this.zoomInBtn.disabled = z >= ZOOMS[ZOOMS.length - 1];
     }
 
     // -----------------------------------------------------------------
@@ -376,6 +487,7 @@ export class JhDocView extends BaseView {
         this.result = { ...r, src };
         this._drawn = seq;
         this._syncLook();
+        this._applyZoom();
         this._showResult();
     }
 
@@ -460,7 +572,7 @@ export class JhDocView extends BaseView {
         this._look = lookCss(this.result && this.result.doc);
         this.frame.srcdoc = withFrameKeys(withBridge(withLook(html, this._look), {
             slide: slides ? this.state.slide || 0 : null,
-            store: readMarks(this.file.path),
+            store: { ...readMarks(this.file.path), ...navPrefs() },
         }), { shortcuts: true });
     }
 
@@ -475,7 +587,8 @@ export class JhDocView extends BaseView {
     _syncLook() {
         if (!this.finalBtn) return;
         const doc = this.result && this.result.doc;
-        this.finalBtn.hidden = !!doc && doc.type !== 'document';
+        // テーマを選んだ文書は、いつも書き出しと同じ色で見えている
+        this.finalBtn.hidden = !!doc && !followsEditor(doc);
         this.finalBtn.classList.toggle('active', finalLook());
         this.finalBtn.setAttribute('aria-pressed', String(finalLook()));
     }
@@ -568,6 +681,7 @@ export class JhDocView extends BaseView {
                     'cell-left': t('Join with the cell on the left'), 'cell-up': t('Join with the cell above'), 'cell-split': t('Split this cell'),
                     'row-add.s': t('Row+'), 'row-del.s': t('Row−'), 'col-add.s': t('Col+'), 'col-del.s': t('Col−'),
                     'cover-add': t('Add this to the cover'),
+                    'st.title': t('Document status'), 'st.add': t('+ Status'), 'st.draft': t('Draft (with a watermark in print)'), 'st.review': t('In review (with a watermark in print)'), 'st.none': t('No mark'),
                 data: t('Edit the data of this figure in a table'), 'data.s': t('Data'),
                 dataParts: this._dataParts(),
                     items: this._itemShapes(),
@@ -635,6 +749,10 @@ export class JhDocView extends BaseView {
             case 'finished':
                 if (this._typed) { this._typed(); this._typed = null; }
                 break;
+            case 'zoom':
+                if (typeof d.by === 'number') this._zoomWheel(d.by);
+                else this._zoomTo(Math.sign(Number(d.to) || 0));
+                break;
             case 'key':
                 this._onFrameKey(d);
                 break;
@@ -659,8 +777,12 @@ export class JhDocView extends BaseView {
             case 'figure-commit':
                 this._figureCommit(d);
                 break;
+            case 'doc-status':
+                if ([null, 'draft', 'review'].includes(d.value)) this._queue(null, () => this._applyOps([{ op: 'set-doc', path: 'meta.status', value: d.value }]));
+                break;
             case 'store':
-                writeMark(this.file.path, d.key, d.value);
+                if (NAV_KEYS.includes(d.key)) setNavPref(d.key, d.value);
+                else writeMark(this.file.path, d.key, d.value);
                 break;
             case 'copy-text':
                 if (typeof d.text === 'string') {
@@ -2010,6 +2132,9 @@ export class JhDocView extends BaseView {
         if (this.ready) this._post({ type: 'highlight', id });
         else this._pendingHighlight = id;
     }
+
+    /** ほかの資料の 02-spec.html#id から来たとき */
+    goToAnchor(id) { this.highlight(id); }
 
     focus() {
         if (this.frame) this.frame.focus();

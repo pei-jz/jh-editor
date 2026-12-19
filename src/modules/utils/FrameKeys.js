@@ -11,6 +11,33 @@
  */
 export const FRAME_KEYS_TAG = 'jhwindow';
 export const FRAME_SHORTCUT_TAG = 'jhshortcut';
+export const FRAME_LINK_TAG = 'jhlink';
+
+/**
+ * 枠の中のリンクを知らせるスクリプト。受け取って開くのは ui/DocLinks.js。
+ * own: 自分で描いた文書 (JH Doc)。文字の編集より先に受ける。そうでない HTML では、ページ自身が使わなかったリンクだけを受ける。
+ * ページの中への移動 (#id) は、枠では <base> のせいで別の場所へ移ってしまうので、ここで動かす
+ */
+const linkScript = (own) => `<script>(function(){
+if (window.parent === window) return;
+window.addEventListener('click', function(ev){
+  var t = ev.target, a = t && t.closest ? t.closest('a[href]') : null, href = a && a.getAttribute('href').trim();
+  if (!href || ev.button || ev.defaultPrevented || a.hasAttribute('download') || a.closest('[data-jh-host-editing],[contenteditable="true"]')) return;
+  if (href.charAt(0) === '#') {
+    if (${own}) return;
+    ev.preventDefault();
+    var id = href.slice(1); try { id = decodeURIComponent(id); } catch (e) {}
+    var to = id ? document.getElementById(id) || document.getElementsByName(id)[0] : document.documentElement;
+    if (to) to.scrollIntoView();
+    return;
+  }
+  if (/^(javascript|data|blob):/i.test(href)) return;
+  var s = window.getSelection();
+  if (s && !s.isCollapsed && a.contains(s.anchorNode)) return;
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  try { window.parent.postMessage({ ${FRAME_LINK_TAG}: href }, '*'); } catch (e) {}
+}, ${own});
+})();</script>`;
 
 // 枠の中の部品が使わなかったキーだけを伝える。使ったかは、preventDefault を呼んだかで見分ける
 // (伝播を止める所があるので、最後に聞く方法では分からない)。文字の編集に使うキーは枠の中に残す。
@@ -65,7 +92,7 @@ window.addEventListener('keydown', function(ev){
 
 /** 枠に入れる HTML に、キーを伝えるスクリプトを足す */
 export function withFrameKeys(html, { shortcuts = false } = {}) {
-    const script = shortcuts ? SCRIPT + SHORTCUT_SCRIPT : SCRIPT;
+    const script = linkScript(shortcuts) + (shortcuts ? SCRIPT + SHORTCUT_SCRIPT : SCRIPT);
     const src = String(html == null ? '' : html);
     if (/<head[^>]*>/i.test(src)) return src.replace(/<head[^>]*>/i, (m) => m + script);
     // <head> のない HTML は、<!DOCTYPE> より前に置くと表示の互換モードが変わるので、その後に置く

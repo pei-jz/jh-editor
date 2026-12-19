@@ -40,7 +40,7 @@ html[data-type="document"] {
 .jh-doc-bar-title { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jh-doc-bar-version { margin-left: auto; color: var(--muted); white-space: nowrap; }
 .jh-doc-bar .jh-status { white-space: nowrap; }
-.jh-nav-toggle { display: none; font: inherit; padding: .25em .8em; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--fg); cursor: pointer; }
+.jh-nav-toggle { flex: none; font: inherit; padding: .25em .8em; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--fg); cursor: pointer; }
 
 .jh-status { display: inline-block; padding: .05em .7em; border: 1.5px solid currentColor; border-radius: 999px; font-size: .8em; font-weight: 700; line-height: 1.6; }
 .jh-status.is-draft { color: var(--accent-3); }
@@ -216,10 +216,16 @@ html[data-type="document"] ::-webkit-scrollbar-button { display: none; height: 0
 
 .jh-watermark { display: none; }
 
+/* 目次を隠したとき (上の帯の「目次」ボタン) */
+@media screen and (min-width: 1000px) {
+  .jh-nav-off .jh-doc-layout { grid-template-columns: minmax(0, 1fr); padding-left: 0; }
+  .jh-nav-off :is(.jh-doc-nav, .jh-nav-resizer) { display: none; }
+  .jh-nav-toggle[aria-expanded="false"] { color: var(--muted); }
+}
+
 /* ---- 狭い画面 (スマホ) ------------------------------------------------------ */
 @media screen and (max-width: 999px) {
   html[data-type="document"] { --fig-h: 360px; }
-  .jh-nav-toggle { display: inline-block; }
   .jh-doc-bar { gap: 10px; padding: 0 12px; }
   .jh-doc-bar-no { display: none; }
   .jh-doc { background: var(--bg); }

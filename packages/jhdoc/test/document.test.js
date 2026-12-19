@@ -325,10 +325,10 @@ describe('幅 (theme.style.width)', () => {
     { id: 'tbl', part: 'table', columns: ['a'], rows: [['1']] },
   ])];
 
-  it('既定は normal で、選んだ値が <html> に付く', () => {
-    expect(dom(doc(body())).documentElement.getAttribute('data-style-width')).toBe('normal');
-    expect(dom(doc(body(), { theme: { style: { width: 'wide' } } })).documentElement.getAttribute('data-style-width')).toBe('wide');
-    expect(resolveStyle(doc(body())).width).toBe('normal');
+  it('どのテーマも既定は wide で、選んだ値が <html> に付く', () => {
+    expect(dom(doc(body())).documentElement.getAttribute('data-style-width')).toBe('wide');
+    expect(dom(doc(body(), { theme: { style: { width: 'normal' } } })).documentElement.getAttribute('data-style-width')).toBe('normal');
+    for (const base of Object.keys(THEME_STYLE_DEFAULTS)) expect(resolveStyle(doc(body(), { theme: { base } })).width, base).toBe('wide');
   });
 
   it('決まった値のほかは誤りにする', () => {

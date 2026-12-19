@@ -56,7 +56,7 @@ export const BRIDGE_TAG = 'jhdocHost';
 
 // 右クリックのメニューの絵。iframe からはアプリの部品を呼べないので、使う分だけ SVG の文字で埋め込む
 const MENU_ICONS = Object.fromEntries(
-    ['ai', 'copy', 'pencil', 'file-table', 'arrow-up', 'arrow-down', 'plus', 'flag', 'trash', 'layers', 'layout-columns', 'layout-rows', 'clipboard', 'file-code', 'swap']
+    ['ai', 'copy', 'pencil', 'file-table', 'arrow-up', 'arrow-down', 'plus', 'flag', 'trash', 'layers', 'layout-columns', 'layout-rows', 'clipboard', 'file-code', 'swap', 'check', 'search', 'file-text']
         .map((name) => [name, icon(name, { size: 14 })]),
 );
 
@@ -76,7 +76,7 @@ window.JhDocHostCopy = function(text){ tell({ type: 'copy-text', text: String(te
 var root = document.documentElement;
 var kind = document.querySelector('.deck') ? 'slides' : 'document';
 var editOn = false, cur = null, pending = null, pendingCaret = null, quiet = 0, hoverEl = null, lastCell = null, barKind = '';
-var L = { flip: 'Switch between vertical and horizontal', up: 'Up', down: 'Down', add: 'Add after', request: 'Ask AI', 'delete': 'Delete',
+var L = { 'st.title': 'Document status', 'st.add': '+ Status', 'st.draft': 'Draft', 'st.review': 'In review', 'st.none': 'No mark', flip: 'Switch between vertical and horizontal', up: 'Up', down: 'Down', add: 'Add after', request: 'Ask AI', 'delete': 'Delete',
   'row-add': 'Add a row below', 'row-del': 'Delete this row', 'col-add': 'Add a column to the right', 'col-del': 'Delete this column',
   'cell-left': 'Join with the cell on the left', 'cell-up': 'Join with the cell above', 'cell-split': 'Split this cell',
   'cover-add': 'Add this to the cover', 'meta.subtitle': '+ Subtitle', 'meta.docNo': '+ Document number', 'meta.date': '+ Date', 'meta.author': '+ Author',
@@ -112,6 +112,8 @@ css.textContent = [
   // 地の色は塗り替えない (表の見出しや強調の行の色が消えないように、上に薄く重ねる)
   'html.jh-host-edit [data-jh-field]:hover,html.jh-host-edit [data-jh-doc]:hover{box-shadow:inset 0 0 0 999px rgba(37,99,235,.07);border-radius:2px}',
   'html.jh-host-edit td[data-jh-field]:empty,html.jh-host-edit td[data-jh-doc]:empty{min-width:2em}',
+  'html.jh-host-edit .jh-status{cursor:pointer}',
+  'html.jh-host-edit .jh-status:hover{box-shadow:0 0 0 3px rgba(37,99,235,.18)}',
   '[data-jh-host-editing],html.jh-host-edit [data-jh-host-editing]:hover{outline:none !important;box-shadow:inset 0 -2px 0 #2563eb;border-radius:2px;white-space:pre-wrap !important;cursor:text;min-width:4em;display:inline-block}',
   // 表のセルは、直している間も表の形を保つ
   'td[data-jh-host-editing],th[data-jh-host-editing]{display:table-cell !important;min-width:0}',
@@ -212,6 +214,12 @@ function barButtons(kind){
       b.type = 'button'; b.setAttribute('data-act', 'cover-add'); b.setAttribute('data-path', p); b.textContent = L[p]; b.title = L['cover-add'];
       bar.appendChild(b);
     });
+    // 状態の印を消したあと、また付けられるように
+    if (!document.querySelector('.jh-cover .jh-status')) {
+      var st = document.createElement('button');
+      st.type = 'button'; st.setAttribute('data-act', 'status'); st.textContent = L['st.add']; st.title = L['st.title'];
+      bar.appendChild(st);
+    }
     return;
   }
   var list = [['up', '↑'], ['down', '↓'], ['add', '+'], ['request', 'AI']];
@@ -652,7 +660,25 @@ function layoutBubbles(){
   if (popFor) placePop();
 }
 function relayout(){ cancelAnimationFrame(layoutTimer); layoutTimer = requestAnimationFrame(layoutBubbles); }
-window.addEventListener('resize', function(){ if (!drag && !cur) hideBar(); relayout(); });
+window.addEventListener('resize', function(){ if (!drag && !cur) hideBar(); keepPlace(); relayout(); });
+// 幅や拡大率が変わると行の折り返しが変わる。読んでいた所 (見えている先頭のブロック) を同じ高さに保つ
+var spot = null;
+function markPlace(){
+  spot = null;
+  if (kind !== 'document' || window.scrollY < 10) return;
+  var list = document.querySelectorAll('.jh-doc-main [data-jh-part][data-jh-id]');
+  for (var i = 0; i < list.length; i++) {
+    var r = list[i].getBoundingClientRect();
+    // 入れ子は、上端が見えている所より下にある最初のもの。上端が全部隠れていれば、今の所まで伸びているいちばん内側
+    if (r.top >= 48) { if (!spot || r.top < window.innerHeight) spot = { el: list[i], top: r.top, part: 0 }; break; }
+    if (r.bottom > 48 && r.height) spot = { el: list[i], top: 48, part: (48 - r.top) / r.height };
+  }
+}
+function keepPlace(){
+  if (!spot || !spot.el.isConnected) return;
+  var r = spot.el.getBoundingClientRect();
+  window.scrollBy({ top: r.top + r.height * spot.part - spot.top, behavior: 'instant' });
+}
 // スライドを移ったら置き直す (切り替えの動きが終わった後にもう一度)
 document.addEventListener('deck:enter', function(){ if (!drag && !cur) hideBar(); relayout(); setTimeout(relayout, 500); });
 if (window.ResizeObserver) new ResizeObserver(relayout).observe(document.body);
@@ -713,6 +739,7 @@ bar.addEventListener('click', function(ev){
   var b = ev.target.closest ? ev.target.closest('button[data-act]') : null;
   if (!b || !hoverEl) return;
   if (cur) commit();
+  if (b.getAttribute('data-act') === 'status') { var sr = b.getBoundingClientRect(); hideBar(); statusMenu(sr.left, sr.bottom + 4); return; }
   if (b.getAttribute('data-act') === 'cover-add') { coverAdd(b.getAttribute('data-path')); return; }
   tell({ type: 'block-action', id: hoverEl.getAttribute('data-jh-id'), action: b.getAttribute('data-act'), cell: lastCell });
 }, true);
@@ -974,6 +1001,13 @@ function turnMenu(id, part, x, y){
     return { icon: 'layers', label: L['k.' + k] || k, key: '', fn: function(){ tell({ type: 'block-action', id: id, action: 'turn', kind: k, key: W() ? W().track() : null }); } };
   }), L['m.turn'], x, y);
 }
+// 文書の状態 (下書き・レビュー中・なし)。下書きとレビュー中は、紙に透かしも出る
+function statusMenu(x, y){
+  var now = root.getAttribute('data-status') || '';
+  showMenu([['draft', 'pencil'], ['review', 'search'], ['', 'file-text']].map(function(s){
+    return { icon: s[0] === now ? 'check' : s[1], label: L['st.' + (s[0] || 'none')], off: s[0] === now, fn: function(){ tell({ type: 'doc-status', value: s[0] || null }); } };
+  }), L['st.title'], x, y);
+}
 function showMenu(rows, title, x, y){
   menu.innerHTML = '';
   var h = document.createElement('div'); h.className = 'head'; h.textContent = title; menu.appendChild(h);
@@ -1018,6 +1052,15 @@ document.addEventListener('click', function(ev){
   if (!editOn) return;
   if (W() && W().click(ev)) return;
   if (isTool(ev.target)) return;
+  var st = ev.target.closest ? ev.target.closest('.jh-status') : null;
+  if (st) {
+    ev.preventDefault(); ev.stopPropagation();
+    if (cur) commit();
+    hideBar();
+    var sb = st.getBoundingClientRect();
+    statusMenu(sb.left, sb.bottom + 4);
+    return;
+  }
   // 図のノード・矢印の文字
   var fg = cur ? null : figTarget(ev.target);
   if (fg) { ev.preventDefault(); ev.stopPropagation(); figStart(fg); return; }
@@ -1065,6 +1108,12 @@ window.addEventListener('keydown', function(ev){
     tell({ type: 'block-action', id: hoverEl.getAttribute('data-jh-id'), action: 'duplicate' });
     return;
   }
+  // 拡大・縮小・元の大きさ (Ctrl と + - 0)。表のセルを直している間の Ctrl+Shift++ などは、上で使われている
+  if (mod && !ev.altKey && (/^[-=+0]$/.test(k) && !ev.shiftKey || k === '+')) {
+    ev.preventDefault(); ev.stopPropagation();
+    tell({ type: 'zoom', to: k === '0' ? 0 : k === '-' ? -1 : 1 });
+    return;
+  }
   // エディタのキー: 保存・元に戻す・やり直す・表示の切り替え・文字を直すモード
   var pass = (mod && /^[szySZY]$/.test(k)) || (mod && ev.shiftKey && (k === 'E' || k === 'e'));
   if (!pass && !mod && !ev.altKey && (k === 'e' || k === 'E') && !cur) {
@@ -1099,10 +1148,16 @@ window.addEventListener('mousedown', function(ev){
   window.addEventListener('mousemove', move, true); window.addEventListener('mouseup', up, true);
 }, true);
 
+// Ctrl+ホイール: 文書を拡大・縮小する (図の上では、図の拡大が先に使う)
+window.addEventListener('wheel', function(ev){
+  if (!(ev.ctrlKey || ev.metaKey) || ev.defaultPrevented) return;
+  ev.preventDefault();
+  tell({ type: 'zoom', by: ev.deltaY });
+}, { passive: false });
 var scrollTimer = null;
 window.addEventListener('scroll', function(){
   clearTimeout(scrollTimer);
-  scrollTimer = setTimeout(function(){ tell({ type: 'scroll', y: window.scrollY }); }, 120);
+  scrollTimer = setTimeout(function(){ markPlace(); tell({ type: 'scroll', y: window.scrollY }); }, 120);
 }, { passive: true });
 
 window.addEventListener('message', function(ev){

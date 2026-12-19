@@ -3,7 +3,7 @@
  *
  * 変えるのは画面の枠の中だけで、書き出す HTML・PDF は変えない (枠に渡す直前の HTML に足す)。
  * - テーマを選んでいない文書 (標準): 本文も含めて全体を合わせる
- * - テーマを選んだ文書: その色で作っているので、本文は触らず、紙の外側 (上の帯と目次) だけ合わせる
+ * - テーマを選んだ文書: 上の帯と目次も含めて、そのテーマの色のまま見せる (合わせない)
  * - スライド: 仕上がりの見た目が大事なので、合わせない
  *
  * JH Doc のテーマの CSS はカスケードレイヤーに入っているので、レイヤーの外のこちらが勝つ。
@@ -69,24 +69,22 @@ export function lookTokens(c, dark = false) {
     return out;
 }
 
+/** 画面の色をエディタに合わせる文書か (標準のテーマの、文書型) */
+export function followsEditor(doc) {
+    return !!doc && doc.type === 'document' && !(doc.theme && doc.theme.base && doc.theme.base !== 'default');
+}
+
 /** 枠の中に入れる CSS。合わせないときは '' */
 export function lookCss(doc, body = document.body) {
-    if (finalLook() || !doc || doc.type !== 'document') return '';
+    if (finalLook() || !followsEditor(doc)) return '';
     const s = getComputedStyle(body), g = (k) => s.getPropertyValue(k).trim();
     const tokens = lookTokens({
         bg: g('--bg-color'), side: g('--sidebar-bg'), fg: g('--text-color'), muted: g('--text-secondary'),
         accent: g('--primary-color'), font: g('--font-body').replace(/\s+/g, ' ').replace(/[;{}<>]/g, ''),
     }, isDarkTheme(body));
     if (!tokens) return '';
-    const chosen = !!(doc.theme && doc.theme.base && doc.theme.base !== 'default');
-    const use = Object.entries(tokens).filter(([k]) => !chosen || k.startsWith('page'));
-    const vars = `:root{${use.map(([k, v]) => `--${k}:${v}`).join(';')}}`;
-    // 上の帯は紙の外側。帯の中だけ、トークンを台の色に合わせたものに替える
-    const bar = { bg: tokens.page, fg: tokens['page-fg'], muted: tokens['page-muted'], surface: tokens.page, border: mix(tokens['page-fg'], tokens.page, 0.2) };
-    for (const k of ['accent-2', 'accent-3', 'success']) bar[k] = readable(tokens[k], tokens.page, tokens['page-fg'], 3);
-    return `@media screen{${vars}${chosen
-        ? `html[data-type="document"] body{background-image:none}.jh-doc-bar{${Object.entries(bar).map(([k, v]) => `--${k}:${v}`).join(';')};color:var(--fg)}`
-        : `html{color-scheme:${isDarkTheme(body) ? 'dark' : 'light'}}`}}`;
+    const vars = Object.entries(tokens).map(([k, v]) => `--${k}:${v}`).join(';');
+    return `@media screen{:root{${vars}}html{color-scheme:${isDarkTheme(body) ? 'dark' : 'light'}}}`;
 }
 
 /** プレビューの HTML に、画面だけの色を足す */

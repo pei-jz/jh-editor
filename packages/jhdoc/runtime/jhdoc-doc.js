@@ -1,7 +1,7 @@
 /*!
  * JH Doc の文書型 (document) の動き
  *   - 埋め込み画像 (data-asset) を表示する
- *   - 目次: 今読んでいる章を光らせる。狭い画面ではボタンで開く。見出しと本文の絞り込み。境目をつまんで幅を変える
+ *   - 目次: 今読んでいる章を光らせる。上の帯のボタンで隠す・出す (狭い画面では、上に重ねて開く)。見出しと本文の絞り込み。境目をつまんで幅を変える
  *   - 文の中の #ブロックid へのリンクと目次のリンクで、その場所へ移る
  *   - 図に「全画面」ボタンを付ける
  *   - JhDoc.audit(): 文書の監査 (未記入・壊れた参照・はみ出し・長すぎる文・章の組み立て)
@@ -59,14 +59,56 @@
   });
   if (location.hash.length > 1) setTimeout(function () { jump(decodeURIComponent(location.hash.slice(1)), false); }, 0);
 
-  // ---- 目次 (狭い画面ではボタンで開く) -------------------------------------
+  // 覚えておく所。エディタの中の表示は閉じた枠で localStorage に触れないので、エディタが渡してくる所 (JhDocHostStore) を使う
+  var store = window.JhDocHostStore || {
+    get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) { /* file:// など、覚えられなくても動く */ } },
+    remove: function (k) { try { localStorage.removeItem(k); } catch (e) { /* 同上 */ } },
+  };
+
+  // ---- 目次を隠す・出す。広い画面では本文の左から畳み、狭い画面では本文の上に重ねて開く -----------------
+  var NAV_OFF = 'jhdoc:nav-off', wide = window.matchMedia ? window.matchMedia('(min-width: 1000px)') : { matches: true };
+  function labelToggle() {
+    if (!toggle || !nav) return;
+    var shown = wide.matches ? !root.classList.contains('jh-nav-off') : nav.classList.contains('is-open');
+    toggle.setAttribute('aria-expanded', shown ? 'true' : 'false');
+    toggle.title = shown ? '目次を隠す' : '目次を表示する';
+  }
+  function hideNav(off) {
+    if (off) clearFilter(); // 絞り込んだまま隠すと、本文が減った理由が見えなくなる
+    // 本文の幅が変わって折り返しも変わる。読んでいた所を同じ高さに保つ
+    var mark = null, top = 0;
+    if (window.scrollY > 10) {
+      Array.prototype.some.call(main.querySelectorAll('[data-jh-id]'), function (e) {
+        var r = e.getBoundingClientRect();
+        if (r.top < offset() || !r.height) return false;
+        mark = e; top = r.top;
+        return true;
+      });
+    }
+    root.style.overflowAnchor = 'none'; // ブラウザも場所を保とうとするので、二重に動かないように止めておく
+    root.classList.toggle('jh-nav-off', off);
+    if (mark) window.scrollBy({ top: mark.getBoundingClientRect().top - top, behavior: 'instant' });
+    requestAnimationFrame(function () { requestAnimationFrame(function () { root.style.overflowAnchor = ''; }); });
+    labelToggle();
+  }
   function setNav(open) {
     if (!nav) return;
     nav.classList.toggle('is-open', open);
     root.classList.toggle('jh-nav-open', open);
-    if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    labelToggle();
   }
-  if (toggle) toggle.addEventListener('click', function () { setNav(!nav.classList.contains('is-open')); });
+  if (toggle && nav) {
+    toggle.addEventListener('click', function () {
+      if (!wide.matches) { setNav(!nav.classList.contains('is-open')); return; }
+      var off = !root.classList.contains('jh-nav-off');
+      hideNav(off);
+      if (off) store.set(NAV_OFF, '1'); else store.remove(NAV_OFF);
+    });
+    root.classList.toggle('jh-nav-off', store.get(NAV_OFF) === '1');
+    if (wide.addEventListener) wide.addEventListener('change', function () { setNav(false); });
+    labelToggle();
+  }
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && nav && nav.classList.contains('is-open')) setNav(false); });
   document.addEventListener('click', function (ev) {
     if (!nav || !nav.classList.contains('is-open')) return;
@@ -94,15 +136,14 @@
       handle.setAttribute('aria-valuenow', String(w));
       handle.setAttribute('aria-valuemin', String(NAV_MIN));
       handle.setAttribute('aria-valuemax', String(navMax()));
-      if (keep) { try { localStorage.setItem(NAV_KEY, String(w)); } catch (e) { /* file:// など、覚えられなくても動く */ } }
+      if (keep) store.set(NAV_KEY, String(w));
     };
     var resetNavWidth = function () {
       root.style.removeProperty('--nav-width');
-      try { localStorage.removeItem(NAV_KEY); } catch (e) { /* 同上 */ }
+      store.remove(NAV_KEY);
       handle.setAttribute('aria-valuenow', String(Math.round(nav.getBoundingClientRect().width)));
     };
-    var saved = null;
-    try { saved = Number(localStorage.getItem(NAV_KEY)); } catch (e) { saved = null; }
+    var saved = Number(store.get(NAV_KEY));
     if (saved > 0) setNavWidth(saved, false);
     else handle.setAttribute('aria-valuenow', String(Math.round(nav.getBoundingClientRect().width)));
     var dragging = false;

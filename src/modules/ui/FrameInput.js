@@ -9,6 +9,7 @@
  * 受けるのは、自分で作った枠 (jhShortcuts の印) からだけ。HTML のプレビューは中身を信用できない。
  */
 import { shortcuts } from '../core/ShortcutManager.js';
+import { onFrameLink } from './DocLinks.js';
 import { FRAME_SHORTCUT_TAG } from '../utils/FrameKeys.js';
 
 const CLASS = 'is-mouse-down';
@@ -45,4 +46,5 @@ export function initFrameInput() {
     // ウィンドウの外で離すと mouseup は来ない
     window.addEventListener('mousemove', (e) => { if (!e.buttons) release(); }, true);
     window.addEventListener('message', onFrameShortcut);
+    window.addEventListener('message', onFrameLink);
 }

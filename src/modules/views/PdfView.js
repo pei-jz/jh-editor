@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { followLink } from '../ui/DocLinks.js';
 import { t } from '../utils/I18n.js';
 
 /**
@@ -462,12 +463,51 @@ export class PdfView {
             if (stale()) return;
             info.task = null;
             this._paintHits(index);
+            await this._drawLinks(info, page, viewport, stale);
         } catch (err) {
             // A render cancelled by scrolling away or zooming is not a failure.
             if (err && err.name === 'RenderingCancelledException') return;
             if (this.destroyed) return;
             console.warn('PDF page failed to draw:', index + 1, err);
         }
+    }
+
+    /** Boxes over the page's links: pdf.js draws the page, not what a click does. */
+    async _drawLinks(info, page, viewport, stale) {
+        if (typeof page.getAnnotations !== 'function') return;
+        const links = (await page.getAnnotations()).filter((a) => a.subtype === 'Link' && a.rect);
+        if (stale()) return;
+        const m = viewport.transform; // PDF points to the page as drawn, rotation included
+        const at = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+        for (const a of links) {
+            // `url` is only set for absolute addresses; another document's file
+            // name is in `unsafeUrl`, and followLink() decides what may open.
+            const href = a.url || a.unsafeUrl || '';
+            if (!href && !a.dest) continue;
+            const [x1, y1] = at(a.rect[0], a.rect[1]);
+            const [x2, y2] = at(a.rect[2], a.rect[3]);
+            const el = document.createElement('a');
+            el.className = 'pdf-link';
+            el.href = '#';
+            if (href) el.title = href;
+            Object.assign(el.style, {
+                left: `${Math.min(x1, x2)}px`, top: `${Math.min(y1, y2)}px`,
+                width: `${Math.abs(x2 - x1)}px`, height: `${Math.abs(y2 - y1)}px`,
+            });
+            el.addEventListener('click', (e) => {
+                e.preventDefault();
+                if (href) followLink(href, { path: this.file.path });
+                else this._goToDest(a.dest).catch((err) => console.warn('PDF link failed:', err));
+            });
+            info.el.appendChild(el);
+        }
+    }
+
+    async _goToDest(dest) {
+        const to = typeof dest === 'string' ? await this.doc.getDestination(dest) : dest;
+        if (!Array.isArray(to) || !to[0]) return;
+        const index = Number.isInteger(to[0]) ? to[0] : await this.doc.getPageIndex(to[0]);
+        if (!this.destroyed) this.goToPage(index);
     }
 
     _release(info) {
@@ -941,6 +981,8 @@ function injectStyles() {
         --user-unit: 1; --total-scale-factor: calc(var(--scale-factor) * var(--user-unit));
         --scale-round-x: 1px; --scale-round-y: 1px; }
     .pdf-canvas { display: block; }
+    .pdf-page .pdf-link { position: absolute; z-index: 2; border-radius: 2px; }
+    .pdf-page .pdf-link:hover { background: rgba(0, 90, 255, .12); }
     .pdf-empty { padding: 40px 16px; opacity: .7; text-align: center; }
 
     /* pdf.js's text layer (adapted from pdfjs-dist/web/pdf_viewer.css,

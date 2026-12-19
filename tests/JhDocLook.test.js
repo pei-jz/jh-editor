@@ -34,3 +34,10 @@ describe('エディタの色から作る文書の色', () => {
         expect(withLook('<head></head>', '')).toBe('<head></head>');
     });
 });
+
+describe('拡大率の段', () => {
+    it('段ごとに動き、端で止まり、0 で元に戻る', async () => {
+        const { nextZoom } = await import('../src/modules/views/JhDocView.js');
+        expect([nextZoom(1, 1), nextZoom(1, -1), nextZoom(3, 1), nextZoom(0.5, -1), nextZoom(1.75, 0), nextZoom(1.2, 1)]).toEqual([1.1, 0.9, 3, 0.5, 1, 1.25]);
+    });
+});

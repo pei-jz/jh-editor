@@ -1524,4 +1524,13 @@ export default {
     'For each scene, choose where each thing is. It stays there until you move it. A new thing first appears in scene 1.': '为每个场景选择对象所在的位置。未选择时保持原位。新添加的对象从第一个场景开始出现。',
     'Small note': '补充',
     'Paper document': '文件',
+    'Back to 100%': '恢复为 100%',
+    'This link cannot be opened here: {link}': '无法在此打开该链接: {link}',
+    'Save this document first. Links are relative to its folder.': '请先保存此文档。链接是相对于其文件夹的。',
+    'The linked file does not exist: {path}': '链接的文件不存在: {path}',
+    'Document status': '文档状态',
+    '+ Status': '+ 状态',
+    'Draft (with a watermark in print)': '草稿 (打印时带水印)',
+    'In review (with a watermark in print)': '审阅中 (打印时带水印)',
+    'No mark': '无',
 };

@@ -1524,4 +1524,13 @@ export default {
     'For each scene, choose where each thing is. It stays there until you move it. A new thing first appears in scene 1.': '場面ごとに、物がどこにあるかを選びます。選ばない場面では、前の場所のままです。足した物は、最初の場面から出ます。',
     'Small note': '補足',
     'Paper document': '書類',
+    'Back to 100%': '100% に戻す',
+    'This link cannot be opened here: {link}': 'このリンクはここでは開けません: {link}',
+    'Save this document first. Links are relative to its folder.': '先にこの文書を保存してください。リンクは、文書のあるフォルダから探します。',
+    'The linked file does not exist: {path}': 'リンク先のファイルがありません: {path}',
+    'Document status': '文書の状態',
+    '+ Status': '+ 状態',
+    'Draft (with a watermark in print)': '下書き (印刷に透かし)',
+    'In review (with a watermark in print)': 'レビュー中 (印刷に透かし)',
+    'No mark': 'なし',
 };

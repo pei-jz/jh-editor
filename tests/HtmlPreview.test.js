@@ -57,6 +57,15 @@ describe('HtmlPreview — rewriting a document', () => {
         expect(out).toContain('src="asset://localhost//ws/site/b.png"');
     });
 
+    it('keeps the address of links to follow, so the editor can open the file', () => {
+        const html = '<a class="x" href="02.html#a">2</a><area href="b.html"><a name="n"><img src="b.png"></a><abbr href="c">';
+        const out = rewriteRelativeUrls(html, DOC);
+        expect(out).toContain('<a class="x" href="02.html#a">');
+        expect(out).toContain('<area href="b.html">');
+        expect(out).toContain('src="asset://localhost//ws/site/b.png"');
+        expect(out).toContain('<abbr href="asset:');
+    });
+
     it('handles single-quoted attributes', () => {
         expect(rewriteRelativeUrls("<img src='b.png'>", DOC))
             .toContain('src="asset://localhost//ws/site/b.png"');
