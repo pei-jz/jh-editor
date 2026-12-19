@@ -14,6 +14,9 @@ use tauri::command;
 /// is stuck (a policy prompt, a damaged install) and is stopped.
 const TIMEOUT: Duration = Duration::from_secs(90);
 
+/// How long to wait for the file after the browser has left without an error.
+const LATE: Duration = Duration::from_secs(30);
+
 /// Only pages written by JH Doc are handed to the browser: this is not a way to
 /// run any HTML.
 fn is_jhdoc_html(html: &str) -> bool {
@@ -80,7 +83,7 @@ pub fn export_jhdoc_pdf(html: String, out: String, slides: bool) -> Result<(), S
     let dir = std::env::temp_dir().join(format!("jhdoc-pdf-{}-{}", std::process::id(), nanos));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let result = print(&browser, &dir, &html, &out, slides, TIMEOUT);
-    let _ = std::fs::remove_dir_all(&dir);
+    remove_when_free(dir);
     result
 }
 
@@ -127,9 +130,9 @@ fn print(
     }
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
     let started = Instant::now();
-    loop {
+    let status = loop {
         match child.try_wait().map_err(|e| e.to_string())? {
-            Some(_) => break,
+            Some(status) => break status,
             None if started.elapsed() > timeout => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -137,12 +140,129 @@ fn print(
             }
             None => std::thread::sleep(Duration::from_millis(60)),
         }
-    }
-    let bytes = std::fs::read(&pdf).map_err(|_| "The browser did not write the PDF".to_string())?;
-    if !bytes.starts_with(b"%PDF-") {
-        return Err("The browser did not write the PDF".into());
-    }
+    };
+    // Edge 159 and later hands the work to another process and leaves at once, so
+    // a clean exit does not mean the file is there yet.
+    let late = if status.success() { timeout.min(LATE) } else { Duration::ZERO };
+    let mut bytes = read_finished(&pdf, late).ok_or("The browser did not write the PDF")?;
+    relativize_links(&mut bytes, &url);
     std::fs::write(out, bytes).map_err(|e| format!("{}: {}", out.display(), e))
+}
+
+/// The PDF, once it is all there: it ends with its end mark, or has stopped
+/// growing. `None` if it does not come within `wait` or is something else.
+fn read_finished(pdf: &Path, wait: Duration) -> Option<Vec<u8>> {
+    let started = Instant::now();
+    let mut seen = (0, Instant::now());
+    loop {
+        let bytes = std::fs::read(pdf).unwrap_or_default();
+        if bytes.len() >= 5 && !bytes.starts_with(b"%PDF-") {
+            return None;
+        }
+        if bytes.trim_ascii_end().ends_with(b"%%EOF") {
+            return Some(bytes);
+        }
+        if bytes.len() != seen.0 {
+            seen = (bytes.len(), Instant::now());
+        } else if !bytes.is_empty() && seen.1.elapsed() > Duration::from_secs(1) {
+            return Some(bytes);
+        }
+        if bytes.is_empty() && started.elapsed() >= wait {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(60));
+    }
+}
+
+/// The folder holds the whole document, so it must not stay behind. The browser
+/// may keep its profile open for a moment after the PDF is written.
+fn remove_when_free(dir: PathBuf) {
+    if std::fs::remove_dir_all(&dir).is_ok() {
+        return;
+    }
+    std::thread::spawn(move || {
+        for _ in 0..40 {
+            std::thread::sleep(Duration::from_millis(500));
+            if std::fs::remove_dir_all(&dir).is_ok() || !dir.exists() {
+                return;
+            }
+        }
+    });
+}
+
+/// The browser writes a relative link (to another document, `02-spec.html`) as
+/// the absolute `file:///C:/Users/<name>/AppData/...` of the temporary page. That
+/// opens nothing for whoever gets the PDF, and shows them the user's folder.
+/// Put the relative link back. Links are stored uncompressed, and a PDF finds its
+/// objects by byte offset, so what a link loses is filled with spaces.
+/// The same for the command line and the MCP server: packages/jhdoc/src/pdf-links.js
+fn relativize_links(pdf: &mut [u8], page: &tauri::Url) {
+    const KEY: &[u8] = b"/URI";
+    let mut i = 0;
+    while i + KEY.len() < pdf.len() {
+        if !pdf[i..].starts_with(KEY) {
+            i += 1;
+            continue;
+        }
+        i += KEY.len();
+        let mut start = i;
+        while pdf.get(start).map_or(false, |b| b.is_ascii_whitespace()) {
+            start += 1;
+        }
+        if pdf.get(start) != Some(&b'(') {
+            continue;
+        }
+        start += 1;
+        if !pdf[start..].starts_with(b"file:") {
+            continue;
+        }
+        // The string ends at the first bracket that is not escaped
+        let mut raw = Vec::new();
+        let mut end = start;
+        while end < pdf.len() && pdf[end] != b')' {
+            if pdf[end] == b'\\' {
+                end += 1;
+            }
+            if let Some(b) = pdf.get(end) {
+                raw.push(*b);
+            }
+            end += 1;
+        }
+        if end >= pdf.len() {
+            return;
+        }
+        let url = String::from_utf8_lossy(&raw).into_owned();
+        let name = url.rsplit('/').next().unwrap_or("").to_string();
+        let mut link = escape_pdf(&relative_link(&url, page).unwrap_or_else(|| name.clone()));
+        if link.len() > end - start {
+            link = escape_pdf(&name);
+        }
+        let close = start + link.len();
+        pdf[start..close].copy_from_slice(&link);
+        pdf[close] = b')';
+        pdf[close + 1..=end].fill(b' ');
+        i = end;
+    }
+}
+
+/// `None` when there is no relative form (another drive).
+fn relative_link(url: &str, page: &tauri::Url) -> Option<String> {
+    let url = tauri::Url::parse(url).ok()?;
+    if url.path() == page.path() {
+        return Some(format!("#{}", url.fragment().unwrap_or("")));
+    }
+    page.make_relative(&url).filter(|r| !r.contains(':'))
+}
+
+fn escape_pdf(s: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(s.len());
+    for b in s.bytes() {
+        if matches!(b, b'\\' | b'(' | b')') {
+            out.push(b'\\');
+        }
+        out.push(b);
+    }
+    out
 }
 
 #[cfg(test)]
@@ -195,6 +315,16 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    fn a_browser_that_leaves_before_the_pdf_is_written_is_waited_for() {
+        // What Edge 159 does: the process that was started ends, another one writes
+        let late = "start \"\" /b cmd /c \"ping -n 3 127.0.0.1 >nul & >\"%~dp0page.pdf\" echo %%PDF-late\"";
+        let (r, left, _) = with_browser("late", late, Duration::from_secs(20));
+        assert_eq!(r, Ok(()));
+        assert!(left.starts_with(b"%PDF-late"));
+    }
+
+    #[cfg(windows)]
+    #[test]
     fn output_that_is_not_a_pdf_is_refused_and_the_old_file_stays() {
         let (r, left, _) = with_browser("junk", ">\"%~dp0page.pdf\" echo an error page", Duration::from_secs(20));
         assert_eq!(r.unwrap_err(), "The browser did not write the PDF");
@@ -229,6 +359,27 @@ mod tests {
     }
 
     #[test]
+    fn links_lose_the_folder_and_the_file_keeps_its_length() {
+        let page = tauri::Url::parse("file:///C:/Users/me/Temp/jhdoc-1/page.html?print").unwrap();
+        let link = |url: &str| {
+            let mut pdf = format!("%PDF- <</S /URI\n/URI ({url})>> end").into_bytes();
+            let len = pdf.len();
+            relativize_links(&mut pdf, &page);
+            assert_eq!(pdf.len(), len);
+            let s = String::from_utf8(pdf).unwrap();
+            assert!(s.ends_with(">> end"));
+            let from = s.find('(').unwrap() + 1;
+            s[from..s.rfind(')').unwrap()].to_string()
+        };
+        assert_eq!(link("file:///C:/Users/me/Temp/jhdoc-1/02-spec.html#a"), "02-spec.html#a");
+        assert_eq!(link("file:///C:/Users/me/Temp/other/x.html"), "../other/x.html");
+        assert_eq!(link("file:///C:/Users/me/Temp/jhdoc-1/a\\(1\\).html"), "a\\(1\\).html");
+        assert_eq!(link("file:///C:/Users/me/Temp/jhdoc-1/page.html?print#gone"), "#gone");
+        assert_eq!(link("file:///D:/secret/x.html"), "x.html");
+        assert_eq!(link("https://example.com/a"), "https://example.com/a");
+    }
+
+    #[test]
     fn writes_a_pdf() {
         if find_browser().is_none() {
             eprintln!("SKIPPED writes_a_pdf: no Edge or Chrome on this machine");
@@ -237,8 +388,14 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("jhdoc-pdf-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let out = dir.join("資料 1.pdf");
-        export_jhdoc_pdf(PAGE.into(), out.to_string_lossy().into_owned(), false).unwrap();
-        assert!(std::fs::read(&out).unwrap().starts_with(b"%PDF-"));
+        let html = PAGE.replace("<body>x", "<body>x <a href=\"02-spec.html\">next</a>");
+        export_jhdoc_pdf(html, out.to_string_lossy().into_owned(), false).unwrap();
+        let pdf = std::fs::read(&out).unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+        // The link is there, without the folder it was printed from
+        let text = String::from_utf8_lossy(&pdf);
+        assert!(text.contains("(02-spec.html)"), "no relative link");
+        assert!(!text.contains("file:"), "a local path is left in the PDF");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

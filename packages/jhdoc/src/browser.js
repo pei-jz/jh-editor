@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { relativizePdfLinks } from './pdf-links.js';
 
 const CANDIDATES = [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -186,7 +187,8 @@ export async function pdfHtml(file, outFile) {
     await open(page, file, type, type === 'slides' ? '?print' : '');
     fs.mkdirSync(path.dirname(path.resolve(outFile)), { recursive: true });
     await page.emulateMedia({ media: 'print' });
-    await page.pdf({ path: outFile, preferCSSPageSize: true, printBackground: true });
+    const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
+    fs.writeFileSync(outFile, relativizePdfLinks(pdf, page.url()));
     return outFile;
   });
 }
