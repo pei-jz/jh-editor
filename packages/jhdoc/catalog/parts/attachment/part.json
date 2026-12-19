@@ -1,0 +1,55 @@
+{
+  "name": "attachment",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "x-jh-edit": "inline"
+      },
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "asset": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]+$",
+              "x-jh-asset": true
+            },
+            "label": {
+              "type": "string",
+              "x-jh-edit": "inline",
+              "minLength": 1
+            },
+            "text": {
+              "type": "string",
+              "x-jh-edit": "inline",
+              "minLength": 1,
+              "x-jh-format": "inline-markup"
+            }
+          },
+          "required": [
+            "asset",
+            "label"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "元のファイル (Excel・PDF・CSV など) を文書の中に入れて渡す。assets に登録した名前を asset に、表示する名前を label に、何のファイルかを text に書く。読む人は押して保存できる",
+    "avoid": "読めば済む中身 (table や text で書く)。大きいファイル (HTML がその分大きくなる)",
+    "limits": "合わせて 10 MB まで"
+  }
+}

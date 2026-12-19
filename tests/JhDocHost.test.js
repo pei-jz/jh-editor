@@ -263,6 +263,8 @@ body:
         for (const { name } of (await partChoices(web.parseSource(DOC), 't1')).parts) {
             for (let n = 0; n < 2; n++) {
                 const block = await newBlockFor(name, web.parseSource(src));
+                // ファイルの要る部品は、画面がファイルを選んでもらって登録してから足す (JhDocView._newBlock)
+                if (['image', 'tour', 'attachment'].includes(name)) continue;
                 const r = await applyOps(src, [{ op: 'insert', block, parent: 's2', slot: 'children', after: 't3' }], null);
                 if (r.error) failed.push(`${name}: ${r.error}`);
                 else src = r.text;

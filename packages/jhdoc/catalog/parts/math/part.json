@@ -1,0 +1,51 @@
+{
+  "name": "math",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "tex": {
+        "type": "string",
+        "x-jh-edit": "inline",
+        "minLength": 1
+      },
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string",
+              "x-jh-edit": "inline",
+              "minLength": 1
+            },
+            "text": {
+              "type": "string",
+              "x-jh-edit": "inline",
+              "minLength": 1,
+              "x-jh-format": "inline-markup"
+            }
+          },
+          "required": [
+            "label",
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "tex"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "1 行を使う数式。tex に LaTeX の書き方で書く (\\frac \\sqrt \\sum \\int ^ _ ギリシャ文字 \\left( \\right) \\text{} と、\\begin{cases} \\begin{aligned} \\begin{pmatrix})。items に記号の意味 (label に記号の tex、text に説明)。文の中の短い式は [x^2]{.math}",
+    "avoid": "計算の手順をコードで見せるとき (code)。読む人が値を変えて試すとき (calc)",
+    "limits": "使えない命令は検証で誤りになる"
+  }
+}

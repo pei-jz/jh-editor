@@ -1,0 +1,4 @@
+- id: sample-attachment
+  part: attachment
+  items:
+    - { asset: screen-1, label: 集計の元データ, text: 2026 年 4 月分 }

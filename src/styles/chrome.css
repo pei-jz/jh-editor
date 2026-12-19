@@ -318,3 +318,6 @@ body.editor-fullscreen .jhdoc-view-head:has(:focus-visible) {
    from the bar straight into it, this page never hears that the pointer left,
    and the bar stayed. So while the bar is out the frame lets the mouse through. */
 body.editor-fullscreen .jhdoc-view-head:hover ~ .jhdoc-view-main .jhdoc-view-frame { pointer-events: none; }
+
+/* エディタの側でボタンを押している間は、プレビューの枠にマウスを取らせない (ui/FrameInput.js) */
+html.is-mouse-down iframe { pointer-events: none; }

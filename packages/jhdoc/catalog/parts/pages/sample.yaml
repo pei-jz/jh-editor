@@ -1,0 +1,6 @@
+- id: sample-pages
+  part: pages
+  labels: [今の流れ, 新しい流れ]
+  children:
+    - { id: sample-page-a, part: flow, items: [受付, 手で入力, 確認] }
+    - { id: sample-page-b, part: flow, items: [受付, 自動で入力] }

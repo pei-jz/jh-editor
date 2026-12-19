@@ -20,7 +20,7 @@
 import { env } from './env.js';
 import { partDataSchema } from './schema-util.js';
 import { tidyBlock, GONE_PARTS } from './tidy.js';
-import { parseInline, collectRefs } from './inline.js';
+import { parseInline, collectRefs, mathErrors } from './inline.js';
 import { checkTokens, builtinThemes, loadCustomTheme } from './theme.js';
 import { walkBlocks, eachMarked } from './walk.js';
 import { skim } from './focus.js';
@@ -265,7 +265,9 @@ export function validate(doc, catalog, { baseDir, themeDirs = [], partDirs = [] 
     const schema = partDataSchema(part);
     // インライン記法の中の参照、長すぎる文
     for (const { v: text, ptr } of markupText(part, data)) {
-      for (const r of collectRefs(parseInline(text))) refs.push({ ...r, from: b.id, path: p });
+      const nodes = parseInline(text);
+      for (const r of collectRefs(nodes)) refs.push({ ...r, from: b.id, path: p });
+      for (const m of mathErrors(nodes)) err('data', `${b.part}: 数式: ${m}`, where);
       const limit = LONG_LIMITS[b.part];
       if (limit && text.length > limit) warn('long', `${b.part} の文が長すぎます (${text.length} 文字、目安 ${limit} 文字)${ptr ? ` ${ptr}` : ''}`, where);
     }

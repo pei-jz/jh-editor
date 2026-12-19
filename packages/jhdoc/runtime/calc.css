@@ -1,0 +1,31 @@
+/* 試算 (calc) */
+.jh-calc { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1em; padding: 1em 1.2em; border: 1px solid var(--border); border-radius: min(var(--radius), 10px); container-type: inline-size; }
+.jh-calc-in { display: grid; gap: .5em; }
+.jh-calc-row { display: grid; grid-template-columns: minmax(6em, 14em) minmax(0, 1fr) 7.5em; align-items: center; gap: 1em; }
+.jh-calc input[type="range"] { width: 100%; height: 1.8em; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.jh-calc-value { display: flex; align-items: baseline; justify-content: flex-end; gap: .3em; font-variant-numeric: tabular-nums; }
+.jh-calc-value small { color: var(--muted); }
+.jh-calc-out { display: grid; grid-template-columns: repeat(auto-fit, minmax(11em, 1fr)); gap: .4em 2em; padding-top: .8em; border-top: 1px solid var(--border); }
+.jh-calc-result .jh-calc-label { font-size: .88em; color: var(--muted); }
+.jh-calc-result .jh-calc-value { justify-content: flex-start; }
+.jh-calc-result b { font-size: 1.5em; line-height: 1.3; }
+.jh-calc-result.is-accent b { color: var(--accent); }
+.jh-calc-plot { min-width: 0; overflow: hidden; font-size: .84em; }
+.jh-calc-plot svg { display: block; max-width: 100%; }
+.jh-calc-plot text { fill: var(--muted); font-size: 1em; font-family: inherit; }
+.jh-calc-plot .is-line text { fill: var(--fg); }
+.jh-calc-plot .is-grid { stroke: var(--border); }
+.jh-calc-plot .is-zero { stroke: var(--muted); }
+.jh-calc-plot .is-now { stroke: var(--muted); stroke-dasharray: 4 4; }
+.jh-calc-plot .is-line { --k: var(--accent); }
+.jh-calc-plot .is-2 { --k: var(--accent-3); }
+.jh-calc-plot .is-3 { --k: var(--accent-2); }
+.jh-calc-plot .is-4 { --k: var(--muted); }
+.jh-calc-plot .is-line :is(path, line) { fill: none; stroke: var(--k); stroke-width: 2.5; stroke-linejoin: round; }
+.jh-calc-plot .is-line circle { fill: var(--k); stroke: var(--bg); stroke-width: 2; }
+.slide .jh-calc { gap: .6em; padding: .6em 1em; font-size: .72em; }
+@container (max-width: 480px) {
+  .jh-calc-row { grid-template-columns: 1fr auto; gap: 0 1em; }
+  .jh-calc-row input[type="range"] { grid-column: 1 / -1; grid-row: 2; }
+}
+@media print { .jh-calc input[type="range"] { display: none; } }

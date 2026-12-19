@@ -56,13 +56,13 @@ export const BRIDGE_TAG = 'jhdocHost';
 
 // 右クリックのメニューの絵。iframe からはアプリの部品を呼べないので、使う分だけ SVG の文字で埋め込む
 const MENU_ICONS = Object.fromEntries(
-    ['ai', 'copy', 'pencil', 'file-table', 'arrow-up', 'arrow-down', 'plus', 'flag', 'trash', 'layers', 'clipboard', 'file-code', 'swap']
+    ['ai', 'copy', 'pencil', 'file-table', 'arrow-up', 'arrow-down', 'plus', 'flag', 'trash', 'layers', 'layout-columns', 'layout-rows', 'clipboard', 'file-code', 'swap']
         .map((name) => [name, icon(name, { size: 14 })]),
 );
 
 // 部品の一覧 (JhDocWriter.frame.js) の絵
 const PART_ICONS = Object.fromEntries(
-    ['list', 'check-circle', 'warning', 'command', 'file-table', 'file-text', 'branch', 'layers', 'layout-columns', 'layout-rows', 'copy', 'tag', 'info', 'clock', 'link', 'file-code', 'file-plus', 'swap', 'flag', 'lightbulb', 'file-globe', 'tool', 'coin', 'plus', 'play', 'commit', 'bolt', 'scroll', 'pencil', 'search']
+    ['list', 'check-circle', 'warning', 'command', 'file-table', 'file-text', 'branch', 'layers', 'layout-columns', 'layout-rows', 'copy', 'tag', 'info', 'clock', 'link', 'file-code', 'file-plus', 'swap', 'flag', 'lightbulb', 'file-globe', 'tool', 'coin', 'quote', 'sigma', 'sliders', 'paperclip', 'folder', 'check', 'pin', 'tag', 'plus', 'play', 'commit', 'bolt', 'scroll', 'pencil', 'search']
         .map((name) => [name, icon(name, { size: 18 })]),
 );
 
@@ -78,6 +78,7 @@ var kind = document.querySelector('.deck') ? 'slides' : 'document';
 var editOn = false, cur = null, pending = null, pendingCaret = null, quiet = 0, hoverEl = null, lastCell = null, barKind = '';
 var L = { flip: 'Switch between vertical and horizontal', up: 'Up', down: 'Down', add: 'Add after', request: 'Ask AI', 'delete': 'Delete',
   'row-add': 'Add a row below', 'row-del': 'Delete this row', 'col-add': 'Add a column to the right', 'col-del': 'Delete this column',
+  'cell-left': 'Join with the cell on the left', 'cell-up': 'Join with the cell above', 'cell-split': 'Split this cell',
   'cover-add': 'Add this to the cover', 'meta.subtitle': '+ Subtitle', 'meta.docNo': '+ Document number', 'meta.date': '+ Date', 'meta.author': '+ Author',
   grip: 'Drag to move this block. Click for the menu.', igrip: 'Drag to move within this part. Click for more.',
   'item-add': 'Add an item below', 'item-del': 'Delete this item', flag: 'Turn on / off',
@@ -951,6 +952,9 @@ function openMenu(ev, b){
     add('trash', L['row-del'], block('row-del', { cell: c }), { off: c.indexOf('rows.') !== 0 });
     add('plus', L['col-add'], block('col-add', { cell: c }));
     add('trash', L['col-del'], block('col-del', { cell: c }));
+    add('layout-columns', L['cell-left'], block('cell-left', { cell: c }), { off: /^(rows\\.\\d+|columns)\\.0\\b/.test(c) });
+    add('layout-rows', L['cell-up'], block('cell-up', { cell: c }), { off: !/^rows\\.[1-9]/.test(c) });
+    if (cell.colSpan > 1 || cell.rowSpan > 1) add('file-table', L['cell-split'], block('cell-split', { cell: c }));
   }
   sep();
   if (W() && (',' + (L.turnable || '') + ',').indexOf(',' + part + ',') >= 0) add('layers', L['m.turn'] + '…', function(){ turnMenu(id, part, ev.clientX, ev.clientY); });
@@ -1079,6 +1083,27 @@ window.addEventListener('keydown', function(ev){
   }
 }, true);
 
+// 操作の案内 (tour): 今の囲みをつまんで動かす・角で大きさを変える。離したときに場所 (画像に対する %) を送る
+window.addEventListener('mousedown', function(ev){
+  var spot = editOn && ev.button === 0 && ev.target.closest && ev.target.closest('.jh-tour-spot.is-now'), b = spot && blockEl(spot);
+  if (!b) return;
+  ev.preventDefault(); ev.stopPropagation();
+  if (cur) commit();
+  var grip = ev.target.classList.contains('jh-tour-grip'), view = spot.parentNode, x0 = ev.clientX, y0 = ev.clientY;
+  var at = spot.getAttribute('data-at').split(' ').map(Number), next = at;
+  function move(e){
+    var dx = (e.clientX - x0) / view.clientWidth * 100, dy = (e.clientY - y0) / view.clientHeight * 100;
+    function fit(v, lo, hi){ return Math.round(Math.max(lo, Math.min(hi, v)) * 10) / 10; }
+    next = grip ? [at[0], at[1], fit(at[2] + dx, 2, 100 - at[0]), fit(at[3] + dy, 2, 100 - at[1])] : [fit(at[0] + dx, 0, 100 - at[2]), fit(at[1] + dy, 0, 100 - at[3]), at[2], at[3]];
+    ['left', 'top', 'width', 'height'].forEach(function(k, i){ spot.style[k] = next[i] + '%'; });
+  }
+  function up(){
+    window.removeEventListener('mousemove', move, true); window.removeEventListener('mouseup', up, true);
+    if (next.join(' ') !== at.join(' ')) tell({ type: 'tour-spot', id: b.getAttribute('data-jh-id'), index: Number(spot.getAttribute('data-index')), at: next });
+  }
+  window.addEventListener('mousemove', move, true); window.addEventListener('mouseup', up, true);
+}, true);
+
 var scrollTimer = null;
 window.addEventListener('scroll', function(){
   clearTimeout(scrollTimer);
@@ -1090,6 +1115,11 @@ window.addEventListener('message', function(ev){
   var d = ev.data;
   if (d && d.jhdeck && d.type === 'state' && typeof d.index === 'number') return;
   if (!d || !d[TAG]) return;
+  if (d.type === 'finish') {
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+    tell({ type: 'finished' });
+    return;
+  }
   if (W() && W().message(d)) return;
   if (d.type === 'edit') {
     editOn = !!d.on;

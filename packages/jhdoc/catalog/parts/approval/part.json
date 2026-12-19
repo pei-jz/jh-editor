@@ -1,0 +1,51 @@
+{
+  "name": "approval",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "x-jh-edit": "inline"
+      },
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string",
+              "x-jh-edit": "inline",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "x-jh-edit": "inline"
+            },
+            "date": {
+              "type": "string",
+              "x-jh-edit": "inline"
+            }
+          },
+          "required": [
+            "label"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "紙に出して印や署名をもらう欄。items に役割 (label: 作成 / 確認 / 承認)、決まっていれば name と date。空のままなら書き込む欄になる",
+    "avoid": "承認の記録を残すこと (meta.approvals に書く。final の文書にはそちらが要る)",
+    "limits": "5 つまで"
+  }
+}

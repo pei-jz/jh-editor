@@ -1,0 +1,11 @@
+- id: sample-decision
+  part: decision
+  title: 保存の方式
+  status: accepted
+  text: 文書は **1 ファイルの YAML** で保存する
+  reason: 差分が読めて、Git で履歴を追えるため
+  options:
+    - { label: データベースに保存, text: 差分を人が読めない }
+    - { label: Word で保存, text: 部品ごとに直せない }
+  by: 開発チーム
+  date: 2026-04-01

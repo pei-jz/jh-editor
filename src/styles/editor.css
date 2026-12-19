@@ -2678,7 +2678,7 @@ body.theme-solarized-light .md-view-mode-toggle {
 .jhdoc-view-side[hidden] { display: none; }
 .jhdoc-view-stage { position: relative; flex: 1; min-height: 120px; display: flex; }
 /* 文書は白い紙の上に描く (エディタのテーマに関係なく、テーマの色は文書のもの) */
-.jhdoc-view-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; }
+.jhdoc-view-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--bg-color); }
 .jhdoc-view-placeholder {
     position: absolute;
     inset: 0;

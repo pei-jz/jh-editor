@@ -23,7 +23,7 @@ export function sectionLabel(number, depth, numbering) {
  */
 /** 題の中の参照 [文字](#id)・[](#id) を、ただの文字にする (題・目次・一覧ではリンクにしない)。指す先がなければ、空のかっこごと消す */
 export function plainTitle(title, refOf = () => null) {
-  return String(title ?? '').replace(/\[([^\]]*)\]\(#([a-z0-9][a-z0-9-]*)\)/g, (_, text, id) => text || refOf(id) || '')
+  return String(title ?? '').replace(/\^\[[^\]]*\]/g, '').replace(/\[([^\]]*)\]\(#([a-z0-9][a-z0-9-]*)\)/g, (_, text, id) => text || refOf(id) || '')
     .replace(/\s*[(（]\s*[)）]/g, '').trim();
 }
 

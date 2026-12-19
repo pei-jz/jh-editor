@@ -1,0 +1,17 @@
+.jh-decision { --k: var(--accent); container-type: inline-size; border: 1px solid var(--border); border-radius: min(var(--radius), 10px); overflow: hidden; }
+.jh-decision.is-proposed { --k: var(--accent-3); }
+.jh-decision.is-accepted { --k: var(--success); }
+.jh-decision.is-rejected, .jh-decision.is-replaced { --k: var(--muted); }
+.jh-decision-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3em .8em; padding: .6em 1em; background: var(--surface); }
+.jh-decision-status { flex: none; padding: 0 .7em; border: 1.5px solid currentColor; border-radius: 999px; font-size: .8em; font-weight: 700; color: color-mix(in srgb, var(--k) 75%, var(--fg)); }
+.jh-decision-title { font-weight: 700; }
+.jh-decision-meta { display: flex; gap: .8em; margin-left: auto; font-size: .84em; color: var(--muted); }
+.jh-decision-row { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: .8em; padding: .6em 1em; border-top: 1px solid var(--border); }
+.jh-decision-key { padding-top: .12em; font-size: .86em; color: var(--muted); }
+.jh-decision-text { font-size: 1.06em; }
+.jh-decision.is-replaced .jh-decision-text { text-decoration: line-through; color: var(--muted); }
+.jh-decision-options { margin: 0; padding: 0; list-style: none; }
+.jh-decision-options li { margin: 0 0 .3em; }
+.jh-decision-option { margin-right: .8em; font-weight: 700; }
+.jh-decision-option + span { color: var(--muted); }
+@container (max-width: 460px) { .jh-decision-row { grid-template-columns: 1fr; gap: .1em; } }

@@ -721,7 +721,7 @@
         for (var c = a + 1; c < texts.length; c++) {
           var A = texts[a], B = texts[c];
           if (A.e.contains(B.e) || B.e.contains(A.e)) continue;
-          if (A.e.closest('.allow-overlap') || B.e.closest('.allow-overlap')) continue;
+          if (A.e.closest('.allow-overlap, .jh-math') || B.e.closest('.allow-overlap, .jh-math')) continue; // 数式の記号 (x の上の線など) は重なって当然
           var hit = overlapRatio(A.rects, B.rects);
           if (hit > 0.2) {
             issues.push({ type: 'overlap', slide: i + 1, element: describe(A.e) + ' × ' + describe(B.e), id: jhIdOf(A.e), overlap: Math.round(hit * 100) + '%', text: textOf(A.e) + ' × ' + textOf(B.e) });
@@ -1205,7 +1205,7 @@
         console.warn('[deck] asset が見つかりません: ' + e.getAttribute('data-asset'));
         return;
       }
-      if (e.tagName.toLowerCase() === 'image') e.setAttribute('href', uri);
+      if (/^(a|image)$/i.test(e.tagName)) e.setAttribute('href', uri);
       else if (/^(IMG|SOURCE|VIDEO|AUDIO|IFRAME)$/.test(e.tagName)) e.setAttribute('src', uri);
       else e.style.backgroundImage = 'url("' + uri + '")';
     });

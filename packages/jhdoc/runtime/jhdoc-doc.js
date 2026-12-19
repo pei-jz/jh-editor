@@ -23,6 +23,7 @@
       var uri = assets[e.getAttribute('data-asset')];
       if (!uri) { console.warn('[jhdoc] asset が見つかりません: ' + e.getAttribute('data-asset')); return; }
       if (e.tagName === 'IMG') e.setAttribute('src', uri);
+      else if (e.tagName === 'A') e.setAttribute('href', uri); // 添付
       else e.style.backgroundImage = 'url("' + uri + '")';
     });
   }

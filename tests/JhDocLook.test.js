@@ -1,0 +1,36 @@
+// JH Doc の画面の色をエディタに合わせる (utils/JhDocLook.js)
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { lookTokens, withLook, contrast } from '../src/modules/utils/JhDocLook.js';
+import { THEMES } from '../src/modules/utils/Themes.js';
+
+const css = readFileSync('src/styles/themes.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+/** テーマの変数 (:root の上に body.theme-* を重ねる) */
+function vars(id) {
+    const out = {};
+    for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        const sel = m[1].split(',').map((x) => x.trim());
+        if (!sel.includes(':root') && !sel.includes(`body.theme-${id}`)) continue;
+        for (const v of m[2].matchAll(/--([\w-]+)\s*:\s*([^;]+)/g)) out[v[1]] = v[2].trim();
+    }
+    return out;
+}
+
+describe('エディタの色から作る文書の色', () => {
+    for (const th of THEMES) it(`${th.id}: 地と文字がエディタと同じで、どの文字も読める`, () => {
+        const v = vars(th.id);
+        const k = lookTokens({ bg: v['bg-color'], side: v['sidebar-bg'], fg: v['text-color'], muted: v['text-secondary'], accent: v['primary-color'], font: 'Meiryo' }, th.dark);
+        expect(k, JSON.stringify(v['bg-color'])).not.toBeNull();
+        expect([k.bg, k.page, k.fg]).toEqual([v['bg-color'], v['sidebar-bg'], v['text-color']]);
+        for (const name of ['fg', 'muted', 'accent', 'danger', 'success']) expect(contrast(k[name], k.bg), name).toBeGreaterThanOrEqual(4.5);
+        for (const name of ['page-fg', 'page-muted']) expect(contrast(k[name], k.page), name).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(k['on-accent'], k.accent), 'on-accent').toBeGreaterThanOrEqual(4.5);
+    });
+    it('読めない色なら合わせない', () => {
+        expect(lookTokens({ bg: 'red', side: '#fff', fg: '#000', accent: '#00f' })).toBeNull();
+    });
+    it('文書の色 (後ろの <style>) が勝つように、<head> の最初に入れる', () => {
+        expect(withLook('<html><head><style>a</style></head></html>', 'x')).toBe('<html><head><style id="jh-host-look">x</style><style>a</style></head></html>');
+        expect(withLook('<head></head>', '')).toBe('<head></head>');
+    });
+});

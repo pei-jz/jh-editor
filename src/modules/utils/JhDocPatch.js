@@ -38,7 +38,7 @@ const ownTag = (el) => el.cloneNode(false).outerHTML;
 /** 入れ物 (本文か章) の違いを out に積む */
 function compare(a, b, id, force, out) {
     const kids = [...b.children];
-    const rest = (el) => [...el.children].filter((c) => !isBlock(c)).map((c) => c.outerHTML).join('');
+    const rest = (el) => [...el.children].filter((c) => !isBlock(c) && !c.classList.contains('jh-notes')).map((c) => c.outerHTML).join('');
     const before = new Map([...a.children].filter(isBlock).map((c) => [idOf(c), c]));
     const op = { id, order: [], html: {} };
     const headB = rest(b);
@@ -81,6 +81,8 @@ export function patchOf(shown, next, touched = []) {
     };
     const list = (d) => { const l = d.querySelector('.jh-doc-nav > .jh-nav-list'); return l ? l.outerHTML : ''; };
     if (list(da) !== list(db)) out.nav = list(db);
+    const notes = (m) => { const n = m.querySelector(':scope > .jh-notes'); return n ? n.outerHTML : ''; };
+    if (notes(mainA) !== notes(mainB)) out.notes = notes(mainB);
     const bar = (d) => [...d.querySelectorAll('.jh-doc-bar > :not(.jh-nav-toggle)')].map((x) => x.outerHTML).join('');
     if (bar(da) !== bar(db)) out.bar = bar(db);
     return out;

@@ -1,0 +1,10 @@
+- id: sample-calc
+  part: calc
+  title: 月の費用
+  inputs:
+    - { id: users, label: 利用者の数, value: 120, min: 10, max: 500, step: 10, unit: 人 }
+    - { id: price, label: 1 人あたり, value: 800, min: 100, max: 2000, step: 100, unit: 円 }
+  outputs:
+    - { id: cost, label: 使った分だけの費用, formula: users * price, unit: 円, accent: true }
+    - { id: flat, label: 定額の費用, formula: '100000 + max(0, users - 200) * 300', unit: 円 }
+  plot: { x: users, y: [cost, flat] }

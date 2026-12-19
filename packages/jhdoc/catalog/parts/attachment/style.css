@@ -1,0 +1,10 @@
+.jh-attachment ul { margin: 0; padding: 0; list-style: none; border-block: 1px solid var(--border); }
+.jh-attachment li { display: flex; align-items: center; gap: 1em; margin: 0; padding: .6em .2em; }
+.jh-attachment li + li { border-top: 1px solid var(--border); }
+.jh-attachment-ext { flex: none; min-width: 3.6em; padding: .2em .4em; border-radius: 4px; background: var(--surface-2); font-family: var(--font-mono); font-size: .76em; font-weight: 700; text-align: center; }
+.jh-attachment-body { flex: 1; min-width: 0; }
+.jh-attachment-name { font-weight: 700; }
+.jh-attachment-text { display: block; font-size: .88em; color: var(--muted); }
+.jh-attachment-save { flex: none; padding: .25em 1em; border: 1px solid var(--border); border-radius: min(var(--radius), 6px); text-decoration: none; cursor: pointer; }
+.jh-attachment-save:hover { background: var(--surface); }
+@media print { .jh-attachment-save { display: none; } }

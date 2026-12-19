@@ -1,0 +1,5 @@
+.jh-formula { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8em; }
+.jh-formula-body { overflow-x: auto; overflow-y: hidden; padding: .4em 0; text-align: center; }
+.jh-formula-where { display: flex; flex-wrap: wrap; justify-content: center; gap: .2em 2em; margin: 0; font-size: .92em; }
+.jh-formula-where div { display: flex; gap: .7em; }
+.jh-formula-where dd { margin: 0; color: var(--muted); }

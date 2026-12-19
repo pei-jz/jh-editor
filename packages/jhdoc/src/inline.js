@@ -2,20 +2,22 @@
 //
 //   **太字**  *斜体*  `code`  [文字](https://...)  [文字](#id)  [](#id)  [文字]{.accent}  改行
 //   [文字](other.html) [文字](other.html#id)   同じフォルダ (または下・上のフォルダ) の別の資料へのリンク
+//   ~~取り消し線~~   ^[注や出典の文] (番号が付き、文の終わりに並ぶ)   [\\frac{a}{b}]{.math} (数式。LaTeX の書き方の一部)
 //   {{name}}   文書の変数 (vars 部品で宣言したもの)。読む人が入れた値に置き換わる
 //
 // それ以外の文字はすべてエスケープする。<b> と書いても太字にはならず、文字のまま出る。
 // \ を前に置くと記法の文字をそのまま書ける (\* \` \[ \] \\)。
 import { escapeHtml } from './html.js';
+import { mathToHtml, mathError } from './math.js';
 
 export const ROLES = ['accent', 'accent-2', 'accent-3', 'muted', 'danger', 'success', 'kbd', 'badge'];
 /** 状態の印: 済み・対応中・注意・未達・未着手。色のほかに形でも見分けられる (見た目は runtime/jhdoc.css) */
 export const MARKS = ['ok', 'doing', 'warn', 'ng', 'todo'];
-const ESCAPABLE = '\\*`[]{}()_';
+const ESCAPABLE = '\\*`[]{}()_~^<';
 
 /**
  * 記法を解析して部分の並びにする。HTML にする前の形なので、検証 (参照の検査) にも使う。
- * @returns {Array<object>} { t: 'text'|'br'|'strong'|'em'|'code'|'link'|'ref'|'role', ... }
+ * @returns {Array<object>} { t: 'text'|'br'|'strong'|'em'|'strike'|'code'|'link'|'ref'|'role'|'note'|'math', ... }
  */
 export function parseInline(src) {
   const s = String(src ?? '');
@@ -39,6 +41,14 @@ export function parseInline(src) {
     if (c === '*' && s[i + 1] !== '*' && s[i + 1] !== ' ') {
       const end = findClose(s, i + 1, '*');
       if (end > i + 1) { flush(); out.push({ t: 'em', c: parseInline(s.slice(i + 1, end)) }); i = end + 1; continue; }
+    }
+    if (c === '~' && s[i + 1] === '~') {
+      const end = findClose(s, i + 2, '~~');
+      if (end > i + 2) { flush(); out.push({ t: 'strike', c: parseInline(s.slice(i + 2, end)) }); i = end + 2; continue; }
+    }
+    if (c === '^' && s[i + 1] === '[') {
+      const end = closeBracket(s, i + 1);
+      if (end > i + 2) { flush(); out.push({ t: 'note', c: parseInline(s.slice(i + 2, end)) }); i = end + 1; continue; }
     }
     if (c === '[') {
       const m = matchBracket(s, i);
@@ -70,17 +80,23 @@ function findClose(s, from, mark) {
   return -1;
 }
 
-/** [文字](url) / [文字]{.role} を読む。読めなければ null (ただの文字として扱う) */
-function matchBracket(s, i) {
-  let depth = 0, j = i;
-  for (; j < s.length; j++) {
+/** i の [ に合う ] の位置。なければ -1 (改行はまたがない) */
+function closeBracket(s, i) {
+  let depth = 0;
+  for (let j = i; j < s.length; j++) {
     const c = s[j];
-    if (c === '\n') return null;
+    if (c === '\n') return -1;
     if (c === '\\') { j++; continue; }
     if (c === '[') depth++;
-    else if (c === ']') { depth--; if (depth === 0) break; }
+    else if (c === ']') { depth--; if (depth === 0) return j; }
   }
-  if (j >= s.length) return null;
+  return -1;
+}
+
+/** [文字](url) / [文字]{.role} を読む。読めなければ null (ただの文字として扱う) */
+function matchBracket(s, i) {
+  const j = closeBracket(s, i);
+  if (j < 0) return null;
   const label = s.slice(i + 1, j);
   const after = s[j + 1];
   if (after === '(') {
@@ -100,6 +116,7 @@ function matchBracket(s, i) {
     const close = s.indexOf('}', j + 2);
     if (close < 0) return null;
     const m = /^\.([a-z0-9-]+)$/.exec(s.slice(j + 2, close).trim());
+    if (m && m[1] === 'math' && label) return { node: { t: 'math', v: label }, end: close + 1 };
     if (m && (ROLES.includes(m[1]) || MARKS.includes(m[1])) && label) return { node: { t: 'role', role: m[1], c: parseInline(label) }, end: close + 1 };
     return null;
   }
@@ -124,12 +141,22 @@ export function collectRefs(nodes, acc = []) {
   return acc;
 }
 
+/** 数式の誤りを集める (検証用) */
+export function mathErrors(nodes, acc = []) {
+  for (const n of nodes) {
+    if (n.t === 'math') { const e = mathError(n.v); if (e) acc.push(e); }
+    if (n.c) mathErrors(n.c, acc);
+  }
+  return acc;
+}
+
 /**
  * HTML にする。
  * @param {(id: string) => string|null} refLabel 番号の参照 ([](#id)) を「図 3」などに置き換える関数
  * @param {(name: string) => string|null} [vars] 変数の既定値 (読む人が値を入れる前に見せるもの)
+ * @param {(html: string) => string} [note] 注を受け取り、番号の印の HTML を返す関数。なければ注は (かっこ) でその場に書く
  */
-export function inlineToHtml(src, refLabel = () => null, vars = null) {
+export function inlineToHtml(src, refLabel = () => null, vars = null, note = null) {
   const walk = (nodes) => nodes.map((n) => {
     switch (n.t) {
       case 'text': return escapeHtml(n.v);
@@ -137,6 +164,9 @@ export function inlineToHtml(src, refLabel = () => null, vars = null) {
       case 'code': return `<code>${escapeHtml(n.v)}</code>`;
       case 'strong': return `<strong>${walk(n.c)}</strong>`;
       case 'em': return `<em>${walk(n.c)}</em>`;
+      case 'strike': return `<s>${walk(n.c)}</s>`;
+      case 'note': return note ? note(walk(n.c)) : `<span class="muted">(${walk(n.c)})</span>`;
+      case 'math': try { return mathToHtml(n.v).html; } catch (e) { return `<code>${escapeHtml(n.v)}</code>`; }
       case 'role': if (MARKS.includes(n.role)) return `<span class="jh-mark is-${n.role}">${walk(n.c)}</span>`;
         return `<span class="${n.role}">${walk(n.c)}</span>`;
       case 'link': {

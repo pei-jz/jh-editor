@@ -1,0 +1,37 @@
+{
+  "name": "quote",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string",
+        "x-jh-edit": "inline",
+        "minLength": 1,
+        "x-jh-format": "inline-markup"
+      },
+      "by": {
+        "type": "string",
+        "x-jh-edit": "inline"
+      },
+      "source": {
+        "type": "string",
+        "x-jh-edit": "inline",
+        "minLength": 1,
+        "x-jh-format": "inline-markup"
+      }
+    },
+    "required": [
+      "text"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "ほかの人や資料の言葉の引用。text に言葉をそのまま、by に言った人か書いた人、source に出典 (リンクも書ける)",
+    "avoid": "自分の主張 (callout か text)。長い引き写し",
+    "limits": "3 行まで"
+  }
+}

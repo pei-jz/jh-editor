@@ -210,7 +210,7 @@
     b = block(p.after || (p.item && p.item.id));
     if (b) { b.parentNode.insertBefore(d.root, b.nextSibling); return; }
     if (p.first) { main.insertBefore(d.root, firstIn(main)); return; }
-    main.appendChild(d.root);
+    main.insertBefore(d.root, notesEl());
   }
   function dropDraft() {
     var d = D; if (!d) return;
@@ -617,11 +617,24 @@
     if (!ev.shiftKey && ev.key === '-') return 'row-del';
     return null;
   }
+  /** 表の升目。g[行][列] にそこを占めるセル */
+  function gridOf(table) {
+    var g = Array.prototype.map.call(table.rows, function () { return []; });
+    Array.prototype.forEach.call(table.rows, function (tr, y) {
+      var x = 0;
+      Array.prototype.forEach.call(tr.cells, function (cell) {
+        while (g[y][x]) x++;
+        for (var i = 0; i < cell.rowSpan && g[y + i]; i++) for (var j = 0; j < cell.colSpan; j++) g[y + i][x + j] = cell;
+      });
+    });
+    return g;
+  }
   function cellKey(ev, k, mod, el, w) {
     var td = el.closest('td,th'), tr = td && td.parentNode, table = tr && tr.closest('table');
     if (!table) return false;
-    var r = tr.rowIndex, c = td.cellIndex, rows = table.rows, cols = tr.cells.length, head = rows[0].cells[0].tagName === 'TH' ? 1 : 0;
-    var at = function (y, x) { var cell = rows[y] && rows[y].cells[x]; return cell ? (cell.hasAttribute('data-jh-field') ? cell : cell.querySelector('[data-jh-field]')) : null; };
+    // つながったセルがあると、並びの何番目かと列の番号が合わない。升目に置き直して数える
+    var g = gridOf(table), rows = table.rows, r = tr.rowIndex, c = g[r].indexOf(td), cols = g[0].length, head = table.tHead ? 1 : 0;
+    var at = function (y, x) { var cell = g[y] && g[y][x]; return cell ? (cell.hasAttribute('data-jh-field') ? cell : cell.querySelector('[data-jh-field]')) : null; };
     var act = structure(ev), arrow = ARROWS[k], n = r - head; // n はデータの行の番号 (見出しは -1)
     if (act) {
       stop(ev);
@@ -632,12 +645,13 @@
     }
     if (arrow && mod && !ev.altKey && !ev.shiftKey) { // カーソルがどこにあっても隣のセルへ。端では何もしない
       stop(ev);
-      var to = at(r + arrow[0], c + arrow[1]); if (to) goTo(to, 'end');
+      var to = at(r + (arrow[0] > 0 ? td.rowSpan : arrow[0]), c + (arrow[1] > 0 ? td.colSpan : arrow[1])); if (to) goTo(to, 'end');
       return true;
     }
     if (k === 'Tab' && !mod) {
       stop(ev);
-      var y2 = r, x = c + (ev.shiftKey ? -1 : 1);
+      var y2 = r, x = c + (ev.shiftKey ? -1 : td.colSpan);
+      while (!ev.shiftKey && x < cols && g[y2][x].parentNode !== tr) x++; // 上の行から続くセルは、もう通った
       if (x >= cols) { x = 0; y2++; }
       if (x < 0) { x = cols - 1; y2--; }
       if (y2 >= rows.length) change(w, 'row-add', w.field, rows.length - head, 0); // 最後のセルの Tab は行を足す
@@ -647,13 +661,13 @@
     if (k === 'Enter' && !mod && !ev.altKey) {
       stop(ev);
       if (ev.shiftKey) { document.execCommand('insertText', false, '\n'); return true; }
-      var below = at(r + 1, c); if (below) goTo(below, 'end'); else H.commit();
+      var below = at(r + td.rowSpan, c); if (below) goTo(below, 'end'); else H.commit();
       return true;
     }
     if (arrow && !mod && !ev.altKey && !ev.shiftKey) {
       var dir = arrow[0] || arrow[1];
       if (arrow[0] ? !atEdge(el, dir < 0) : !collapsed() || offsetIn(el) !== (dir < 0 ? 0 : textOf(el).length)) return false;
-      var y3 = r + arrow[0], x3 = c + arrow[1];
+      var y3 = r + (arrow[0] > 0 ? td.rowSpan : arrow[0]), x3 = c + (arrow[1] > 0 ? td.colSpan : arrow[1]);
       if (x3 >= cols) { x3 = 0; y3++; }
       if (x3 < 0) { x3 = cols - 1; y3--; }
       var near = at(y3, x3);
@@ -788,7 +802,27 @@
   function begin(m) { if (D) dropDraft(); if (H.cur()) H.commit(); later(function () { H.tell(m); }); }
 
   // ---- 貼り付け ------------------------------------------------------------------------
+  /** 貼り付けた画像。クリップボードに文字もあるとき (表計算のセルなど) は、文字のほうを使う */
+  function pastedImage(ev) {
+    var d = ev.clipboardData; if (!d || (d.getData('text/plain') || '').trim()) return null;
+    var it = Array.prototype.filter.call(d.items || [], function (x) { return x.kind === 'file' && /^image\//.test(x.type); })[0];
+    return it ? it.getAsFile() : null;
+  }
+  function pasteImage(ev, file) {
+    ev.preventDefault(); ev.stopPropagation();
+    var place, hides = null, cur = H.cur();
+    if (D) {
+      if (textOf(D.el).trim()) place = { ref: commitDraft(), mode: 'after' };
+      else { if (ITEMS[D.kind]) setKind('text', { value: '' }); place = D.place; hides = D.hides; dropDraft(); }
+    } else if (cur && main.contains(cur.el)) { var w = H.where(cur.el), b = H.blockEl(cur.el); H.commit(); place = partOf(b) === 'section' ? { into: w.id } : { after: w.id }; }
+    else place = placeAt(window.innerHeight * .6);
+    var r = new FileReader();
+    r.onload = function () { send({ type: 'write', place: place, part: 'image', data: String(r.result), replace: hides }); };
+    r.readAsDataURL(file);
+  }
   document.addEventListener('paste', function (ev) {
+    var img = pastedImage(ev);
+    if (img && document.documentElement.classList.contains('jh-host-edit')) { pasteImage(ev, img); return; }
     var cur = H.cur(), cell = cur && !D && cur.el.contains(ev.target) && ev.clipboardData ? H.where(cur.el) : null;
     if (cell && isCell(cur.el, cell)) { // 表計算から写した複数のセルは、このセルから書き込む
       var grid = ev.clipboardData.getData('text/plain');
@@ -815,16 +849,18 @@
   // ---- エディタから -----------------------------------------------------------------------
   function parse(html) { var t = document.createElement('template'); t.innerHTML = html; return t.content; }
   function ownPart(el) { return el.classList.contains('jh-host-draftbox') || el.classList.contains('jh-host-starter'); }
+  /** 文書の終わりの注。本文はいつもこの前に入れる */
+  function notesEl() { return main.querySelector(':scope > .jh-notes'); }
   function applyOp(op, fresh) {
     var box = op.id == null ? main : fresh[op.id] || block(op.id);
     if (!box) return;
     if (op.tag) { var t = parse(op.tag).firstElementChild; Array.prototype.forEach.call(t.attributes, function (a) { box.setAttribute(a.name, a.value); }); }
     if (op.head != null) {
-      Array.prototype.slice.call(box.children).forEach(function (c) { if (!isBlock(c) && !ownPart(c)) box.removeChild(c); });
+      Array.prototype.slice.call(box.children).forEach(function (c) { if (!isBlock(c) && !ownPart(c) && !c.classList.contains('jh-notes')) box.removeChild(c); });
       box.insertBefore(parse(op.head), box.firstChild);
     }
     // 並びを、ブロックの後ろから順に決める (動かないものは触らない)
-    var at = null;
+    var at = box === main ? notesEl() : null;
     for (var i = op.order.length - 1; i >= 0; i--) {
       var id = op.order[i], el;
       if (op.html[id] != null) {
@@ -853,11 +889,12 @@
       if (m.patch) {
         var fresh = {};
         m.patch.ops.forEach(function (op) { applyOp(op, fresh); });
+        if (m.patch.notes != null) { var notes = notesEl(); if (notes) notes.remove(); main.appendChild(parse(m.patch.notes)); }
         if (m.patch.nav != null) { var nav = document.querySelector('.jh-doc-nav'), list = nav && nav.querySelector(':scope > .jh-nav-list'); if (list) list.remove(); if (nav) nav.appendChild(parse(m.patch.nav)); }
         if (m.patch.bar != null) { var bar = document.querySelector('.jh-doc-bar'); Array.prototype.slice.call(bar.children).forEach(function (c) { if (!c.classList.contains('jh-nav-toggle')) c.remove(); }); bar.appendChild(parse(m.patch.bar)); }
         document.title = parse(m.patch.title).textContent;
         document.documentElement.setAttribute('data-jh-store', parse(m.patch.store).textContent);
-        Object.keys(fresh).forEach(function (id) { if (!fresh[id].isConnected) return; var b = make('div'); fresh[id].parentNode.insertBefore(b, fresh[id]); b.appendChild(fresh[id]); if (window.JhDiagrams && window.JhDiagrams.draw) window.JhDiagrams.draw(b); if (window.JhDoc && window.JhDoc.refresh) window.JhDoc.refresh(b); b.parentNode.insertBefore(fresh[id], b); b.remove(); });
+        Object.keys(fresh).forEach(function (id) { if (!fresh[id].isConnected) return; var b = make('div'); fresh[id].parentNode.insertBefore(b, fresh[id]); b.appendChild(fresh[id]); [window.JhDiagrams, window.JhPlay, window.JhCalc].forEach(function (x) { if (x && x.draw) x.draw(b); }); if (window.JhDoc && window.JhDoc.refresh) window.JhDoc.refresh(b); b.parentNode.insertBefore(fresh[id], b); b.remove(); });
         if (window.JhDoc && window.JhDoc.refresh) window.JhDoc.refresh();
       }
       if (d) {

@@ -4,6 +4,7 @@
 // ブラウザ用の束に入るので、ajv や yaml を使うモジュールを import しない。
 import { isSafe, escapeHtml, element, trusted, scriptJson } from './html.js';
 import { inlineToHtml } from './inline.js';
+import { mathToHtml } from './math.js';
 import { walkBlocks } from './walk.js';
 import { computeNumbers } from './numbers.js';
 import { figureLines } from './figure-lines.js';
@@ -82,7 +83,11 @@ function makeContext(state, block) {
     /** 改行を <br> にする文字 */
     lines(s) { return trusted(escapeHtml(s ?? '').replace(/\r?\n/g, '<br>')); },
     /** インライン記法 (仕様 9 章) */
-    inline(s) { return trusted(inlineToHtml(s ?? '', (id) => state.numbers.get(id)?.ref ?? null, (name) => state.vars?.get(name) ?? null)); },
+    inline(s) { return trusted(inlineToHtml(s ?? '', (id) => state.numbers.get(id)?.ref ?? null, (name) => state.vars?.get(name) ?? null, state.notes ? (html) => noteMark(state, html) : null)); },
+    /** 数式 (1 行を使う) */
+    math(s, { block: wide = true } = {}) { try { return mathToHtml(s, { block: wide }); } catch (e) { return element('code', {}, String(s ?? '')); } },
+    /** ここまでに出てきた注の並びを描いて、ためた分を空にする (スライドは 1 枚ごと) */
+    notes() { return slides ? trusted(notesHtml(state)) : null; },
     /**
      * コマンドや出力の文字。{{name}} (vars 部品で宣言した変数) だけを、読む人が入れた値に置き換わる印にする。
      * 記法 (**太字** など) は効かせない (コマンドの文字をそのまま見せるため)
@@ -164,6 +169,38 @@ function sandboxFrame(html, { height, title }) {
     + ` title="${escapeHtml(title || 'HTML')}"`
     + (h ? ` height="${h}" data-fixed-height=""` : ' height="120"')
     + ` srcdoc="${escapeHtml(doc)}"></iframe>`;
+}
+
+/**
+ * 注 ^[...] の番号の印。同じ文の注は同じ番号にする (同じ出典を何度も引くため)。
+ * 部品は中の文を先に描くことがあるので、番号は本文ができてから出てくる順に付け直す (numberNotes)
+ */
+function noteMark(state, html) {
+  let i = state.notes.indexOf(html);
+  if (i < 0) i = state.notes.push(html) - 1;
+  const n = state.noteBase + i + 1;
+  return `<sup class="jh-fn"><a href="#jh-note-${n}" data-note="${n}">${n}</a></sup>`;
+}
+
+function notesHtml(state) {
+  if (!state.notes?.length) return '';
+  const out = `<ol class="jh-notes" start="${state.noteBase + 1}">${state.notes.map((h, i) => `<li id="jh-note-${state.noteBase + i + 1}">${h}</li>`).join('')}</ol>`;
+  state.noteBase += state.notes.length;
+  state.notes = [];
+  return out;
+}
+
+/** 文書の注の番号を、本文に出てくる順に付け直す。@returns 番号を直した本文 */
+function numberNotes(state, html) {
+  const order = new Map();
+  const out = html.replace(/<sup class="jh-fn"><a href="#jh-note-\d+" data-note="(\d+)">\d+<\/a><\/sup>/g, (_, k) => {
+    const first = !order.has(k);
+    if (first) order.set(k, order.size + 1);
+    const n = order.get(k);
+    return `<sup class="jh-fn"${first ? ` id="jh-noteref-${n}"` : ''}><a href="#jh-note-${n}" data-note="${n}">${n}</a></sup>`;
+  });
+  state.notes = [...order.keys()].map((k) => state.notes[Number(k) - 1]);
+  return out;
 }
 
 /** vars 部品で宣言した変数の既定値。name → 既定値 (文字) */
@@ -280,12 +317,13 @@ export function documentNav(sections, marks = new Map()) {
  */
 export function renderBodyMarkup(doc, catalog, { style, logo = '', navMarks, extendState } = {}) {
   const nums = computeNumbers(doc, catalog, { numbering: style.numbering });
-  const state = { doc, catalog, style, numbers: nums.map, sections: nums.sections, usedParts: new Set(), runtimes: new Set(), vars: collectVars(doc, catalog), points: collectPoints(doc) };
+  const state = { doc, catalog, style, numbers: nums.map, sections: nums.sections, usedParts: new Set(), runtimes: new Set(), vars: collectVars(doc, catalog), points: collectPoints(doc), notes: [], noteBase: 0 };
   if (extendState) extendState(state);
-  const bodyHtml = renderBlocks(state, doc.body).html;
+  let bodyHtml = renderBlocks(state, doc.body).html;
   if (doc.type !== 'document') {
     return { html: `<div class="deck" data-transition="fade" data-brand="${escapeHtml(doc.brand || 'none')}">\n${bodyHtml}\n</div>`, state };
   }
+  bodyHtml = numberNotes(state, bodyHtml);
   const meta = doc.meta || {};
   const { bar, cover } = documentHead(doc, style, logo);
   const watermark = meta.status === 'draft' || meta.status === 'review'
@@ -295,7 +333,7 @@ export function renderBodyMarkup(doc, catalog, { style, logo = '', navMarks, ext
 ${documentNav(state.sections, navMarks)}
 <main class="jh-doc-main">
 ${cover}
-${bodyHtml}
+${bodyHtml}${state.notes.length ? `\n${notesHtml(state)}` : ''}
 </main>
 </div>`;
   return { html, state };

@@ -14,13 +14,13 @@ const STYLE_ID = 'jhdoc-part-picker-styles';
 
 /** 部品の分類 (並べる順)。ここにない部品は「その他」、自作部品 (x-) は「自作部品」 */
 const CATEGORIES = [
-    ['text', ['keypoints', 'text', 'list', 'callout', 'code']],
-    ['layout', ['columns', 'group', 'tabs', 'more', 'card', 'compare']],
-    ['numbers', ['stats', 'table', 'glossary', 'chart']],
-    ['figures', ['diagram', 'flow', 'timeline', 'swimlane', 'seq-diagram', 'er-diagram', 'layers', 'image']],
-    ['work', ['procedure', 'checklist', 'vars']],
+    ['text', ['keypoints', 'text', 'list', 'callout', 'code', 'quote', 'math']],
+    ['layout', ['columns', 'group', 'tabs', 'pages', 'more', 'card', 'compare']],
+    ['numbers', ['stats', 'table', 'glossary', 'chart', 'calc']],
+    ['figures', ['diagram', 'flow', 'timeline', 'swimlane', 'seq-diagram', 'er-diagram', 'layers', 'tree', 'scene', 'tour', 'image']],
+    ['work', ['procedure', 'checklist', 'vars', 'decision', 'approval']],
     ['frame', ['section', 'toc', 'revision-history', 'slide', 'placeholder']],
-    ['free', ['markdown', 'html']],
+    ['free', ['markdown', 'html', 'attachment']],
 ];
 
 /** 分類の名前 (エディタの言語で。開くたびに引く) */

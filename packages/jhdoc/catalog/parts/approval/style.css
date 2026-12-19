@@ -1,0 +1,8 @@
+.jh-approval { break-inside: avoid; overflow-x: auto; }
+.jh-approval table { margin-left: auto; border-collapse: collapse; font-size: .9em; }
+.jh-approval :is(th, td) { min-width: 8em; padding: .35em .8em; border: 1px solid var(--border); text-align: center; font-weight: normal; }
+.jh-approval thead th { background: var(--surface); font-weight: 700; }
+.jh-approval tr > :first-child { min-width: 0; color: var(--muted); white-space: nowrap; }
+.jh-approval thead tr > :first-child { border: 0; }
+.jh-approval .is-name td { height: 4.6em; }
+.jh-approval .jh-block-title { text-align: right; }

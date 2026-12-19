@@ -204,6 +204,16 @@ export class ShortcutManager {
         document.addEventListener('mousedown', updateScope);
     }
 
+    /** Would this key run something? Asked before disturbing what has focus. */
+    isBound({ key, ctrl = false, shift = false, alt = false, code = '' }, scope = this.currentScope) {
+        const k = String(key || '').toLowerCase();
+        const backslash = k === '\\' || (BACKSLASH_CODES.includes(code) && BACKSLASH_CHARS.includes(k));
+        return this.shortcuts.some(s => s.key
+            && (s.key === '\\' ? backslash : s.key.toLowerCase() === k)
+            && !!s.ctrl === !!ctrl && !!s.shift === !!shift && !!s.alt === !!alt
+            && (s.scope === 'GLOBAL' || s.scope === scope));
+    }
+
     handleKeyDown(e) {
         // WebView2 on some Windows / Japanese-layout environments reports
         // e.key === 'Unidentified' (or 'Process' while an IME is composing) for

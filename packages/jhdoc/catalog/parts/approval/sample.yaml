@@ -1,0 +1,6 @@
+- id: sample-approval
+  part: approval
+  items:
+    - { label: 作成 }
+    - { label: 確認 }
+    - { label: 承認 }

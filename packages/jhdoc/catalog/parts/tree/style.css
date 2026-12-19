@@ -1,0 +1,10 @@
+.jh-tree { font-size: .95em; line-height: 1.7; }
+.jh-tree ul { margin: 0; padding: 0; list-style: none; }
+.jh-tree ul ul { margin-left: .55em; padding-left: 1.1em; border-left: 1px solid var(--border); }
+.jh-tree li { margin: 0; }
+.jh-tree-row { display: flex; align-items: baseline; gap: 0 1.2em; padding: .05em .4em; }
+.jh-tree-label { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.jh-tree .is-folder > .jh-tree-row > .jh-tree-label { font-weight: 700; }
+.jh-tree-text { color: var(--muted); font-size: .92em; }
+.jh-tree .is-accent > .jh-tree-row { background: var(--accent-soft); border-radius: 4px; }
+.jh-tree .is-accent > .jh-tree-row > .jh-tree-label { color: var(--accent); font-weight: 700; }

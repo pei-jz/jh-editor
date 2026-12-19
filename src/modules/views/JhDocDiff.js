@@ -2,6 +2,7 @@ import { t } from '../utils/I18n.js';
 import { State } from '../core/Store.js';
 import { buildDoc, loadEngine, blockRanges, findBlock } from '../utils/JhDocHost.js';
 import { withFrameKeys } from '../utils/FrameKeys.js';
+import { lookCss, withLook } from '../utils/JhDocLook.js';
 import { withDiffFrame, DIFF_TAG } from '../utils/JhDocDiffFrame.js';
 
 /**
@@ -108,6 +109,9 @@ export class JhDocDiff {
         this._seq = 0;
         this._onMessage = this._onMessage.bind(this);
         window.addEventListener('message', this._onMessage);
+        this._onThemeChanged = () => { if (this._shown) { const s = this._shown; this._render(s.left, s.right); } };
+        window.addEventListener('themeChanged', this._onThemeChanged);
+        window.addEventListener('jhdoc:look', this._onThemeChanged);
         this._build();
         let mode = null;
         try { mode = localStorage.getItem(MODE_KEY); } catch (_) { /* 使えなくても見た目で始める */ }
@@ -229,7 +233,8 @@ export class JhDocDiff {
         s.frame = el('iframe', 'jhdiff-frame');
         s.frame.title = this.merge[key].label || key;
         s.frame.setAttribute('sandbox', 'allow-scripts');
-        s.frame.srcdoc = withFrameKeys(withDiffFrame(html));
+        s.frame.jhShortcuts = true;
+        s.frame.srcdoc = withFrameKeys(withDiffFrame(withLook(html, lookCss(result.doc))), { shortcuts: true });
         s.stage.append(s.frame);
     }
 
@@ -429,6 +434,8 @@ export class JhDocDiff {
         this._seq++;
         clearTimeout(this._timer);
         window.removeEventListener('message', this._onMessage);
+        window.removeEventListener('themeChanged', this._onThemeChanged);
+        window.removeEventListener('jhdoc:look', this._onThemeChanged);
         this.editor.container.classList.remove('is-jhdiff');
         if (this.root) this.root.remove();
         this.root = null;

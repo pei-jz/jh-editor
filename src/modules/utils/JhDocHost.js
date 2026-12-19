@@ -565,15 +565,12 @@ export async function partChoices(doc, id, full = null) {
     if (!place) return { parts: [], place: null };
     const rules = (catalog.types && catalog.types[doc.type]) || {};
     const top = !place.parent;
-    const hasAssets = !!(doc.assets && Object.keys(doc.assets).length);
     const parts = [];
     for (const [name, def] of catalog.parts) {
         if (top && rules.top && !rules.top.includes(name)) continue;
         if ((rules.forbid || []).includes(name)) continue;
         if (!top && def.topOnly) continue;
         if (!top && def.parents && !def.parents.includes(place.parent.part)) continue;
-        // 画像のように assets の名前が必ず要る部品は、文書に assets がなければ出さない
-        if (!hasAssets && assetKeys(def).required.length) continue;
         parts.push({ name, use: (def.custom ? `${def.label || name} — ` : '') + ((def.guide && def.guide.use) || '') });
     }
     return { parts, place };
@@ -804,7 +801,10 @@ async function applyOpsNow(src, ops, filePath) {
     const { engine, catalog, store } = await loadEngine();
     let doc = null;
     try { doc = engine.parseSource(src); } catch (_) { /* patchSource が知らせる */ }
-    const { themeDirs, partDirs } = await preloadFiles(doc, filePath, store, engine);
+    // この操作で登録する画像も読んでおく (読まないと、ファイルがないと判断される)
+    const added = ops.filter((o) => o && o.op === 'set-doc' && /^assets\./.test(o.path) && typeof o.value === 'string');
+    const seen = doc && added.length ? { ...doc, assets: { ...(doc.assets || {}), ...Object.fromEntries(added.map((o) => [o.path.slice(7), o.value])) } } : doc;
+    const { themeDirs, partDirs } = await preloadFiles(seen, filePath, store, engine);
     try {
         const r = engine.patchSource(src, ops, catalog, { baseDir: dirOf(filePath) || undefined, themeDirs, partDirs });
         return { text: r.text };

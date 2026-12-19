@@ -1,0 +1,73 @@
+{
+  "name": "tree",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": "figure",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "x-jh-edit": "inline"
+      },
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "$ref": "#/$defs/item"
+        }
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "item": {
+        "anyOf": [
+          {
+            "type": "string",
+            "x-jh-edit": "inline",
+            "minLength": 1
+          },
+          {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "x-jh-edit": "inline",
+                "minLength": 1
+              },
+              "text": {
+                "type": "string",
+                "x-jh-edit": "inline",
+                "minLength": 1,
+                "x-jh-format": "inline-markup"
+              },
+              "accent": {
+                "type": "boolean"
+              },
+              "items": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/item"
+                }
+              }
+            },
+            "required": [
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  },
+  "guide": {
+    "use": "フォルダとファイルの構成や、組織・分類の階層。label に名前、text に何のためのものか、items に中身。注目させる行だけ accent: true。中身を書かないフォルダは名前の終わりに / を付ける",
+    "avoid": "箱どうしのつながり (diagram)。並列の項目 (list)",
+    "limits": "30 行・4 段まで。全部を写さず、説明に要る所だけを書く"
+  }
+}

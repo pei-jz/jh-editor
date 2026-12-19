@@ -12,7 +12,7 @@ export default function render(b, ctx) {
       b.title && ctx.el('h1', { field: 'title' }, ctx.text(b.title)),
       b.subtitle && ctx.el('div', { class: 'subtitle', field: 'subtitle' }, ctx.inline(b.subtitle)),
       b.meta && ctx.el('div', { class: 'meta', field: 'meta' }, ctx.text(b.meta)),
-      ctx.children(b), notes,
+      ctx.children(b), ctx.notes(), notes,
     ]);
   }
   if (layout === 'section') {
@@ -20,19 +20,19 @@ export default function render(b, ctx) {
       b.eyebrow && ctx.el('div', { class: 'section-no', field: 'eyebrow' }, ctx.text(b.eyebrow)),
       b.title && ctx.el('h2', { field: 'title' }, ctx.text(b.title)),
       b.subtitle && ctx.el('p', { field: 'subtitle' }, ctx.inline(b.subtitle)),
-      ctx.children(b), notes,
+      ctx.children(b), ctx.notes(), notes,
     ]);
   }
   if (layout === 'end') {
     return ctx.el('section', attrs, [
       b.title && ctx.el('h1', { field: 'title' }, ctx.text(b.title)),
       b.subtitle && ctx.el('p', { class: 'subtitle', field: 'subtitle' }, ctx.inline(b.subtitle)),
-      ctx.children(b), notes,
+      ctx.children(b), ctx.notes(), notes,
     ]);
   }
   return ctx.el('section', attrs, [
     b.title && ctx.el('h2', { class: 'slide-title', field: 'title' }, ctx.text(b.title)),
     ctx.el('div', { class: ['fill', 'jh-slide-body'] }, ctx.children(b)),
-    notes,
+    ctx.notes(), notes,
   ]);
 }

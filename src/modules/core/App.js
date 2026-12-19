@@ -15,6 +15,7 @@ import { shortcuts } from './ShortcutManager.js';
 import { SHORTCUTS } from './ShortcutDefinitions.js';
 import { initSearch, toggleSearch, findNext, findPrev, replaceNext } from '../ui/Search.js';
 import { initEditorFullScreen } from '../ui/EditorFullScreen.js';
+import { initFrameInput } from '../ui/FrameInput.js';
 // import 'highlight.js/styles/github.css'; // REMOVED: Conflicts with Dark Mode (White Background) 
 import { initVimMode } from '../editors/Vim.js';
 import { initWelcomeScreen, showWelcomeScreen, hideWelcomeScreen } from '../ui/WelcomeScreen.js';
@@ -218,6 +219,7 @@ async function bootstrap() {
         initExplorer(openFile, { closeFileByPath, closeFilesUnderDir, retargetOpenFile });   // Pass callback for 'OpenFile' and 'CloseFile'
         initSearch(renderEditor); // Pass callback for 'renderEditor'
         initEditorFullScreen();
+        initFrameInput();
         initVimMode();
         initSettingsModal();
     } catch (e) {

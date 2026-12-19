@@ -210,7 +210,8 @@ test.describe('部品の一覧', () => {
     test('どの部品を選んでも、誤りなく入る', async ({ page: p }) => {
         test.setTimeout(120000);
         await open(p); await begin();
-        const all = await page.evaluate(() => JSON.parse(window.view._palette()).filter((c) => c.part).map((c) => c.part));
+        const all = await page.evaluate(() => JSON.parse(window.view._palette()).filter((c) => c.part).map((c) => c.part))
+            .then((list) => list.filter((x) => !['image', 'tour', 'attachment'].includes(x))); // ファイルを選ぶ部品は、別のテストで見る
         expect(all.length).toBeGreaterThan(15);
         for (const part of all) {
             await frame.locator('html').evaluate((h) => h.ownerDocument.defaultView.scrollTo(0, h.scrollHeight));
@@ -346,4 +347,212 @@ test.describe('表', () => {
             await press('Escape'); await page.waitForTimeout(200); expect(await bg()).toBe(rest);
         });
     }
+});
+
+test.describe('エディタの側とのやり取り', () => {
+    test('境目は、枠のある右側へもドラッグできる', async ({ page: p }) => {
+        await open(p, { body: LIST, host: 1 });
+        await page.mouse.move(197, 300);
+        await page.mouse.down();
+        for (const x of [260, 330, 400]) await page.mouse.move(x, 300, { steps: 4 });
+        expect(await page.evaluate(() => document.getElementById('side').offsetWidth)).toBe(400);
+        await page.mouse.move(150, 300, { steps: 4 });
+        await page.mouse.up();
+        await page.mouse.move(300, 300, { steps: 3 });
+        expect(await page.evaluate(() => document.getElementById('side').offsetWidth)).toBe(150);
+        // 離したあとは、枠の中を押せる
+        await field('a', 'text').click();
+        await expect(frame.locator('[data-jh-host-editing]')).toBeVisible();
+    });
+    test('枠の中で押したショートカットがエディタに届く。書きかけの行は先に原文へ入る', async ({ page: p }) => {
+        await open(p, { body: LIST, host: 1 });
+        await field('a', 'text').click();
+        await press('End');
+        await type('打ちかけ');
+        await press('Control+ArrowLeft', 'Control+a'); // 文字の編集のキーは伝えない
+        await press('End');
+        await press('Control+w');
+        await expect.poll(() => page.evaluate(() => window.commands)).toEqual([['app:close-tab', true]]);
+        await press('Control+Tab', 'Control+Shift+P', 'F1', 'Alt+ArrowLeft');
+        await expect.poll(() => page.evaluate(() => window.commands.slice(1).map((c) => c[0])))
+            .toEqual(['editor:next-tab', 'app:command-palette', 'app:shortcut-guide', 'app:tab-back']);
+    });
+});
+
+test.describe('画面の色', () => {
+    const color = (sel, prop = 'backgroundColor') => frame.locator(sel).evaluate((e, k) => getComputedStyle(e)[k], prop);
+    test('標準の文書は、本文もエディタの色になる。仕上がりの色にも切り替えられる', async ({ page: p }) => {
+        await open(p, { body: LIST, editor: 'dark' });
+        expect(await color('body')).toBe('rgb(37, 37, 38)');
+        expect(await color('.jh-doc-bar')).toBe('rgb(30, 30, 30)');
+        await field('a', 'text').click();
+        await press('End');
+        await type('書きかけ');
+        await page.locator('.jhdoc-view-head button[aria-pressed]').click();
+        await expect.poll(() => color('body')).toBe('rgb(241, 243, 246)');
+        await expect(field('a', 'text')).toHaveText('前半後半書きかけ');
+        expect(await src()).not.toContain('jh-host-look');
+        // エディタのテーマを変えると、付いてくる
+        await page.locator('.jhdoc-view-head button[aria-pressed]').click();
+        await page.evaluate(() => { document.body.className = 'theme-paper'; window.dispatchEvent(new CustomEvent('themeChanged')); });
+        await expect.poll(() => color('body')).toBe('rgb(231, 218, 185)');
+    });
+    test('テーマを選んだ文書は、外側だけ合わせる', async ({ page: p }) => {
+        await open(p, { body: LIST, editor: 'paper', theme: 'kakejiku' });
+        expect(await color('body')).toBe('rgb(231, 218, 185)');
+        expect(await color('.jh-doc-main')).toBe('rgb(250, 247, 238)');
+    });
+});
+
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+/** Tauri の代わり: 書いたファイルを覚え、読むときに返す */
+async function fakeDisk() {
+    await page.addInitScript((png) => {
+        window.disk = {};
+        window.__TAURI_INTERNALS__ = {
+            invoke: async (cmd, a) => {
+                if (cmd === 'write_file_bytes') { window.disk[a.path] = a.bytes.length; return null; }
+                if (cmd === 'exists') return a.path in window.disk;
+                if (cmd === 'file_stats' && a.path in window.disk) return { mtime: 1, size: window.disk[a.path] };
+                if (cmd === 'read_file' && a.path in window.disk) return [...atob(png)].map((c) => c.charCodeAt(0));
+                throw new Error(cmd);
+            },
+        };
+    }, PNG);
+}
+async function pasteImage(sel) {
+    await frame.locator(sel).evaluate((el, png) => {
+        const d = new DataTransfer();
+        d.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], 'x.png', { type: 'image/png' }));
+        el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }));
+    }, PNG);
+}
+const cell = (r, c) => frame.locator(`[data-jh-field="rows.${r}.${c}"]`);
+const menu = (text) => frame.locator('#jh-host-menu').getByText(text, { exact: true });
+
+test.describe('表のセルをつなげる', () => {
+    test('右クリックでつなげて、分けられる。つないだ表でもキーで動ける', async ({ page: p }) => {
+        await open(p, { body: LIST });
+        await cell(1, 0).click({ button: 'right' });
+        await menu('上のセルとつなげる').click();
+        await expect.poll(async () => (await doc()).body[0].children[2].rows).toEqual([['りんご\nみかん', 3], ['^', 5]]);
+        await expect(cell(0, 0)).toHaveAttribute('rowspan', '2');
+        // つながったセルの隣は、行ごとに違うセル。下の行の左は、つながったセル
+        await cell(0, 1).click();
+        await press('Control+ArrowDown');
+        await expect(frame.locator('[data-jh-host-editing][data-jh-field="rows.1.1"]')).toBeVisible();
+        await press('Control+ArrowLeft');
+        await expect(frame.locator('[data-jh-host-editing][data-jh-field="rows.0.0"]')).toBeVisible();
+        await press('Escape');
+        await cell(0, 0).click({ button: 'right' });
+        await menu('このセルを分ける').click();
+        await expect.poll(async () => (await doc()).body[0].children[2].rows[1]).toEqual(['', 5]);
+    });
+});
+
+test.describe('画像', () => {
+    test('貼り付けた画像は、文書の隣に置いて登録される', async ({ page: p }) => {
+        page = p; await fakeDisk();
+        await open(p, { body: LIST, path: 'C:/docs/a.jhdoc' });
+        await field('a', 'text').click();
+        await pasteImage('[data-jh-host-editing]');
+        await expect.poll(async () => (await doc()).body[0].children.map((b) => b.part)).toEqual(['text', 'image', 'list', 'table']);
+        const d = await doc(), [name, file] = Object.entries(d.assets)[0];
+        expect(file).toMatch(/^assets\/clip-\d{8}-\d{6}\.png$/);
+        expect(d.body[0].children[1].asset).toBe(name);
+        expect(await page.evaluate(() => Object.keys(window.disk))).toEqual([`C:/docs/${file}`]);
+        await expect(frame.locator('.jh-image img')).toHaveAttribute('src', /^data:image\/png/);
+    });
+    test('保存していない文書では、先に保存するように知らせて何も変えない', async ({ page: p }) => {
+        await open(p, { body: LIST });
+        const before = await src();
+        await field('a', 'text').click();
+        await pasteImage('[data-jh-host-editing]');
+        await expect.poll(() => page.evaluate(() => (window.toasts || []).join())).toContain('先にこの文書を保存');
+        expect(await src()).toBe(before);
+    });
+});
+
+test.describe('新しい部品', () => {
+    const SCENE = `body:
+  - { id: t0, part: text, text: "前の文^[出典 A]" }
+  - id: sc
+    part: scene
+    places: [{ id: a, label: A }, { id: b, label: B }]
+    items: [{ id: x, label: 荷物 }]
+    scenes:
+      - { text: 置く, put: { x: a } }
+      - { text: 運ぶ, put: { x: b } }
+      - { text: 消える, put: { x: null } }
+  - id: ca
+    part: calc
+    inputs: [{ id: n, label: 数, value: 5, min: 0, max: 10 }]
+    outputs: [{ id: y, label: 倍, formula: n * 2 }]
+    plot: { x: n, y: [y] }`;
+    const now = () => frame.locator('.jh-scene .jh-frame.is-now .jh-frame-text');
+    test('場面を送ると物が動く。文を直しても、見ていた場面のまま', async ({ page: p }) => {
+        await open(p, { body: SCENE });
+        await expect(now()).toContainText('置く');
+        const x = () => frame.locator('.jh-scene .is-now [data-item="x"]').evaluate((e) => e.getBoundingClientRect().left);
+        const from = await x();
+        await frame.locator('.jh-scene .fl-player button[title="次へ"]').click();
+        await expect(now()).toContainText('運ぶ');
+        expect(await x()).toBeLessThan(from + 60); // 動き始めは、まだ前の場所の近く
+        await page.waitForTimeout(900);
+        expect(await x()).toBeGreaterThan(from + 100);
+        await now().locator('[data-jh-field]').click();
+        await press('End');
+        await type('!');
+        await press('Enter');
+        await expect.poll(async () => (await doc()).body[1].scenes[1].text).toBe('運ぶ!');
+        await page.waitForTimeout(600);
+        await expect(now()).toContainText('運ぶ!');
+        await expect(frame.locator('.jh-scene .fl-count')).toHaveText('2 / 3');
+    });
+    test('つまみを動かすと、結果と線が変わる', async ({ page: p }) => {
+        await open(p, { body: SCENE });
+        const y = frame.locator('.jh-calc-result b'), line = frame.locator('.jh-calc-plot circle');
+        await expect(y).toHaveText('10');
+        const cx = await line.getAttribute('cx');
+        await frame.locator('.jh-calc input').focus();
+        await press('ArrowRight', 'ArrowRight');
+        await expect(y).toHaveText('14');
+        expect(Number(await line.getAttribute('cx'))).toBeGreaterThan(Number(cx));
+    });
+    test('注を書くと終わりに並び、消すと消える。新しい行は注の前に入る', async ({ page: p }) => {
+        await open(p, { body: SCENE });
+        await expect(frame.locator('.jh-notes li')).toHaveText(['出典 A']);
+        await field('t0', 'text').click();
+        await press('End', 'Enter');
+        await type('次の文^[出典 B]');
+        await press('Enter');
+        await type('終わり');
+        await press('Escape');
+        await expect(frame.locator('.jh-notes li')).toHaveText(['出典 A', '出典 B']);
+        expect(await frame.locator('.jh-doc-main > *').last().getAttribute('class')).toBe('jh-notes');
+        expect(await body()).toEqual(['text:前の文^[出典 A]', 'text:次の文^[出典 B]', 'text:終わり', 'scene:荷物', 'calc:']);
+    });
+    test('/ の一覧から動く場面を足せる', async ({ page: p }) => {
+        await open(p);
+        await begin();
+        await type('/うごく');
+        await expect(at()).toHaveText('動く場面');
+        await press('Enter');
+        await expect(frame.locator('.jh-scene.is-live .fl-player')).toBeVisible();
+        expect((await doc()).body[0].part).toBe('scene');
+    });
+    test('画面の案内の囲みは、つまんで動かせる', async ({ page: p }) => {
+        page = p; await fakeDisk();
+        await p.addInitScript(() => { window.disk['C:/docs/s.png'] = 1; });
+        await open(p, { path: 'C:/docs/a.jhdoc', body: `assets: { s: s.png }
+body:
+  - { id: tr, part: tour, asset: s, alt: 画面, steps: [{ at: [10, 10, 30, 30], text: ここ }, { text: 次 }] }` });
+        await frame.locator('.jh-tour-view img').evaluate((e) => { e.style.width = '400px'; e.style.height = '200px'; });
+        const b = await frame.locator('.jh-tour-spot.is-now').boundingBox();
+        await page.mouse.move(b.x + 60, b.y + 30);
+        await page.mouse.down();
+        await page.mouse.move(b.x + 140, b.y + 50, { steps: 4 });
+        await page.mouse.up();
+        await expect.poll(async () => (await doc()).body[0].steps[0].at).toEqual([30, 20, 30, 30]);
+    });
 });

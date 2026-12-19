@@ -1,0 +1,139 @@
+{
+  "name": "calc",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": null,
+  "runtime": [
+    "calc"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "x-jh-edit": "inline"
+      },
+      "inputs": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,39}$"
+            },
+            "label": {
+              "type": "string",
+              "x-jh-edit": "inline",
+              "minLength": 1
+            },
+            "value": {
+              "type": "number"
+            },
+            "min": {
+              "type": "number"
+            },
+            "max": {
+              "type": "number"
+            },
+            "step": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "unit": {
+              "type": "string",
+              "x-jh-edit": "inline"
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "value",
+            "min",
+            "max"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 6
+      },
+      "outputs": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,39}$"
+            },
+            "label": {
+              "type": "string",
+              "x-jh-edit": "inline",
+              "minLength": 1
+            },
+            "formula": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "unit": {
+              "type": "string",
+              "x-jh-edit": "inline"
+            },
+            "digits": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 6
+            },
+            "accent": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "formula"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 8
+      },
+      "plot": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$"
+          },
+          "y": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,39}$"
+            },
+            "maxItems": 4
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "inputs",
+      "outputs"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "読む人が条件を動かして結果を見る試算 (費用・時間・損益の分かれ目)。inputs に動かす値 (value が初めの値、min と max が範囲)、outputs に結果 (formula に式。inputs の id と、それより前の outputs の id を使う)。plot で、x の入力を動かしたときの y の変化を線で描く。式は + - * / % ^ ( ) と比べる記号 (< <= > >= == !=)、min max round ceil floor abs sqrt と if(条件, 合うとき, 合わないとき)",
+    "avoid": "決まった数値を見せるだけのとき (stats・chart)。根拠のない式や単価を作ること",
+    "limits": "入力は 4 つ、結果は 4 つくらいまで"
+  },
+  "dataPanel": true
+}

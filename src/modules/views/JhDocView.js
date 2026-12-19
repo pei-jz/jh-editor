@@ -10,12 +10,15 @@ import {
 } from '../utils/JhDocHost.js';
 import { State } from '../core/Store.js';
 import { withFrameKeys } from '../utils/FrameKeys.js';
+import { lookCss, withLook, finalLook, setFinalLook } from '../utils/JhDocLook.js';
 import { readMarks, writeMark } from '../utils/JhDocMarks.js';
 import { withBridge, BRIDGE_TAG } from '../utils/JhDocBridge.js';
 import { hasDataPanel, itemShapes, itemList, itemOp, figureLabel, freshCopy, remapAccentRows, emptyTextOps } from '../utils/JhDocData.js';
 import { renderDataPanel } from '../ui/JhDocDataPanel.js';
 import { writeOps, turnOps, indentOps, joinOps, pasteOps, cellsOps, parseFigure, TURNABLE } from '../utils/JhDocWrite.js';
 import { patchOf } from '../utils/JhDocPatch.js';
+import { addAsset, pickFile } from '../utils/JhDocImages.js';
+import { addRow, removeRow, addColumn, removeColumn, joinCells, splitCells, isJoin, UP } from '../../../packages/jhdoc/src/cells.js';
 import { JHDOC_KINDS, blueprintsOf, fileNameFor, writeRequest } from '../utils/JhDocAuthor.js';
 
 /** クリップボードへ (Tauri の WebView で navigator.clipboard が使えないときはプラグインで) */
@@ -89,6 +92,8 @@ const ALSO = {
     code: 'こーど こまんど', table: 'table ひょう 表 てーぶる', diagram: 'figure ず 構成図 つながり', step: 'procedure てじゅん ステップ', chart: 'ぐらふ 棒 折れ線', stats: 'すうじ 数値', flow: 'ながれ',
     swimlane: 'ぎょうむ 担当', 'seq-diagram': 'しーけんす シーケンス', 'er-diagram': 'ER テーブル定義', timeline: 'ねんぴょう よてい スケジュール', layers: 'そう 階層', image: 'がぞう 写真', columns: 'だんぐみ 列',
     card: 'かーど', compare: 'ひかく', tabs: 'たぶ', more: 'おりたたみ 詳細', group: 'まとめ', vars: 'へんすう 変数', glossary: 'ようご', keypoints: 'ようてん', toc: 'もくじ', 'revision-history': 'かいてい', markdown: 'まーくだうん',
+    quote: 'いんよう 引用 言葉', math: 'すうしき 式 tex latex', calc: 'しさん 計算 シミュレーション', tree: 'ふぉるだ ディレクトリ 階層 つりー', scene: 'うごく 動画 アニメーション 場面 えいぞう', tour: 'がめん 操作 案内 ガイド',
+    pages: 'すらいど ページ送り', decision: 'けってい 決めたこと 理由', approval: 'しょうにん 印 署名 はんこ', attachment: 'てんぷ ファイル ふぁいる excel pdf',
 };
 
 /** 「よく使う」に出す数と、使った回数がまだないときの顔ぶれ。数回使われるまでは入れ替わらない */
@@ -105,6 +110,7 @@ export class JhDocView extends BaseView {
         this._seq = 0;
         this._reset();
         this._onMessage = this._onMessage.bind(this);
+        this._onThemeChanged = () => this._relook();
         this._onSaved = (ev) => { if (this.file && ev.detail && ev.detail.path === this.file.path) this._checkExport(); };
     }
 
@@ -130,6 +136,9 @@ export class JhDocView extends BaseView {
         this._renderChrome();
         window.addEventListener('message', this._onMessage);
         window.addEventListener('editor:file-saved', this._onSaved);
+        window.addEventListener('themeChanged', this._onThemeChanged);
+        window.addEventListener('fontSettingsChanged', this._onThemeChanged);
+        window.addEventListener('jhdoc:look', this._onThemeChanged);
         this._rebuild();
     }
 
@@ -165,6 +174,10 @@ export class JhDocView extends BaseView {
         this.compareBtn = this._button(t('Changes'), 'compare', () => this._openChanges(),
             t('See what changed since the last commit (git HEAD)'));
         this.exportBtn = this._button(t('Export'), 'export', () => this._openExport(), t('Write an HTML or PDF file next to this document'));
+        // 画面の色はエディタに合わせてある。書き出したときの色は、これで確かめる
+        this.finalBtn = this._button('', 'eye', () => { setFinalLook(!finalLook()); window.dispatchEvent(new CustomEvent('jhdoc:look')); },
+            t('Show the colors of the exported file (normally the colors follow the editor)'));
+        this.finalBtn.classList.add('icon-only');
         const sourceBtn = this._button(t('Source'), 'file-code', () => this._showSource(), 'Ctrl+Shift+E');
         this.requestsBtn = this._button(t('Requests'), 'sparkles', () => this._openRequests(this.requestsPanel.hidden),
             t('Requests to AI left in this document (not shown in the output)'));
@@ -182,7 +195,7 @@ export class JhDocView extends BaseView {
             s.setAttribute('aria-hidden', 'true');
             return s;
         };
-        head.append(this.statusBtn, sep(), undoBtn, redoBtn, sep(), this.editBtn, this.aiBtn, this.requestsBtn, this.lookBtn, this.compareBtn, sep(), this.exportBtn, sourceBtn);
+        head.append(this.statusBtn, sep(), undoBtn, redoBtn, sep(), this.editBtn, this.aiBtn, this.requestsBtn, this.lookBtn, this.compareBtn, sep(), this.finalBtn, this.exportBtn, sourceBtn);
 
         this.banner = document.createElement('div');
         this.banner.className = 'jhdoc-view-banner';
@@ -194,6 +207,7 @@ export class JhDocView extends BaseView {
         this.frame.className = 'jhdoc-view-frame';
         this.frame.title = t('JH Doc preview');
         this.frame.setAttribute('sandbox', 'allow-scripts');
+        this.frame.jhShortcuts = () => this._finishTyping(); // 枠の中のショートカットを受ける (ui/FrameInput.js)
         this.placeholder = document.createElement('div');
         this.placeholder.className = 'jhdoc-view-placeholder';
         this.placeholder.textContent = t('Rendering…');
@@ -334,6 +348,7 @@ export class JhDocView extends BaseView {
     _syncButtons() {
         if (this.editBtn) this.editBtn.classList.toggle('active', !!this.state.edit);
         if (this.compareBtn) this.compareBtn.classList.toggle('active', !!this.state.compare);
+        this._syncLook();
     }
 
     // -----------------------------------------------------------------
@@ -360,6 +375,7 @@ export class JhDocView extends BaseView {
         if (seq !== this._seq || !this.frame) return;
         this.result = { ...r, src };
         this._drawn = seq;
+        this._syncLook();
         this._showResult();
     }
 
@@ -441,10 +457,27 @@ export class JhDocView extends BaseView {
         this._shown = html;
         this._comparing = !!this.state.compare;
         const slides = this.result && this.result.doc && this.result.doc.type === 'slides';
-        this.frame.srcdoc = withFrameKeys(withBridge(html, {
+        this._look = lookCss(this.result && this.result.doc);
+        this.frame.srcdoc = withFrameKeys(withBridge(withLook(html, this._look), {
             slide: slides ? this.state.slide || 0 : null,
             store: readMarks(this.file.path),
-        }));
+        }), { shortcuts: true });
+    }
+
+    /** エディタのテーマ・文字が変わった。書きかけを入れ終えてから、新しい色で読み直す */
+    async _relook() {
+        this._syncLook();
+        if (!this._lastHtml || lookCss(this.result && this.result.doc) === this._look) return;
+        await this._finishTyping();
+        if (this._lastHtml && this.frame) this._load(this._lastHtml);
+    }
+
+    _syncLook() {
+        if (!this.finalBtn) return;
+        const doc = this.result && this.result.doc;
+        this.finalBtn.hidden = !!doc && doc.type !== 'document';
+        this.finalBtn.classList.toggle('active', finalLook());
+        this.finalBtn.setAttribute('aria-pressed', String(finalLook()));
     }
 
     // -----------------------------------------------------------------
@@ -532,6 +565,7 @@ export class JhDocView extends BaseView {
                 this._post({
                     type: 'labels', up: t('Move up'), down: t('Move down'), add: t('Add a block after this'), request: t('Ask AI to change this block'), delete: t('Delete this block'),
                     flip: t('Switch between vertical and horizontal'), 'flip.s': t('Vertical / horizontal'), 'row-add': t('Add a row below'), 'row-del': t('Delete this row'), 'col-add': t('Add a column to the right'), 'col-del': t('Delete this column'),
+                    'cell-left': t('Join with the cell on the left'), 'cell-up': t('Join with the cell above'), 'cell-split': t('Split this cell'),
                     'row-add.s': t('Row+'), 'row-del.s': t('Row−'), 'col-add.s': t('Col+'), 'col-del.s': t('Col−'),
                     'cover-add': t('Add this to the cover'),
                 data: t('Edit the data of this figure in a table'), 'data.s': t('Data'),
@@ -574,6 +608,9 @@ export class JhDocView extends BaseView {
             case 'write': case 'join': case 'indent': case 'turn': case 'paste': case 'cells': case 'remove':
                 this._queue(d.key, (doc) => this._write(doc, d));
                 break;
+            case 'tour-spot':
+                if (Array.isArray(d.at) && d.at.length === 4 && d.at.every(Number.isFinite)) this._queue(null, () => this._applyOps([{ op: 'set', id: d.id, field: `steps.${Number(d.index)}.at`, value: d.at }]));
+                break;
             case 'part-used':
                 this._partUsed(d.id);
                 break;
@@ -595,11 +632,14 @@ export class JhDocView extends BaseView {
             case 'reveal':
                 this._showSource({ id: d.id });
                 break;
+            case 'finished':
+                if (this._typed) { this._typed(); this._typed = null; }
+                break;
             case 'key':
                 this._onFrameKey(d);
                 break;
             case 'block-action':
-                if (/^(row|col)-(add|del|above)$/.test(d.action)) this._queue(d.key, () => this._tableAction(d.id, d.action, d.cell, !!d.blank));
+                if (/^(row|col|cell)-(add|del|above|left|up|split)$/.test(d.action)) this._queue(d.key, () => this._tableAction(d.id, d.action, d.cell, !!d.blank));
                 else if (d.action === 'turn') this._queue(d.key, (doc) => this._write(doc, { type: 'turn', id: d.id, kind: d.kind, depth: d.depth }));
                 else if (d.action === 'move-to') this._moveTo(d.id, d.target, d.pos);
                 else this._blockAction(d.id, d.action);
@@ -630,6 +670,17 @@ export class JhDocView extends BaseView {
             default:
                 break;
         }
+    }
+
+    /** 書きかけの行を原文に入れ終える (タブを閉じる・移るキーの前に呼ぶ) */
+    async _finishTyping() {
+        if (!this.ready) return;
+        await new Promise((done) => {
+            const timer = setTimeout(done, 400);
+            this._typed = () => { clearTimeout(timer); done(); };
+            this._post({ type: 'finish' });
+        });
+        await this._writing;
     }
 
     _onFrameKey(d) {
@@ -689,7 +740,9 @@ export class JhDocView extends BaseView {
             r = ops ? { ops } : null;
             if (!ops && window.showToast) window.showToast(t('This block cannot be changed to that.'));
         } else {
-            const block = d.part ? await newBlockFor(d.part, doc, catalog) : null;
+            const made = d.part ? await this._newBlock(d.part, doc, catalog, d.data ? await (await fetch(d.data)).blob() : null) : { block: null };
+            if (!made) return { ok: true }; // ファイルを選ぶのをやめた
+            const block = made.block;
             r = writeOps(doc, slots, { place, kind: d.kind, value: d.value, depth: d.depth, indent: d.indent, lang: d.lang, block });
             if (d.replace && r && findBlock(doc, d.replace)) {
                 // 同じ場所のブロックどうしの入れ替えは、id を保つ (ほかの所からの参照が切れないように)
@@ -699,6 +752,7 @@ export class JhDocView extends BaseView {
                     r = { ...r, ops: [{ op: 'replace', id: d.replace, block: { ...one, id: d.replace } }], id: d.replace, next: rename(r.next), after: rename(r.after), focus: rename(r.focus) };
                 } else r.ops.push({ op: 'delete', id: d.replace });
             }
+            if (r && made.ops) r = { ...r, ops: [...made.ops, ...r.ops] };
             if (d.part && r) this._pendingHighlight = r.id;
         }
         if (!r) return d.type === 'join' || d.type === 'indent' ? { ok: true } : null;
@@ -744,21 +798,20 @@ export class JhDocView extends BaseView {
                 { kind: 'section', depth: 2, icon: 'tag', name: t('Subsection'), use: t('A heading inside a chapter'), mark: '##' },
                 { kind: 'list', icon: 'list', name: t('Bulleted list'), mark: '-' }, { kind: 'num', icon: 'list', name: t('Numbered list'), mark: '1.' },
                 { kind: 'check', icon: 'check-circle', name: t('Checklist'), mark: '[]' }, { kind: 'callout', icon: 'warning', name: t('Caution'), use: t('What must not be missed'), mark: '>' },
-                { kind: 'code', icon: 'command', name: t('Code or command'), mark: '```' },
+                { kind: 'code', icon: 'command', name: t('Code or command'), mark: '```' }, ['quote', 'quote', t('Quotation')], ['math', 'sigma', t('Formula')],
             ]],
-            [t('Numbers and tables'), [{ kind: 'table', icon: 'file-table', name: t('Table') }, ['chart', 'layout-columns', t('Chart')], ['stats', 'coin', t('Big numbers')], ['glossary', 'search', t('Glossary')]]],
+            [t('Numbers and tables'), [{ kind: 'table', icon: 'file-table', name: t('Table') }, ['chart', 'layout-columns', t('Chart')], ['stats', 'coin', t('Big numbers')], ['calc', 'sliders', t('Try with your numbers')], ['glossary', 'search', t('Glossary')]]],
             [t('Flows and figures'), [
                 { kind: 'diagram', icon: 'branch', name: t('Figure'), use: t('Write it as: A -> B: label') }, ['flow', 'play', t('Flow in a row')], ['swimlane', 'layout-rows', t('Work flow by role')],
-                ['seq-diagram', 'swap', t('Sequence')], ['er-diagram', 'link', t('Table relations')], ['timeline', 'clock', t('Timeline')], ['layers', 'layers', t('Layers')], ['image', 'file-plus', t('Image')],
+                ['seq-diagram', 'swap', t('Sequence')], ['er-diagram', 'link', t('Table relations')], ['timeline', 'clock', t('Timeline')], ['layers', 'layers', t('Layers')], ['tree', 'folder', t('Folder tree')], ['scene', 'play', t('Moving scenes')], ['tour', 'pin', t('Screen guide')], ['image', 'file-plus', t('Image')],
             ]],
-            [t('Side by side'), [['columns', 'layout-columns', t('Columns')], ['card', 'copy', t('Card')], ['compare', 'swap', t('Before and after')], ['tabs', 'layout-rows', t('Tabs')], ['more', 'plus', t('Collapsible')], ['group', 'copy', t('Group')]]],
-            [t('Work'), [{ kind: 'step', icon: 'tool', name: t('Procedure steps'), use: t('One action per step') }, ['vars', 'pencil', t('Values to fill in')]]],
+            [t('Side by side'), [['columns', 'layout-columns', t('Columns')], ['card', 'copy', t('Card')], ['compare', 'swap', t('Before and after')], ['tabs', 'layout-rows', t('Tabs')], ['pages', 'play', t('Slides in the page')], ['more', 'plus', t('Collapsible')], ['group', 'copy', t('Group')]]],
+            [t('Work'), [{ kind: 'step', icon: 'tool', name: t('Procedure steps'), use: t('One action per step') }, ['vars', 'pencil', t('Values to fill in')], ['decision', 'check', t('Decision')], ['approval', 'pencil', t('Approval boxes')]]],
             [t('Contents and key points'), [['toc', 'scroll', t('Contents')], ['keypoints', 'lightbulb', t('Key points')], ['revision-history', 'commit', t('Revision history')]]],
-            [t('Other'), [['markdown', 'file-code', 'Markdown'], ['html', 'file-globe', 'HTML']]],
+            [t('Other'), [['attachment', 'paperclip', t('Attached file')], ['markdown', 'file-code', 'Markdown'], ['html', 'file-globe', 'HTML']]],
         ];
         const rules = (catalog.types && catalog.types.document) || {};
-        const hasAssets = !!(doc.assets && Object.keys(doc.assets).length);
-        const usable = (p) => p && !(rules.forbid || []).includes(p.name) && !p.topOnly && !p.parents && (hasAssets || p.name !== 'image');
+        const usable = (p) => p && !(rules.forbid || []).includes(p.name) && !p.topOnly && !p.parents && true;
         const useOf = (p) => String((p.guide && p.guide.use) || '').split('。')[0];
         const out = [];
         for (const [group, items] of groups) {
@@ -998,6 +1051,8 @@ export class JhDocView extends BaseView {
         if (typeof old === 'number' && /^-?\d+(\.\d+)?$/.test(value.trim())) next = Number(value.trim());
         // 最後に改行を持つ値 (コードの | ブロック) は、直したあとも最後の改行を残す
         if (typeof old === 'string' && old.endsWith('\n') && typeof next === 'string' && next && !next.endsWith('\n')) next += '\n';
+        // 表のセルに < や ^ だけを書いたときは、つなげる印ではなく、その文字にする
+        if (block && block.part === 'table' && isJoin(next)) next = `\\${next}`;
         // 空だったセルに何も書かなかったときは、何もしない
         if (old == null && value === '') { this._rebuild(); return; }
         // 文の部品の本文・箇条書きの項目を空にしたら、そのブロック (項目) を消す (Ctrl+Z で戻せる)
@@ -1061,11 +1116,13 @@ export class JhDocView extends BaseView {
                 preview: (name) => this._partPreview(name),
                 onPick: async (name) => {
                     const cur = (this.result && this.result.doc) || doc;
-                    const block = await newBlockFor(name, cur, (this.result && this.result.catalog) || null);
+                    const made = await this._newBlock(name, cur, (this.result && this.result.catalog) || null);
+                    if (!made) return;
+                    const block = made.block;
                     const where = place.parent ? { parent: place.parent.id, slot: place.slot } : {};
                     // 描き直したプレビューが ready を返したところで、足したブロックを見せる
                     this._pendingHighlight = block.id;
-                    if (!await this._applyOps([{ op: 'insert', block, ...where, after: id }])) this._pendingHighlight = null;
+                    if (!await this._applyOps([...(made.ops || []), { op: 'insert', block, ...where, after: id }])) this._pendingHighlight = null;
                 },
             });
         } else if (action === 'flip') {
@@ -1091,7 +1148,8 @@ export class JhDocView extends BaseView {
     async _partPreview(name) {
         const cur = this.result && this.result.doc;
         if (!cur) return null;
-        const key = `${name}|${JSON.stringify(cur.theme || {})}`;
+        const look = lookCss({ ...cur, type: 'document' });
+        const key = `${name}|${JSON.stringify(cur.theme || {})}|${look}`;
         this._pvCache = this._pvCache || new Map();
         if (this._pvCache.has(key)) return this._pvCache.get(key);
         let html = null;
@@ -1106,11 +1164,40 @@ export class JhDocView extends BaseView {
                 const css = '<style>.jh-doc-bar,.jh-doc-nav,.jh-nav-resizer,.jh-cover,.jh-change-toggle,.jh-fig-full{display:none!important}'
                     + '.jh-doc-layout{display:block!important;padding:14px 18px!important;max-width:none!important}.jh-doc-main{padding:0!important;max-width:none!important}'
                     + 'html{zoom:.72;overflow-x:hidden}</style>';
-                html = /<\/head>/i.test(r.html) ? r.html.replace(/<\/head>/i, `${css}</head>`) : css + r.html;
+                html = withLook(/<\/head>/i.test(r.html) ? r.html.replace(/<\/head>/i, `${css}</head>`) : css + r.html, look);
             }
         } catch (_) { html = null; }
         this._pvCache.set(key, html);
         return html;
+    }
+
+    /**
+     * 足すブロックを作る。画像・操作の案内・添付は、先にファイルを選んでもらい (blob があれば貼り付けた画像)、
+     * 文書の隣に置いて assets に登録する。
+     * @returns {Promise<{ block: object, ops?: object[] } | null>} やめたら null
+     */
+    async _newBlock(name, doc, catalog, blob = null) {
+        const block = await newBlockFor(name, doc, catalog);
+        const kind = { image: 'image', tour: 'image', attachment: 'file' }[name];
+        if (!kind) return { block };
+        // 画像はファイルのまま隣に置くので、置き場所が決まっていないと足せない
+        if (!this.file.path) {
+            if (window.showToast) window.showToast(t('Save this document first. Images and files are kept in a folder next to it.'));
+            return null;
+        }
+        try {
+            const path = blob ? null : await pickFile(kind);
+            if (!blob && !path) return null;
+            const got = await addAsset(doc, this.file.path, { path, blob }, kind);
+            forgetDirs();
+            if (kind === 'file') block.items = [{ asset: got.asset, label: got.label }];
+            else { block.asset = got.asset; block.alt = blob ? t('Image') : got.label; }
+            return { block, ops: got.ops };
+        } catch (e) {
+            console.error('JhDocView: adding a file failed', e);
+            if (window.showToast) window.showToast(t('The file could not be added: {reason}', { reason: String((e && e.message) || e) }));
+            return null;
+        }
     }
 
     /** ブロックの写しを id のブロックの後ろに入れる (中のブロックの id は、かぶらない名前にする) */
@@ -1193,6 +1280,8 @@ export class JhDocView extends BaseView {
         if (!l) return;
         const op = itemOp(id, l, action, Number(index), { block, label: t('New item'), to: to == null ? null : Number(to), key });
         if (!op) { if (window.showToast) window.showToast(t('It cannot move further.')); return; }
+        // 行をまたいでつながったセルがあると、並べ替えでつながりが壊れる
+        if (l.table && block.rows.some((r) => r.includes(UP))) { if (window.showToast) window.showToast(t('Split the cells that span rows before moving or deleting rows here.')); return; }
         const ops = [op];
         // 表の行: 強調する行 (accentRows) の番号も、行と一緒に動かす
         if (l.table && Array.isArray(block.accentRows)) {
@@ -1237,28 +1326,42 @@ export class JhDocView extends BaseView {
         const m = /^rows\.(\d+)\.(\d+)$/.exec(cell || '') || null;
         const h = /^columns\.(\d+)/.exec(cell || '') || null;
         const cols = block.columns ? block.columns.slice() : (block.rows[0] || ['']).map(() => ''); // 列の名前を省いた表もある
-        const rows = block.rows.map((r) => r.slice());
+        let rows = block.rows.map((r) => r.slice());
         const row = m ? Number(m[1]) : -1;               // -1: 見出しの行
         const col = m ? Number(m[2]) : h ? Number(h[1]) : cols.length - 1;
         const ops = [];
         let accent = Array.isArray(block.accentRows) ? block.accentRows.slice() : null;
         if (action === 'row-add' || action === 'row-above') {
             const at = action === 'row-above' ? Math.max(0, row) : m ? row + 1 : (h ? 0 : rows.length);
-            rows.splice(at, 0, cols.map(() => ''));
+            rows = addRow(rows, at, cols.length);
             if (accent) accent = accent.map((n) => (n > at ? n + 1 : n));
         } else if (action === 'row-del') {
             if (!m) { if (window.showToast) window.showToast(t('Point at a cell of the row to delete.')); return; }
-            rows.splice(row, 1);
+            rows = removeRow(rows, row, cols.length);
             if (accent) accent = accent.filter((n) => n !== row + 1).map((n) => (n > row + 1 ? n - 1 : n));
         } else if (action === 'col-add') {
             const at = col + 1;
             const label = blank ? '' : t('New column');
-            cols.splice(at, 0, typeof cols[0] === 'string' || !cols.length ? label : { label });
-            rows.forEach((r) => r.splice(at, 0, ''));
+            rows = addColumn(rows, at, cols.length);
+            // 見出しのつながりの途中に足した列は、つながりに入る
+            const joined = cols[at] && (cols[at].label ?? cols[at]) === '<' ? '<' : label;
+            cols.splice(at, 0, typeof cols[0] === 'string' || !cols.length ? joined : { label: joined });
         } else if (action === 'col-del') {
             if (cols.length <= 1) { if (window.showToast) window.showToast(t('A table needs at least one column.')); return; }
+            rows = removeColumn(rows, col, cols.length);
+            const name = (x) => (x && typeof x === 'object' ? x.label : x);
+            if (cols[col + 1] !== undefined && name(cols[col + 1]) === '<' && name(cols[col]) !== '<') cols[col + 1] = cols[col];
             cols.splice(col, 1);
-            rows.forEach((r) => r.splice(col, 1));
+        } else if (h) { // 見出しのセルをつなげる・分ける
+            const names = cols.map((x) => (x && typeof x === 'object' ? x.label : x));
+            const next = action === 'cell-split' ? splitCells([names], 0, col, cols.length) : action === 'cell-left' ? joinCells([names], 0, col, '<', cols.length) : null;
+            if (!next) { if (window.showToast) window.showToast(t('These cells cannot be joined or split.')); return; }
+            await this._applyOps([{ op: 'set', id, field: 'columns', value: cols.map((x, i) => (x && typeof x === 'object' ? { ...x, label: next[0][i] } : next[0][i])) }]);
+            return;
+        } else {
+            const next = !m ? null : action === 'cell-split' ? splitCells(rows, row, col, cols.length) : joinCells(rows, row, col, action === 'cell-left' ? '<' : '^', cols.length);
+            if (!next) { if (window.showToast) window.showToast(t('These cells cannot be joined or split.')); return; }
+            rows = next;
         }
         if (action.startsWith('col') && (block.columns || action === 'col-add')) ops.push({ op: 'set', id, field: 'columns', value: cols });
         ops.push({ op: 'set', id, field: 'rows', value: rows });
@@ -1929,6 +2032,9 @@ export class JhDocView extends BaseView {
         clearTimeout(this._remoteTimer);
         window.removeEventListener('message', this._onMessage);
         window.removeEventListener('editor:file-saved', this._onSaved);
+        window.removeEventListener('themeChanged', this._onThemeChanged);
+        window.removeEventListener('fontSettingsChanged', this._onThemeChanged);
+        window.removeEventListener('jhdoc:look', this._onThemeChanged);
         this.exportBtn = null;
         this.frame = null;
         this.editBtn = null;

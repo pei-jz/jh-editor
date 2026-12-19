@@ -1,0 +1,4 @@
+.jh-quote { margin: 0; padding: 4px 0 4px 1.2em; border-left: 3px solid var(--border); }
+.jh-quote blockquote { margin: 0; font-size: 1.08em; line-height: 1.8; }
+.jh-quote figcaption { display: flex; flex-wrap: wrap; gap: 0 1em; margin-top: .5em; font-size: .86em; color: var(--muted); }
+.jh-quote cite { font-style: normal; }

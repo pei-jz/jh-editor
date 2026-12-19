@@ -1,0 +1,7 @@
+- id: sample-tour
+  part: tour
+  asset: screen-1
+  alt: 設定の画面
+  steps:
+    - { at: [5, 10, 40, 20], text: ここで種類を選ぶ }
+    - { at: [55, 60, 35, 20], text: 保存を押す }

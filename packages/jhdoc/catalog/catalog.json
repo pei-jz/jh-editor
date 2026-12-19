@@ -8,7 +8,9 @@
       "forbid": [
         "section",
         "toc",
-        "revision-history"
+        "revision-history",
+        "pages",
+        "approval"
       ]
     },
     "document": {
@@ -73,6 +75,26 @@
         "runtime/interact.js"
       ],
       "note": "読む人が操作する部品 (code・procedure のコピーと完了・vars・tabs・table の絞り込み) の共有の操作"
+    },
+    "play": {
+      "css": [
+        "runtime/diagrams.css",
+        "runtime/play.css"
+      ],
+      "js": [
+        "runtime/figure-kit.js",
+        "runtime/play.js"
+      ],
+      "note": "場面を順に見せる部品 (scene・tour・pages)。再生バーは図と同じもの (figure-kit.js)"
+    },
+    "calc": {
+      "css": [
+        "runtime/calc.css"
+      ],
+      "js": [
+        "runtime/calc.js"
+      ],
+      "note": "試算 (calc) のつまみと線のグラフ"
     }
   },
   "parts": [
@@ -107,6 +129,16 @@
     "vars",
     "tabs",
     "checklist",
+    "quote",
+    "decision",
+    "tree",
+    "math",
+    "approval",
+    "attachment",
+    "scene",
+    "tour",
+    "pages",
+    "calc",
     "placeholder",
     "swimlane"
   ]

@@ -1,0 +1,6 @@
+- id: sample-math
+  part: math
+  tex: '\bar{x} = \frac{1}{n} \sum_{i=1}^{n} x_i'
+  items:
+    - { label: n, text: 件数 }
+    - { label: x_i, text: i 番目の値 }

@@ -145,7 +145,7 @@
   /**
    * 再生バー。説明が 2 つ以上ある図に付ける。自分からは動き出さない
    * run: 再生中かどうか。図を描き直しても続くように、図ごとに 1 つ持って渡す ({} で始める)
-   * opt: { count, at() 今の番号 (なければ -1), go(i) 移る (-1 は始める前), text(i) 説明 (読む時間を決める) }
+   * opt: { count, at() 今の番号 (なければ -1), go(i) 移る (-1 は始める前), text(i) 説明 (読む時間を決める), first 戻れる最初の番号 (省くと -1) }
    * @returns {{ sync(), stop(), list(el) }} sync: 今の番号が変わったとき、stop: ほかの操作をしたとき。
    *   list: 説明の並び (Notes) を渡すと、今の番号の説明だけを見せる。「一覧」で全部にできる。印刷では全部出す
    */
@@ -167,7 +167,8 @@
     var track = h('div', 'fl-track', bar), ticks = [];
     for (var i = 0; i < opt.count; i++) (function (n) { var b = button(track, '', function () { stop(); move(n); }); b.setAttribute('aria-label', (n + 1) + ' 番目へ'); ticks.push(b); })(i);
     var num = h('span', 'fl-count', bar), notes = null, all = null;
-    function move(n) { opt.go(Math.max(-1, Math.min(last, n))); sync(); }
+    var first = opt.first || 0; first = opt.first == null ? -1 : first;
+    function move(n) { opt.go(Math.max(first, Math.min(last, n))); sync(); }
     function stop() { run.on = false; clearTimeout(run.timer); sync(); }
     function toggle() {
       if (run.on) { stop(); return; }
@@ -194,7 +195,7 @@
     function sync() {
       var n = opt.at();
       icon(play, run.on ? 'pause' : 'play', run.on ? '一時停止' : '再生');
-      prev.disabled = n < (container.closest('.slide') ? 1 : 0);
+      prev.disabled = n < (container.closest('.slide') ? 1 : first + 1);
       next.disabled = n >= last;
       ticks.forEach(function (b, k) { b.classList.toggle('is-past', k <= n); if (k === n) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
       num.textContent = (n + 1) + ' / ' + opt.count;

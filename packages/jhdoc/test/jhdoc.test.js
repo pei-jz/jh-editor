@@ -304,8 +304,8 @@ describe('出力の中身', () => {
 describe('部品カタログの規則', () => {
   it('役割の重なる部品を持たない (なくした部品は、代わりの書き方を知らせる)', () => {
     expect([...catalog.parts.keys()].sort()).toEqual([
-      'callout', 'card', 'chart', 'checklist', 'code', 'columns', 'compare', 'diagram', 'er-diagram', 'flow', 'glossary', 'group', 'html', 'image', 'keypoints', 'layers', 'list',
-      'markdown', 'more', 'placeholder', 'procedure', 'revision-history', 'section', 'seq-diagram', 'slide', 'stats', 'swimlane', 'table', 'tabs', 'text', 'timeline', 'toc', 'vars',
+      'approval', 'attachment', 'calc', 'callout', 'card', 'chart', 'checklist', 'code', 'columns', 'compare', 'decision', 'diagram', 'er-diagram', 'flow', 'glossary', 'group', 'html', 'image', 'keypoints', 'layers', 'list',
+      'markdown', 'math', 'more', 'pages', 'placeholder', 'procedure', 'quote', 'revision-history', 'scene', 'section', 'seq-diagram', 'slide', 'stats', 'swimlane', 'table', 'tabs', 'text', 'timeline', 'toc', 'tour', 'tree', 'vars',
     ]);
     expect(errorsOf(deck([{ id: 'x', part: 'deflist', items: [] }]))[0].message).toContain('代わりに 2 列の table');
     expect(errorsOf(deck([{ id: 'x', part: 'system-map' }]))[0].message).toContain('diagram');

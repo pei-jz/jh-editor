@@ -8,8 +8,11 @@ import { parseInline } from './inline.js';
 import { computeNumbers } from './numbers.js';
 import { collectVars, formatNumber, STATUS_LABELS } from './body.js';
 import { expandCustom } from './custom-parts.js';
+import { compile, run } from './formula.js';
+import { spansOf, isJoin } from './cells.js';
 import { figureLines, chartAsTable, chartHead, chartValues } from './figure-lines.js';
 
+const DECISIONS = { proposed: '提案中', accepted: '決定', rejected: '見送り', replaced: '差し替え済み' };
 const join = (list) => list.filter(Boolean).join('\n\n');
 const bullets = (list) => list.filter(Boolean).map((x) => `- ${x}`).join('\n');
 const indent = (s, n) => s.split('\n').map((l) => (l ? ' '.repeat(n) + l : l)).join('\n');
@@ -72,7 +75,10 @@ const PARTS = {
   table(b, c) {
     const cols = (b.columns || []).map((x) => (typeof x === 'string' ? { label: x } : x));
     const accent = new Set(b.accentRows || []);
-    const rows = (b.rows || []).map((r) => r.map((v) => (typeof v === 'number' ? formatNumber(v) : c.inline(v))));
+    // つながったセルは、Markdown の表では表せないので、同じ中身をくり返す
+    const raw = b.rows || [], spans = spansOf(raw, Math.max(1, cols.length, ...raw.map((r) => r.length)));
+    cols.forEach((x, i) => { if (x.label === '<') cols[i] = { ...x, label: cols[i - 1]?.label ?? '' }; });
+    const rows = raw.map((r, y) => r.map((w, x) => { const o = isJoin(w) ? spans.at(y, x) : null, v = o ? raw[o.r][o.c] : w; return typeof v === 'number' ? formatNumber(v) : c.inline(v); }));
     const marked = [...accent].filter((n) => rows[n - 1]).map((n) => `${n} 行目 (${rows[n - 1].slice(0, 2).map(oneLine).filter(Boolean).join(' / ')})`);
     return join([mdTable(cols.map((x) => c.inline(x.label)), rows, cols.map((x) => x.align)), marked.length ? `強調している行: ${marked.join('、')}` : '']);
   },
@@ -112,11 +118,36 @@ const PARTS = {
     const values = (b.series || []).map((s) => chartValues(b, s));
     return join([chartHead(b), mdTable(['', ...(b.series || []).map((s) => s.label)], (b.labels || []).map((l, i) => [l, ...values.map((v) => v[i] ?? '-')]), ['', ...values.map(() => 'right')])]);
   },
+  quote: (b, c) => `> ${c.inline(b.text).replace(/\n/g, '\n> ')}${b.by || b.source ? `\n>\n> — ${[b.by, c.inline(b.source)].filter(Boolean).join('、')}` : ''}`,
+  decision: (b, c) => join([`**決定: ${b.title}**${b.status ? ` (${DECISIONS[b.status]})` : ''}`, bullets([
+    `決めたこと: ${oneLine(c.inline(b.text))}`, b.reason && `理由: ${oneLine(c.inline(b.reason))}`,
+    ...(b.options || []).map((o) => `見送った案: ${o.label}${o.text ? ` — ${oneLine(c.inline(o.text))}` : ''}`), b.by && `決めた人: ${b.by}`, b.date && `日付: ${b.date}`,
+  ])]),
+  tree(b, c) {
+    const walk = (items, depth) => items.flatMap((it) => {
+      const o = typeof it === 'string' ? { label: it } : it;
+      return [`${'  '.repeat(depth)}- ${o.label}${o.text ? ` — ${oneLine(c.inline(o.text))}` : ''}`, ...walk(o.items || [], depth + 1)];
+    });
+    return join([b.title ? `**${b.title}**` : '', walk(b.items || [], 0).join('\n')]);
+  },
+  math: (b, c) => join([`$$${b.tex}$$`, bullets((b.items || []).map((it) => `$${it.label}$: ${oneLine(c.inline(it.text))}`))]),
+  approval: (b) => join([`**${b.title || '承認欄'}**`, mdTable((b.items || []).map((x) => x.label), [(b.items || []).map((x) => [x.name, x.date].filter(Boolean).join(' ') || '(未記入)')])]),
+  attachment: (b, c) => join([`**${b.title || '添付'}**`, bullets((b.items || []).map((x) => `${x.label}${x.text ? ` — ${oneLine(c.inline(x.text))}` : ''} (この HTML に入っているファイル)`))]),
+  tour: (b, c) => join([`(画像: ${oneLine(b.alt || b.asset)})`, (b.steps || []).map((s, i) => `${i + 1}. ${oneLine(c.inline(s.text))}`).join('\n')]),
+  pages: (b, c) => join([b.title ? `**${b.title}**` : '', ...(b.children || []).filter((x) => x && !x.hidden).flatMap((x, i) => [`**${b.labels?.[i] ?? ''}** (${i + 1} ページ目)`, c.blocks([x])])]),
+  calc(b) {
+    const env = Object.fromEntries((b.inputs || []).map((x) => [x.id, x.value])), unit = (x) => (x.unit ? ` ${x.unit}` : '');
+    const out = (b.outputs || []).map((o) => {
+      const v = env[o.id] = run(compile(o.formula), env);
+      return `${o.label} (${o.id}): ${Number.isFinite(v) ? formatNumber(Number(v.toFixed(o.digits ?? 0))) : '-'}${unit(o)} (式: ${o.formula})`;
+    });
+    return join([`**${b.title || '試算'}** (読む人が値を動かせる。結果は初めの値のときのもの)`, bullets([...(b.inputs || []).map((x) => `${x.label} (${x.id}): ${formatNumber(x.value)}${unit(x)} (${x.min}〜${x.max})`), ...out])]);
+  },
   // 要点は文書の頭に書く。目次は見出しそのものから分かる
   keypoints: () => '',
   toc: () => '',
 };
-const FIGURE_PARTS = ['diagram', 'seq-diagram', 'er-diagram', 'swimlane', 'layers'];
+const FIGURE_PARTS = ['scene', 'diagram', 'seq-diagram', 'er-diagram', 'swimlane', 'layers'];
 for (const name of FIGURE_PARTS) PARTS[name] = (b, c) => c.figure(b);
 
 /** Markdown での書き方を持つ部品 (部品を足したときの抜けを、テストで見つけるため) */
@@ -126,6 +157,7 @@ function makeTools(doc, catalog, numbering) {
   const numbers = computeNumbers(doc, catalog, { numbering }).map;
   const values = collectVars(doc, catalog);
   const ref = (id) => numbers.get(id)?.ref ?? `#${id}`;
+  const notes = [];
   const inlineNodes = (nodes) => nodes.map((n) => {
     switch (n.t) {
       case 'text': return n.v;
@@ -133,6 +165,13 @@ function makeTools(doc, catalog, numbering) {
       case 'code': return `\`${n.v}\``;
       case 'strong': return `**${inlineNodes(n.c)}**`;
       case 'em': return `*${inlineNodes(n.c)}*`;
+      case 'strike': return `~~${inlineNodes(n.c)}~~`;
+      case 'note': { // 同じ文の注は同じ番号
+        const v = inlineNodes(n.c);
+        if (!notes.includes(v)) notes.push(v);
+        return `[^${notes.indexOf(v) + 1}]`;
+      }
+      case 'math': return `$${n.v}$`;
       case 'role': return inlineNodes(n.c);
       case 'var': return values.get(n.name) ?? `{{${n.name}}}`;
       case 'ref': return ref(n.id);
@@ -141,7 +180,7 @@ function makeTools(doc, catalog, numbering) {
     }
   }).join('');
   const c = {
-    meta: doc.meta || {}, numbers, ref,
+    meta: doc.meta || {}, numbers, ref, notes,
     slideNo: new Map((doc.body || []).filter((b) => b && b.part === 'slide' && !b.hidden).map((b, i) => [b, i + 1])),
     heading: (depth) => '#'.repeat(Math.min(6, depth + 2)),
     inline: (s) => (s == null ? '' : inlineNodes(parseInline(String(s).trim()))),
@@ -176,6 +215,6 @@ export function toMarkdown(doc, catalog, { numbering = 'decimal', points = true 
   return `${join([
     `# ${m.title}`, m.subtitle, bullets(facts.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`)),
     shown.length ? `## 要点\n\n${shown.map((p, i) => `${i + 1}. ${oneLine(c.inline(p.text))}${p.at && c.numbers.has(p.at) ? ` (根拠: ${c.ref(p.at)})` : ''}`).join('\n')}` : '',
-    c.blocks(doc.body),
+    c.blocks(doc.body), c.notes.map((n, i) => `[^${i + 1}]: ${oneLine(n)}`).join('\n'),
   ])}\n`;
 }

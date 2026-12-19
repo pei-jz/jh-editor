@@ -2,7 +2,9 @@
 //
 // 使う所は 2 つ: 図に添える見えない一覧 (body.js。読み上げ・検索・HTML を文字にして読む AI 用) と、
 // HTML の頭に入れる Markdown 版 (markdown.js)。図は JS で描くので、どちらもここの文だけが頼りになる。
-// ブラウザ用の束に入るので、ほかのモジュールを import しない。
+// ブラウザ用の束に入るので、scene.js のほかは import しない。
+
+import { framesOf } from './scene.js';
 
 const flat = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const KINDS = { user: '人', screen: '画面', db: '保存先', queue: '待ち行列', ext: '外部', dev: '開発中', start: '開始', end: '終了' };
@@ -121,7 +123,17 @@ export function layerLines(d) {
   ];
 }
 
-const FIGURES = { diagram, swimlane, chart, 'seq-diagram': seq, 'er-diagram': er, layers: layerLines };
+/** 場面ごとに、説明と、どこに何があるか */
+function sceneLines(d) {
+  const name = new Map((d.items || []).map((x) => [x.id, flat(x.label)]));
+  const about = (x) => [flat(x.state), x.tone === 'error' ? '失敗' : x.tone === 'done' ? '完了' : ''].filter(Boolean).join('・');
+  return framesOf(d).frames.map((f, i) => `場面 ${i + 1}. ${flat(d.scenes[i].text)} [${f.places.map((p) => {
+    const inside = p.items.map((x) => `${name.get(x.id)}${about(x) ? ` (${about(x)})` : ''}`).join('、');
+    return `${flat(p.label)}${about(p) ? ` (${about(p)})` : ''}: ${inside || 'なし'}${f.say[p.id] ? ` 「${flat(f.say[p.id])}」` : ''}`;
+  }).join(' / ')}]`);
+}
+
+const FIGURES = { scene: sceneLines, diagram, swimlane, chart, 'seq-diagram': seq, 'er-diagram': er, layers: layerLines };
 
 /** 図の部品のデータ → 文の並び。図でない部品は null */
 export function figureLines(part, data) {

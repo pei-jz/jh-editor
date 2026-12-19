@@ -33,6 +33,11 @@ export class ValidationError extends Error {
 const MIME = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
   '.webp': 'image/webp', '.svg': 'image/svg+xml',
+  // 添付 (attachment) のファイル。ブラウザで動くもの (html・js など) は入れない
+  '.pdf': 'application/pdf', '.zip': 'application/zip', '.csv': 'text/csv', '.tsv': 'text/tab-separated-values', '.txt': 'text/plain', '.md': 'text/markdown',
+  '.json': 'application/json', '.yaml': 'application/yaml', '.yml': 'application/yaml', '.sql': 'application/sql', '.xml': 'application/octet-stream',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 };
 
 /** <script> の中に JS を置くとき、</script で閉じられないようにする */
@@ -275,11 +280,12 @@ export function render(docIn, catalog, { baseDir, brand = null, source = true, s
     if (part.css) partCss.push(minify ? readPkg('catalog', 'parts', name, 'style.css') : `/* part: ${name} */\n${part.css}`);
     if (shared || allParts) for (const r of part.runtime || []) runtimes.add(r.name || r);
   }
-  const runtimeCss = [], runtimeJs = [];
+  const runtimeCss = [], runtimeJs = [], files = new Set();
   for (const [name, rt] of Object.entries(catalog.runtimes)) {
     if (!runtimes.has(name)) continue;
-    for (const f of rt.css || []) runtimeCss.push(readPkg(...f.split('/')));
-    for (const f of rt.js || []) runtimeJs.push(readPkg(...f.split('/')));
+    // 同じファイルを使う実行部品がある (図と場面の再生バー)。2 回は入れない
+    for (const f of rt.css || []) if (!files.has(f)) { files.add(f); runtimeCss.push(readPkg(...f.split('/'))); }
+    for (const f of rt.js || []) if (!files.has(f)) { files.add(f); runtimeJs.push(readPkg(...f.split('/'))); }
   }
 
   // 画像: 使ったものだけを data URI で埋め込む

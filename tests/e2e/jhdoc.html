@@ -6,6 +6,7 @@ const { JhDocView } = await import('/src/modules/views/JhDocView.js');
 const { blankDocText } = await import('/src/modules/utils/JhDocAuthor.js');
 const { newDocText, listBlueprintsFor } = await import('/src/modules/utils/JhDocHost.js');
 const q = new URLSearchParams(location.search);
+if (q.get('editor')) document.body.className = 'theme-' + q.get('editor');
 let content = blankDocText();
 if (q.get('bp')) content = await newDocText((await listBlueprintsFor(null)).find((b) => b.id === q.get('bp')), { title: '試し' });
 if (q.get('body')) content = content.replace('body: []', q.get('body'));
@@ -14,4 +15,19 @@ window.showToast = (m) => { (window.toasts = window.toasts || []).push(m); };
 window.file = { path: q.get('path') || null, name: 'Untitled.jhdoc', content, savedContent: content };
 window.view = new JhDocView(document.getElementById('box'), { saveFile: async () => {} });
 view.render(content, file);
+// エディタの側 (境目のドラッグとショートカット) も試すとき
+if (q.get('host')) {
+  await import('/src/styles/chrome.css');
+  (await import('/src/modules/ui/FrameInput.js')).initFrameInput();
+  window.commands = [];
+  window.addEventListener('shortcutTriggered', (e) => window.commands.push([e.detail.command, window.file.content.includes('打ちかけ')]));
+  const side = document.createElement('div'), grip = document.createElement('div');
+  side.id = 'side'; grip.id = 'grip';
+  side.style.cssText = 'position:relative;flex:0 0 auto;width:200px'; grip.style.cssText = 'position:absolute;right:0;top:0;bottom:0;width:5px';
+  side.append(grip); document.body.style.display = 'flex'; document.body.prepend(side); document.getElementById('box').style.flex = '1';
+  let on = false;
+  grip.addEventListener('mousedown', (e) => { on = true; e.preventDefault(); });
+  document.addEventListener('mousemove', (e) => { if (on) side.style.width = e.clientX + 'px'; });
+  document.addEventListener('mouseup', () => { on = false; });
+}
 </script></body></html>

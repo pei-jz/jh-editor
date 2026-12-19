@@ -1,0 +1,16 @@
+- id: sample-scene
+  part: scene
+  caption: 同じ注文が 2 回届いても、保存は 1 件だけになる
+  places:
+    - { id: screen, label: 画面 }
+    - { id: api, label: サーバー }
+    - { id: db, label: 注文表 }
+  items:
+    - { id: first, label: 注文 7 }
+    - { id: again, label: 注文 7 }
+  scenes:
+    - { text: 利用者が注文ボタンを押す, put: { first: screen } }
+    - { text: 注文がサーバーに届く, put: { first: api } }
+    - { text: 注文表に保存する, put: { first: db }, set: { db: { state: 1 件, tone: done } } }
+    - { text: 待ちきれずに、もう一度押す, put: { again: screen } }
+    - { text: 同じ番号は保存済みなので断る, put: { again: api }, set: { again: { tone: error } }, say: { api: 保存済みです } }

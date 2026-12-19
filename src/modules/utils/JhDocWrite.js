@@ -11,6 +11,7 @@
  *   { first: true }                      文書の先頭
  *   {}                                   文書の終わり
  */
+import { isJoin } from '../../../packages/jhdoc/src/cells.js';
 import { findBlock, fieldValue, blockPlace } from './JhDocHost.js';
 
 const PREFIX = { section: 's', text: 't', list: 'list', num: 'list', check: 'check', callout: 'note', code: 'code', table: 'table', diagram: 'fig', step: 'proc' };
@@ -409,7 +410,7 @@ export function cellsOps(doc, id, field, text) {
         const r = (head ? -1 : Number(m[1])) + i;
         if (r >= rows.length) rows.push([]);
         line.forEach((v, j) => {
-            if (r >= 0) { rows[r][c0 + j] = typeof rows[r][c0 + j] === 'number' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v; return; }
+            if (r >= 0) { rows[r][c0 + j] = isJoin(v) ? `\\${v}` : typeof rows[r][c0 + j] === 'number' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v; return; }
             cols[c0 + j] = typeof cols[c0 + j] === 'object' ? { ...cols[c0 + j], label: v } : v;
         });
     });

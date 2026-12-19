@@ -1,0 +1,66 @@
+/* 場面を順に見せる部品 (scene・tour・pages)。JS が動く画面 (.is-live) では 1 つだけ、印刷と JS のない所では全部を並べる */
+.jh-frames { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.4em; }
+.jh-frames > .jh-frame { margin: 0; min-width: 0; break-inside: avoid; }
+/* 全部を同じ升に重ねて、いちばん高い場面に高さを合わせる。場面が替わっても、下の文が動かない */
+@media screen {
+  .is-live > .jh-frames { gap: 0; }
+  .is-live > .jh-frames > .jh-frame { grid-area: 1 / 1; visibility: hidden; }
+  .is-live > .jh-frames > .jh-frame.is-now { visibility: visible; }
+}
+.jh-frame-text { display: flex; align-items: baseline; gap: .7em; margin-top: .7em; }
+.jh-frame-no { flex: none; display: inline-grid; place-items: center; min-width: 1.7em; height: 1.7em; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: .78em; font-weight: 700; }
+
+/* ---- 動く場面 ---- */
+.jh-scene { container-type: inline-size; }
+.jh-scene-stage { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 1.6em; }
+.has-1 { --n: 1; } .has-2 { --n: 2; } .has-3 { --n: 3; } .has-4 { --n: 4; } .has-5 { --n: 5; }
+.is-deep-1 { --deep: 1; } .is-deep-2 { --deep: 2; } .is-deep-3 { --deep: 3; } .is-deep-4 { --deep: 4; } .is-deep-5 { --deep: 5; }
+.jh-scene-place { --k: var(--border); position: relative; display: flex; flex-direction: column; padding: .7em .8em .9em; border: 1.5px solid var(--k); border-radius: min(var(--radius), 10px); background: var(--bg); }
+.has-say .jh-scene-stage { padding-top: 2.1em; }
+.jh-scene-place.is-active { --k: var(--accent); }
+.jh-scene-place.is-done { --k: var(--success); }
+.jh-scene-place.is-error { --k: var(--danger); }
+.jh-scene-label { font-weight: 700; text-align: center; overflow-wrap: anywhere; }
+.jh-scene-sub { font-size: .82em; text-align: center; color: var(--muted); }
+.jh-scene-state { display: none; min-height: 1.7em; font-size: .84em; text-align: center; color: color-mix(in srgb, var(--k) 70%, var(--fg)); }
+.has-state .jh-scene-state { display: block; }
+.jh-scene-items { display: grid; align-content: start; gap: .5em; min-height: calc(var(--deep, 1) * 2.9em); margin-top: .5em; }
+.jh-scene-item { --k: var(--accent); padding: .35em .6em; border-radius: 6px; background: var(--k); color: var(--on-accent); font-size: .92em; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
+.jh-scene-item.is-wait { --k: var(--surface-2); color: var(--fg); }
+.jh-scene-item.is-done { --k: var(--success); color: var(--bg); }
+.jh-scene-item.is-error { --k: var(--danger); color: var(--bg); }
+.jh-scene-item small { display: block; font-weight: normal; }
+.jh-scene-say { position: absolute; left: 0; right: 0; bottom: calc(100% + .5em); display: flex; justify-content: center; font-size: .86em; }
+.jh-scene-say > span { position: relative; padding: .15em .8em; border-radius: 999px; background: var(--fg); color: var(--bg); text-align: center; }
+.jh-scene-say > span::after { content: ""; position: absolute; left: 50%; top: 100%; margin-left: -.35em; border: .35em solid transparent; border-top-color: var(--fg); border-bottom: 0; }
+/* 狭い所では縦に積む */
+@container (max-width: 460px) {
+  .jh-scene-stage { grid-template-columns: 1fr; gap: .6em; }
+  .jh-scene-place { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 0 .8em; padding: .5em .7em; }
+  .jh-scene-label, .jh-scene-sub, .jh-scene-state { grid-column: 1; text-align: left; }
+  .jh-scene-items { grid-column: 2; grid-row: 1 / span 3; margin: 0; min-height: calc(var(--deep, 1) * 2.6em); }
+  .has-say .jh-scene-stage { padding-top: 0; }
+  .has-say .jh-scene-place { margin-top: 1.9em; }
+  .jh-scene-say { bottom: calc(100% + .35em); }
+}
+
+/* ---- 操作の案内 ---- */
+.jh-tour-view { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; overflow: hidden; border: 1px solid var(--border); border-radius: min(var(--radius), 8px); }
+.jh-tour-view > img { display: block; max-width: 100%; height: auto; }
+.jh-tour-spot { position: absolute; box-sizing: border-box; border: 3px solid var(--accent); border-radius: 6px; }
+.jh-tour-spot > b { position: absolute; left: -3px; top: -3px; display: grid; place-items: center; min-width: 1.6em; height: 1.6em; border-radius: 4px 0 6px 0; background: var(--accent); color: var(--on-accent); font-size: .82em; }
+.jh-tour-grip { position: absolute; right: -3px; bottom: -3px; display: none; width: 14px; height: 14px; background: var(--accent); cursor: nwse-resize; }
+.jh-host-edit .jh-tour-spot.is-now { cursor: move; }
+.jh-host-edit .jh-tour-spot.is-now .jh-tour-grip { display: block; }
+@media screen {
+  .is-live .jh-tour-spot { border-color: transparent; cursor: pointer; }
+  .is-live .jh-tour-spot > b { opacity: .75; }
+  .is-live .jh-tour-spot.is-now { z-index: 1; border-color: var(--accent); box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .42); }
+  .is-live .jh-tour-spot.is-now > b { opacity: 1; }
+}
+.slide .jh-tour-view > img { max-height: 620px; }
+
+/* ---- 文書の中のスライド ---- */
+.jh-pages { padding: 1em 1.2em .8em; border: 1px solid var(--border); border-radius: min(var(--radius), 10px); }
+.jh-pages .jh-frame { display: flex; flex-direction: column; gap: .8em; }
+.jh-pages-label { font-weight: 700; }

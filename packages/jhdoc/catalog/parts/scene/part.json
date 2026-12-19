@@ -1,0 +1,150 @@
+{
+  "name": "scene",
+  "since": 1,
+  "children": "none",
+  "variants": [],
+  "caption": "figure",
+  "runtime": [
+    "play"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "places": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,39}$"
+            },
+            "label": {
+              "type": "string",
+              "x-jh-edit": "inline",
+              "minLength": 1
+            },
+            "text": {
+              "type": "string",
+              "x-jh-edit": "inline"
+            }
+          },
+          "required": [
+            "id",
+            "label"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 5
+      },
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,39}$"
+            },
+            "label": {
+              "type": "string",
+              "x-jh-edit": "inline",
+              "minLength": 1
+            },
+            "tone": {
+              "type": "string",
+              "enum": [
+                "wait",
+                "active",
+                "done",
+                "error"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "label"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 8
+      },
+      "scenes": {
+        "type": "array",
+        "minItems": 2,
+        "items": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "x-jh-edit": "inline",
+              "minLength": 1,
+              "x-jh-format": "inline-markup"
+            },
+            "put": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "set": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "maxLength": 16
+                  },
+                  "tone": {
+                    "type": "string",
+                    "enum": [
+                      "wait",
+                      "active",
+                      "done",
+                      "error"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "say": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              }
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 12
+      }
+    },
+    "required": [
+      "places",
+      "items",
+      "scenes"
+    ],
+    "additionalProperties": false
+  },
+  "guide": {
+    "use": "短い映像のような説明。物が場所の間を動き、現れ、消え、状態が変わる様子を、場面ごとに見せる (二重送信を防ぐしくみ、待ち行列、データの受け渡しなど)。places に場所、items に動く物、scenes に場面を順に書く。場面には、その場面で変わることだけを書く: put { 物の id: 移る先の場所の id (null で消える) }、set { 場所か物の id: { state: 短い言葉, tone: 色 } } (次の場面にも残る)、say { 場所の id: その場面だけの吹き出し }。読む人は再生・前へ・次へで見る。印刷では場面が順に並ぶ",
+    "avoid": "物が動かない説明 (diagram の steps)。場面が 1 つだけのとき (図か文)。飾りの動き",
+    "limits": "場所は 2〜4、物は 1〜5、場面は 3〜7 まで。1 つの場面で動くのは 1〜2 個"
+  },
+  "dataPanel": true
+}

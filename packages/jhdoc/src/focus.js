@@ -23,10 +23,10 @@ const PROSE = {
 };
 const PROCEDURE_KEYS = ['title', 'text', 'caution', 'check'];
 const FLOWING = new Set(['text', 'list', 'markdown']); // 続くと「文の壁」になる部品
-const VISUAL = new Set(['diagram', 'er-diagram', 'seq-diagram', 'swimlane', 'flow', 'timeline', 'chart', 'stats', 'table', 'layers', 'compare', 'image', 'code', 'procedure', 'checklist', 'card']);
+const VISUAL = new Set(['diagram', 'er-diagram', 'seq-diagram', 'swimlane', 'flow', 'timeline', 'chart', 'stats', 'table', 'layers', 'compare', 'image', 'code', 'procedure', 'checklist', 'card', 'scene', 'tour', 'pages', 'tree', 'decision', 'math', 'calc']);
 
 // 読まずに見て分かる形。表・カード・チェックリストは、中に文を書けばただの文章なので数えない
-const FIGURE = new Set(['diagram', 'er-diagram', 'seq-diagram', 'swimlane', 'flow', 'timeline', 'chart', 'stats', 'layers', 'compare', 'image']);
+const FIGURE = new Set(['diagram', 'er-diagram', 'seq-diagram', 'swimlane', 'flow', 'timeline', 'chart', 'stats', 'layers', 'compare', 'image', 'scene', 'tour', 'tree', 'calc']);
 const FIGURE_GAP = 1200; // 図がないまま続く文の目安 (表・カードの中の文も数える)。読むのに 2〜3 分
 const CELL_CHARS = 30; // これより長いセルは、語ではなく文
 const COUNTED = /\d+\s*(件|個|つ|項目|本|点|人|%|ファイル|モジュール)|[^\d.:]\s\d+(?=\s*(\(|（|\/|、|$))/; // 「指摘 8」「健全 6 件」のような数
@@ -34,7 +34,7 @@ const CODE_SPANS = 3; // 1 つの文章の中の `code` の目安
 
 const strings = (v) => (typeof v === 'string' ? [v] : typeof v === 'number' ? [String(v)] : Array.isArray(v) ? v.flatMap(strings)
   : v && typeof v === 'object' ? Object.entries(v).filter(([k]) => k !== 'id').flatMap(([, x]) => strings(x)) : []);
-const plain = (s) => String(s).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]+)\]\{[^}]*\}/g, '$1').replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim();
+const plain = (s) => String(s).replace(/\^\[(?:\[[^\]]*\]|[^\]])*\]/g, '').replace(/~~/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]+)\]\{[^}]*\}/g, '$1').replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim();
 
 /**
  * 1 つの箱から枝を出して、件数を書いただけの図か。つながりも順番もないので、図で見せる意味がない

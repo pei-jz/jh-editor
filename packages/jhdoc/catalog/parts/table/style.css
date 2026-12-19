@@ -9,6 +9,9 @@
 .table tr.is-accent td { background: var(--accent-soft); }
 /* 短い語だけの列は 1 文字ずつに折らない (render.js が選ぶ) */
 .table .is-short { white-space: nowrap; }
+/* 縦につながったセルは、どの行までかが分かるように上にそろえ、右に線を引く */
+.table .is-tall { vertical-align: top; }
+.table .is-tall:not(:last-child) { border-right: 1px solid var(--border); }
 .table .text-center { text-align: center; }
 .table .text-right { text-align: right; }
 /* 2 列の表: 左の列を見出しにする */

@@ -1,0 +1,9 @@
+- id: sample-tree
+  part: tree
+  items:
+    - label: src/
+      items:
+        - { label: views/, text: 画面, items: [{ label: main.js, text: 最初に開く画面, accent: true }] }
+        - { label: utils/, text: 共通の道具 }
+    - { label: tests/, text: テスト }
+    - README.md
