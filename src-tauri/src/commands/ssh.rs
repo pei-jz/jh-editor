@@ -73,7 +73,8 @@ pub fn ssh_args(t: &SshTarget, ssh: &str) -> Result<Vec<String>, String> {
     // after a few minutes without telling either side.
     option("ServerAliveInterval=30");
     option("ServerAliveCountMax=4");
-    option("ConnectTimeout=20");
+    // No ConnectTimeout: with it, Windows' ssh reports a refused connection as
+    // "UNKNOWN port -1" instead of naming the host. Its own limit is about 20 s.
     // Only the chosen key: offering every key an agent holds uses up the
     // server's attempts before the right one is tried.
     if !t.key.is_empty() { option("IdentitiesOnly=yes"); }
@@ -226,6 +227,7 @@ mod tests {
     fn leaves_user_port_and_key_to_ssh_when_blank() {
         let args = ssh_args(&SshTarget { host: "web1".into(), ..Default::default() }, "ssh").unwrap();
         assert!(!args.iter().any(|a| a == "-i" || a == "-p" || a == "-l" || a.starts_with("Identities")));
+        assert!(!args.iter().any(|a| a.starts_with("ConnectTimeout")));
     }
 
     #[test]

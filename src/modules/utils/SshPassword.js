@@ -6,7 +6,7 @@
  * question alone: not to a bastion host's, and not again after a wrong one.
  */
 
-/** Well past ConnectTimeout, and time to answer the question about a new host key. */
+/** Well past the time a connection can take, and time to answer the question about a new host key. */
 const WATCH_MS = 120000;
 
 const escapes = /\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)|\[[0-?]*[ -/]*[@-~]|[@-Z\\^_])/g;
