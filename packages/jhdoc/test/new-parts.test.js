@@ -86,6 +86,12 @@ describe('注・取り消し線', () => {
     expect(inlineToHtml('a^[b ~~c x^2 ~5~')).toBe('a^[b ~~c x^2 ~5~');
     expect(inlineToHtml('~~古い~~ \\~~x~~ \\<')).toBe('<s>古い</s> ~~x~~ &lt;');
     expect(inlineToHtml('a^[<b>x</b>]')).not.toContain('<b>');
+    // 太字と斜体を重ねる・太字の終わりに斜体を置く
+    expect(inlineToHtml('***a*** b')).toBe('<strong><em>a</em></strong> b');
+    expect(inlineToHtml('**a*b***')).toBe('<strong>a<em>b</em></strong>');
+    expect(inlineToHtml('**a***b*')).toBe('<strong>a</strong><em>b</em>');
+    expect(inlineToHtml('*a***b**')).toBe('<em>a</em><strong>b</strong>');
+    expect(inlineToHtml('*a **b***')).toBe('<em>a <strong>b</strong></em>');
   });
   it('Markdown 版では脚注の書き方になる', () => {
     expect(toMarkdown(doc([t('a', 'x^[A] ~~y~~ z^[A]')]), catalog)).toContain('x[^1] ~~y~~ z[^1]\n\n[^1]: A');

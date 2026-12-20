@@ -241,7 +241,7 @@ part.json の独自のキー: `topOnly` (最上位だけ)、`parents` (入れ子
 動く部品 (`scene` / `tour` / `pages`) は、場面を全部 HTML に描いておき、`runtime/play.js` が 1 つずつ見せる。JS のない所と印刷では、場面が順に並ぶ。
 試算 (`calc`) の式は `src/formula.js` が手順に直し、ブラウザの `runtime/calc.js` は手順を計算するだけ (`eval` は使わない)。
 表のつながったセルは `rows` に印だけを書く: `"<"` は左のセルと、`"^"` は上のセルとつながる (`src/cells.js`)。
-文の中の `^[注]` は番号になって文書の終わりに並び、`[x^2]{.math}` は MathML になる (`src/math.js`)。`~~文~~` は取り消し線。
+文の中の `^[注]` は番号になって文書の終わりに並び、`[x^2]{.math}` は MathML になる (`src/math.js`)。`~~文~~` は取り消し線。`***文***` は太字と斜体の両方。
 
 スキーマの印: `x-jh-format: inline-markup` (インライン記法)、`x-jh-asset` (assets の名前)、`x-jh-id` (文書全体で一意な項目の id)、`x-jh-auto` (エディタが付ける id。「データ」の表では、ふだん隠す)。
 

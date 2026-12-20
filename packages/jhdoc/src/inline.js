@@ -1,6 +1,6 @@
 // インライン記法 (仕様 9 章)。Markdown の小さな部分集合と、役割の指定だけを HTML にする。
 //
-//   **太字**  *斜体*  `code`  [文字](https://...)  [文字](#id)  [](#id)  [文字]{.accent}  改行
+//   **太字**  *斜体*  ***両方***  `code`  [文字](https://...)  [文字](#id)  [](#id)  [文字]{.accent}  改行
 //   [文字](other.html) [文字](other.html#id)   同じフォルダ (または下・上のフォルダ) の別の資料へのリンク
 //   ~~取り消し線~~   ^[注や出典の文] (番号が付き、文の終わりに並ぶ)   [\\frac{a}{b}]{.math} (数式。LaTeX の書き方の一部)
 //   {{name}}   文書の変数 (vars 部品で宣言したもの)。読む人が入れた値に置き換わる
@@ -73,12 +73,19 @@ function findClose(s, from, mark) {
     if (c === '\\') { j++; continue; }
     if (c === '`') { const e = s.indexOf('`', j + 1); if (e > 0) { j = e; continue; } }
     if (s.startsWith(mark, j)) {
+      const three = s.startsWith('***', j) && s[j + 3] !== '*';
+      // 斜体の終わりの ***: 中の太字を閉じるものでなければ、初めの * が終わり (*斜体***太字**)
+      if (mark === '*' && three && !endsIn(s, from, j + 2, 'strong')) return j;
       if (mark === '*' && s[j + 1] === '*') { j++; continue; } // ** の中の * ではない
-      return j;
+      // 太字の終わりの ***: 中で斜体が開いたままなら、初めの * はその終わり (***両方***・**太字 *斜体***)
+      return mark === '**' && three && endsIn(s, from, j + 1, 'em') ? j + 1 : j;
     }
   }
   return -1;
 }
+
+/** from から to までを読むと、最後が t (em / strong) で終わるか */
+function endsIn(s, from, to, t) { return parseInline(s.slice(from, to)).at(-1)?.t === t; }
 
 /** i の [ に合う ] の位置。なければ -1 (改行はまたがない) */
 function closeBracket(s, i) {
