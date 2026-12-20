@@ -28,6 +28,11 @@ meta:
       version: "0.1"
 theme:
   base: paper
+  style:
+    heading: band
+    card: shadow
+    cover: split
+    numbering: chapter
 body:
   - id: keypoints
     part: keypoints
