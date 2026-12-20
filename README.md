@@ -2,21 +2,21 @@
 
 **English** | [日本語](README.ja.md)
 
-**A calm place to read Markdown — and fix it where you read it.**
+**Let AI draft the document. Fix it yourself, right on the page. Hand it over as one file.**
 
-Plans, specs, research notes: more and more of what lands on your desk is Markdown,
-much of it written by Claude, Codex or another AI. J.H Editor opens a `.md` file as the
-finished document, not as source beside a preview — and turns long ones into pages you
-can turn, like a book.
+Ask an AI for a design document and you get a wall of Markdown, or a page of HTML that is
+hard to change. J.H Editor has a format for this: **JH Doc**. The AI writes only the data;
+parts and themes draw the diagrams, tables and charts. You click any text to correct it, and
+export a single HTML file that opens in any browser, or a PDF.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
-    <img src="docs/images/hero-light.png" alt="J.H Editor in Book mode: a Markdown plan laid out as two pages, with a sequence diagram, a table and math" width="820">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/jhdoc-dark.png">
+    <img src="docs/images/jhdoc-light.png" alt="A JH Doc design document open in J.H Editor: a numbered flow diagram with playback controls, and a table with status marks" width="820">
   </picture>
 </p>
 <p align="center">
-  <em>Book mode (<code>Ctrl+Alt+B</code>). Screenshots follow GitHub's light / dark setting.</em>
+  <em>A <code>.jhdoc</code> file, drawn and editable. Screenshots follow GitHub's light / dark setting.</em>
 </p>
 
 <p align="center">
@@ -25,11 +25,44 @@ can turn, like a book.
   &nbsp;·&nbsp; <a href="docs/DEVELOPMENT.md">Build from source</a>
 </p>
 
-Free and local-first, for Windows 10 / 11. Plain text and Markdown by default, with
+Free and local-first, for Windows 10 / 11. It is also a calm place to read Markdown, with
 CSV, Office previews, diff and Git close at hand — the editor you leave open all day,
 not an IDE.
 
 ---
+
+## From an AI draft to a finished document
+
+1. **Let AI draft it.** The installer and the portable version include an MCP server for
+   Claude Desktop, Claude Code and Codex. Open **Settings → Agent**, choose a work folder, and copy
+   the setup text it shows. Nothing else to install.
+2. **Fix it on the page.** Click text to rewrite it, edit a diagram's data as a table, or type `/`
+   to add a part. For a bigger change, select the words and leave a request. Your AI can then read it
+   through MCP and change just that block.
+3. **Hand it over.** Export one HTML file or a PDF (PDF uses Microsoft Edge or Google Chrome).
+   The `.jhdoc` itself is plain YAML text, so Git can show what changed.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/jhdoc-edit-dark.png">
+    <img src="docs/images/jhdoc-edit-light.png" alt="Words selected in a JH Doc, with a small bar above them for bold, italic, color and links, and a button to ask AI about them" width="820">
+  </picture>
+</p>
+
+You can also start from a blank page, or from a template, without any AI. See
+[JH Doc](docs/FEATURES.md#jh-doc) for the details.
+
+## Markdown, as a finished document
+
+A `.md` file opens as the document, not as source beside a preview, and long ones turn into
+pages you can turn, like a book (`Ctrl+Alt+B`).
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
+    <img src="docs/images/hero-light.png" alt="J.H Editor in Book mode: a Markdown plan laid out as two pages, with a sequence diagram, a table and math" width="820">
+  </picture>
+</p>
 
 ## Fix it where you read it
 
@@ -116,7 +149,8 @@ scroll beside the empty editor; Paper lays Book mode on a desk.
 - **Encodings** — Shift_JIS, EUC-JP and the rest detected; CRLF / LF never changed behind your back
 - **Folder list, terminal, split view, session restore** — and more in [the full feature list](docs/FEATURES.md)
 
-AI is off by default. Turned on, it works with
+The AI features inside the editor are off by default, and the MCP server above does not need them.
+Turned on, they work with
 [J.H AI Agent](https://github.com/pei-jz/jh-ai-agent) — see [AI](docs/FEATURES.md#ai-jh-ai-agent-integration).
 
 ---

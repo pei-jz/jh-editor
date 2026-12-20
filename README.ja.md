@@ -2,20 +2,21 @@
 
 [English](README.md) | **日本語**
 
-**Markdown を、落ち着いて読める場所。直したいところは、読んでいるその場で直せます。**
+**資料の下書きは AI に。直すのは、その画面の上で。渡すときは 1 ファイルで。**
 
-計画書、仕様書、調査メモ。手元に届く文書は、どんどん Markdown になっています。その多くは
-Claude や Codex などの AI が書いたものです。J.H Editor は `.md` ファイルを、ソースとプレビューを
-並べた画面ではなく、**仕上がった文書として**開きます。長い文書は、本のようにページをめくって読めます。
+AI に設計書を頼むと、文字ばかりの Markdown か、あとから直しにくい HTML が返ってきます。
+J.H Editor には、そのための形式 **JH Doc** があります。AI が書くのはデータだけで、図・表・グラフは
+部品とテーマが描きます。気になる文字はクリックして直し、どのブラウザでも開ける 1 ファイルの HTML か、
+PDF に書き出せます。
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
-    <img src="docs/images/hero-light.png" alt="ブックモードの J.H Editor。Markdown の計画書を 2 ページに組み、シーケンス図・表・数式を表示している" width="820">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/jhdoc-dark.png">
+    <img src="docs/images/jhdoc-light.png" alt="J.H Editor で開いた JH Doc の設計書。番号と再生ボタンの付いた流れの図と、状態の印が付いた表" width="820">
   </picture>
 </p>
 <p align="center">
-  <em>ブックモード（<code>Ctrl+Alt+B</code>）。スクリーンショットは GitHub のライト／ダーク設定に合わせて切り替わります。</em>
+  <em><code>.jhdoc</code> を開いたところ。このまま直せます。スクリーンショットは GitHub のライト／ダーク設定に合わせて切り替わります。</em>
 </p>
 
 <p align="center">
@@ -24,11 +25,43 @@ Claude や Codex などの AI が書いたものです。J.H Editor は `.md` �
   &nbsp;·&nbsp; <a href="docs/DEVELOPMENT.ja.md">ソースからビルド</a>
 </p>
 
-Windows 10 / 11 向けの、無料でローカルファーストのエディターです。普段はテキストと Markdown を、
-必要なときには CSV、Office のプレビュー、差分、Git を使えます。一日中開きっぱなしにしておく
-エディターを目指していて、IDE になろうとはしていません。
+Windows 10 / 11 向けの、無料でローカルファーストのエディターです。Markdown を落ち着いて読む場所でもあり、
+CSV、Office のプレビュー、差分、Git も使えます。一日中開きっぱなしにしておくエディターを目指していて、
+IDE になろうとはしていません。
 
 ---
+
+## AI の下書きを、渡せる資料にするまで
+
+1. **AI に下書きを頼む** —— インストーラー版とポータブル版に、Claude Desktop・Claude Code・Codex から使える
+   MCP サーバーが入っています。**設定 → エージェント**で作業フォルダーを選び、表示された設定文をコピーして
+   登録します。ほかに入れるものはありません。
+2. **画面の上で直す** —— 文字はクリックして書き直し、図のデータは表で直し、`/` で部品を足せます。
+   大きな直しは、文字を選んで頼みを残しておけば、AI が MCP で読み、そのブロックだけを直せます。
+3. **渡す** —— 1 ファイルの HTML か PDF に書き出します（PDF には Microsoft Edge か Google Chrome を使います）。
+   元の `.jhdoc` は YAML のテキストなので、どこが変わったかを Git で確かめられます。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/jhdoc-edit-dark.png">
+    <img src="docs/images/jhdoc-edit-light.png" alt="JH Doc の文字を選んだところ。すぐ上に、太字・斜体・色・リンクのバーと、AI に頼むボタンが出ている" width="820">
+  </picture>
+</p>
+
+AI を使わずに、白紙やひな形から書き始めることもできます。詳しくは
+[JH Doc](docs/FEATURES.ja.md#jh-doc) を見てください。
+
+## Markdown を、仕上がった文書として読む
+
+`.md` ファイルは、ソースとプレビューを並べた画面ではなく、仕上がった文書として開きます。
+長い文書は、本のようにページをめくって読めます（`Ctrl+Alt+B`）。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
+    <img src="docs/images/hero-light.png" alt="ブックモードの J.H Editor。Markdown の計画書を 2 ページに組み、シーケンス図・表・数式を表示している" width="820">
+  </picture>
+</p>
 
 ## 読んでいるその場で直す
 
@@ -112,7 +145,8 @@ Windows 10 / 11 向けの、無料でローカルファーストのエディタ�
 - **文字コード** —— Shift_JIS や EUC-JP も自動判定。CRLF / LF が勝手に変わることはない
 - **フォルダー一覧、ターミナル、画面の分割、セッションの復元** —— ほかは[機能の一覧](docs/FEATURES.ja.md)へ
 
-AI 機能は既定でオフです。オンにすると [J.H AI Agent](https://github.com/pei-jz/jh-ai-agent) と
+エディターの中の AI 機能は既定でオフで、上の MCP サーバーを使うのにオンにする必要はありません。
+オンにすると [J.H AI Agent](https://github.com/pei-jz/jh-ai-agent) と
 連携します（[AI](docs/FEATURES.ja.md#aijh-ai-agent-との連携) を参照）。
 
 ---
