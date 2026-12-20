@@ -40,6 +40,26 @@ is always shown in the status bar.
 - Prose is set in a reading face and code stays in the editor's fixed pitch, in both the
   scrolling and the page-turning view
 
+## JH Doc
+
+A `.jhdoc` file is a document drawn from data, parts and a theme. Click any text in the preview to
+edit it in place (`E` switches to a read-only view).
+
+- **Format bar** — select words in a field and a small bar appears just above them: bold (`Ctrl+B`),
+  italic (`Ctrl+I`), strikethrough, code, text color and link (`Ctrl+K`). Press again to take it off.
+  It can be taken off part of a run, or put on several lines at once. It works the same in a line you are still
+  writing, in table cells and on slides, and stays away where formatting has no effect, such as code
+  and chapter titles
+- **Text color** — chosen by role (accent, muted, danger, success, …) rather than by a fixed color, so it
+  still fits after you change the theme
+- **Link targets** — a web address, a block in the same document (`#id`), or a relative path to another
+  document (`other.html`)
+- **Part settings** — right-click a block, or click the handle on its left, and choose *Part settings*: the kind
+  of a callout, the emphasis of a card, column widths, the direction of a figure, how an image fits, and so on,
+  with the result in view as you choose. The current value is marked, *(default)* removes it, and `Ctrl+Z` works.
+  For custom parts (`x-`), you choose the values that the template puts into a field with fixed choices
+  (such as `variant: "{{level}}"`)
+
 ## Files & search
 
 - **Explorer** — a virtual-scrolled tree that behaves like an ordinary file manager:

@@ -11,6 +11,7 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import { parseDocument, isMap, isSeq, isScalar } from 'yaml';
+import { settingKeys } from './JhDocPartSettings.js';
 import { DOC_NAME, isJhDocHtml, sourceFromHtml } from '../../../packages/jhdoc/src/container.js';
 
 // ---------------------------------------------------------------------------
@@ -705,13 +706,7 @@ export function partDefaultChoices(catalog) {
     const out = {};
     for (const [name, def] of catalog.parts) {
         if (def.custom) continue;
-        const keys = {};
-        if (def.variants && def.variants.length) keys.variant = def.variants;
-        const props = (def.schema && def.schema.properties) || {};
-        for (const [k, s] of Object.entries(props)) {
-            if (s && Array.isArray(s.enum)) keys[k] = s.enum;
-            else if (s && s.type === 'boolean') keys[k] = 'boolean';
-        }
+        const keys = settingKeys(def);
         if (Object.keys(keys).length) out[name] = keys;
     }
     return out;

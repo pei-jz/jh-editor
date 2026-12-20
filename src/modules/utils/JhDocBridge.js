@@ -32,6 +32,8 @@
  *   figure-commit { id, field, value }     図の文字を直した (field は nodes.2.label など)
  *                                          右クリックのメニューは、ここにある block-action / item-action / ask-ai /
  *                                          edit-start / reveal を送る。block-action には duplicate / copy / paste もある
+ *   part-settings { id, x, y }              部品の設定を開く (エディタは part-settings で中身を返す)。id が null なら閉じた
+ *   part-set     { id, key, value }        部品の設定を選んだ (value が null なら既定に戻す)
  * エディタ → プレビュー:
  *   edit         { on }                    文字を直すモードの切り替え
  *   edit-value   { id, field, doc, value, hint? } 枠の原文の値 (インライン記法のまま)。hint は空の枠に薄く出す文
@@ -44,19 +46,28 @@
  *   show-changes {}                        変更点の印と一覧を出す (前の版と比べて描いたとき)
  *   requests     { items: [{ id, target, text, field?, quote? }] } 残っている頼み。文言に印を付け、ブロックの右に
  *                                          吹き出しを出し、目次の章に件数を出す
+ *   part-settings { id, x, y, title, rows: [{ key, name, items: [{ value, name, on }] }] } 部品の設定の中身 (JhDocSettings.frame.js)
  *   patch ほか                             続けて書く操作 (JhDocWriter.frame.js)。文書のときだけ入る
  *   labels       { up, down, add, request, delete, ... } 取っ手のボタンの説明 (エディタの言語で)。
- *                                          items は「部品/並びの形/真偽の欄,…」を ; でつないだもの
+ *                                          items は「部品/並びの形/真偽の欄,…」を ; でつないだもの。
+ *                                          formats は記法が効く欄 (部品/形,…)、settable は設定のある部品
  */
 
 import { icon } from '../ui/Icons.js';
 import WRITER from './JhDocWriter.frame.js?raw';
+import MARKS from './JhDocInlineMarks.js?raw';
+import FORMAT from './JhDocFormat.frame.js?raw';
+import SETTINGS from './JhDocSettings.frame.js?raw';
 
 export const BRIDGE_TAG = 'jhdocHost';
 
+// 記法の付け外しの計算は、ふつうのモジュールのまま試せるように書き、枠には export を外して入れる
+const MARKS_SCRIPT = `(function(){${MARKS.replace(/^export /gm, '')}
+window.JhDocInlineMarks = { toggleMark: toggleMark, marksAt: marksAt, rawRange: rawRange, linkTarget: linkTarget, linkAt: linkAt, setLink: setLink, ROLE_NAMES: ROLE_NAMES };})();`;
+
 // 右クリックのメニューの絵。iframe からはアプリの部品を呼べないので、使う分だけ SVG の文字で埋め込む
 const MENU_ICONS = Object.fromEntries(
-    ['ai', 'copy', 'pencil', 'file-table', 'arrow-up', 'arrow-down', 'plus', 'flag', 'trash', 'layers', 'layout-columns', 'layout-rows', 'clipboard', 'file-code', 'swap', 'check', 'search', 'file-text']
+    ['ai', 'copy', 'pencil', 'file-table', 'arrow-up', 'arrow-down', 'plus', 'flag', 'trash', 'layers', 'layout-columns', 'layout-rows', 'clipboard', 'file-code', 'swap', 'check', 'search', 'file-text', 'sliders']
         .map((name) => [name, icon(name, { size: 14 })]),
 );
 
@@ -87,7 +98,7 @@ var L = { 'st.title': 'Document status', 'st.add': '+ Status', 'st.draft': 'Draf
   'm.ask-words': 'Ask AI about the selected words', 'm.copy': 'Copy', 'm.edit-text': 'Edit this text', 'm.edit-mode': 'Turn on text editing',
   'm.edit-label': 'Edit this label', 'm.data': 'Edit the data in a table', 'm.item-up': 'Move the item up', 'm.item-down': 'Move the item down',
   'm.item-add': 'Add an item below', 'm.item-del': 'Delete the item', 'm.toggle': 'on / off', 'm.ask-block': 'Ask AI about this block',
-  'm.duplicate': 'Duplicate the block', 'm.copy-block': 'Copy the block', 'm.paste-block': 'Paste a block below', 'm.source': 'Show in the source' };
+  'm.settings': 'Part settings', 'm.duplicate': 'Duplicate the block', 'm.copy-block': 'Copy the block', 'm.paste-block': 'Paste a block below', 'm.source': 'Show in the source' };
 var drag = null, hoverItems = [], hoverItem = null, askFor = null, askTimer = null;
 // 部品の中で項目として動かせる並び (エディタが labels の items で知らせる)。{ 部品: { 並びの形: [真偽の欄] } }
 var SHAPES = {};
@@ -198,7 +209,7 @@ function attach(e){ if (!e.parentNode) document.body.appendChild(e); }
 var grip = mk('div', 'jh-host-grip', ''), igrip = mk('div', 'jh-host-igrip', ''), drop = mk('div', 'jh-host-drop', '');
 var ibar = mk('div', 'jh-host-ibar', ''); ibar.className = 'jh-host-tools';
 var ask = mk('button', 'jh-host-ask', 'AI'); ask.type = 'button';
-function isTool(t){ return !!(t && t.closest && t.closest('.jh-host-tools,#jh-host-grip,#jh-host-igrip,#jh-host-ask,.jh-host-bubble,#jh-host-reqpop,#jh-host-fedit,#jh-host-menu,#jh-host-pal,.jh-host-starter')); }
+function isTool(t){ return !!(t && t.closest && t.closest('.jh-host-tools,#jh-host-grip,#jh-host-igrip,#jh-host-ask,.jh-host-bubble,#jh-host-reqpop,#jh-host-fedit,#jh-host-menu,#jh-host-fmt,#jh-host-set,#jh-host-pal,.jh-host-starter')); }
 // 続けて書く操作 (文書のときだけ。スライドでは null)
 var H = window.JhDocHostBridge = {};
 function W(){ return H.writer || null; }
@@ -545,7 +556,7 @@ function updateAsk(){
   if (top < 2) top = f.rect.bottom + 6;
   place(ask, Math.min(window.innerWidth - ask.offsetWidth - 4, Math.max(4, f.rect.x - ask.offsetWidth / 2)), top);
 }
-document.addEventListener('selectionchange', function(){ clearTimeout(askTimer); askTimer = setTimeout(updateAsk, 150); });
+document.addEventListener('selectionchange', function(){ clearTimeout(askTimer); askTimer = setTimeout(function(){ updateAsk(); H.format.update(); }, 150); });
 ask.addEventListener('mousedown', function(ev){ ev.preventDefault(); ev.stopPropagation(); }, true);
 ask.addEventListener('click', function(ev){
   ev.preventDefault(); ev.stopPropagation();
@@ -746,7 +757,7 @@ bar.addEventListener('click', function(ev){
 document.addEventListener('mousemove', function(ev){
   if (drag) { dragMove(ev); return; }
   track(ev);
-  if (!editOn || cur || drafting() || menuOpen) return;
+  if (!editOn || cur || drafting() || menuOpen || H.settings.active()) return;
   // 文言を選んでいる間は「AI に頼む」だけを出す (ブロックの帯と重なって押しにくいため)
   if (askFor && askFor.quote) return;
   if (isTool(ev.target)) { clearTimeout(swapTimer); swapTimer = null; return; }
@@ -807,9 +818,10 @@ function caretAt(el, value, caret){
   var q = document.createRange(); q.selectNodeContents(el); q.setEnd(r.startContainer, r.startOffset);
   return rawOffset(value, el.textContent, q.toString().length);
 }
+var onStart = null, held = 0;
 function start(el, value, hint, caret){
   var w = where(el), at = caretAt(el, value, caret);
-  cur = { el: el, html: el.innerHTML, value: value, id: w.id, field: w.field, doc: w.doc, multi: el.hasAttribute('data-jh-multi') };
+  cur = { el: el, html: el.innerHTML, value: value, id: w.id, field: w.field, doc: w.doc, multi: el.hasAttribute('data-jh-multi'), whole: at == null };
   el.setAttribute('data-jh-host-editing', '');
   if (hint) el.setAttribute('data-jh-hint', hint);
   el.textContent = value;
@@ -822,6 +834,8 @@ function start(el, value, hint, caret){
   cur.hint = hint || '';
   if (W()) hideBar(); // 打っている間は、帯とつまみを出さない
   if (W()) W().sync();
+  var then = onStart; onStart = null;
+  if (then) then(el);
 }
 function finish(restore){
   if (!cur) return;
@@ -850,10 +864,15 @@ H.cur = function(){ return cur; };
 H.cancel = function(){ finish(true); };
 H.editing = function(){ return editOn; };
 H.isQuiet = function(){ return quiet > 0; };
+H.ask = ask; H.shapeOf = shapeOf; H.nearRect = nearRect; H.dragging = function(){ return !!drag; };
+// 焦点をほかの入力の枠に移している間も、直している欄を確定しない。本文の差し替えも待たせる
+H.hold = function(on){ held += on ? 1 : -1; quiet += on ? 1 : -1; if (!on && W()) W().flush(); };
+H.holding = function(){ return held > 0; };
 // 要素を動かす間は、焦点が外れても確定しない
 H.quiet = function(fn){ quiet++; try { fn(); } finally { quiet--; } };
-H.begin = function(el, caret){
-  pending = el; pendingCaret = caret;
+// then: 直し始めたところで 1 度だけ呼ぶ
+H.begin = function(el, caret, then){
+  pending = el; pendingCaret = caret; onStart = then || null;
   var w = where(el);
   tell({ type: 'edit-start', id: w.id, field: w.field, doc: w.doc });
 };
@@ -980,6 +999,7 @@ function openMenu(ev, b){
   }
   sep();
   if (W() && (',' + (L.turnable || '') + ',').indexOf(',' + part + ',') >= 0) add('layers', L['m.turn'] + '…', function(){ turnMenu(id, part, ev.clientX, ev.clientY); });
+  if (H.settings.can(b)) add('sliders', L['m.settings'] + '…', function(){ H.settings.open(b, ev.clientX, ev.clientY); });
   add('ai', L['m.ask-block'], block('request'));
   add('plus', L.add, block('add'));
   add('layers', L['m.duplicate'], block('duplicate'), { key: 'Ctrl+D' });
@@ -1090,6 +1110,7 @@ document.addEventListener('focusout', function(ev){
 }, true);
 
 window.addEventListener('keydown', function(ev){
+  if (editOn && H.format.key(ev)) return;
   if (editOn && W() && W().key(ev)) return;
   var k = ev.key, mod = ev.ctrlKey || ev.metaKey;
   if (cur && ev.target === cur.el) {
@@ -1102,6 +1123,7 @@ window.addEventListener('keydown', function(ev){
     if (!mod) { ev.stopPropagation(); return; }
   }
   if (k === 'Escape' && menuOpen) { hideMenu(); return; }
+  if (k === 'Escape' && H.settings.close()) { ev.preventDefault(); ev.stopPropagation(); return; }
   // Ctrl+D: マウスを載せているブロックを複製する (文字を直すモードのとき)
   if (mod && !ev.shiftKey && (k === 'd' || k === 'D') && editOn && hoverEl && hoverEl.getAttribute('data-jh-id') && !cur) {
     ev.preventDefault(); ev.stopPropagation();
@@ -1166,6 +1188,7 @@ window.addEventListener('message', function(ev){
   if (d && d.jhdeck && d.type === 'state' && typeof d.index === 'number') return;
   if (!d || !d[TAG]) return;
   if (d.type === 'finish') {
+    H.format.close();
     if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
     tell({ type: 'finished' });
     return;
@@ -1174,6 +1197,7 @@ window.addEventListener('message', function(ev){
   if (d.type === 'edit') {
     editOn = !!d.on;
     root.classList.toggle('jh-host-edit', editOn);
+    if (!editOn) H.format.close();
     if (!editOn && cur) commit();
     if (!editOn) hideBar();
     if (W()) { if (editOn) W().ready(); else W().off(); }
@@ -1182,12 +1206,14 @@ window.addEventListener('message', function(ev){
     pending = null; pendingCaret = null;
   } else if (d.type === 'edit-refused') {
     dropTemp(pending);
-    pending = null;
+    pending = null; onStart = null;
   } else if (d.type === 'labels') {
     for (var k in d) if (k !== 'type' && k !== TAG && typeof d[k] === 'string') L[k] = d[k];
     parseShapes(L.items);
     barButtons(barKind);
     if (W()) W().ready();
+  } else if (d.type === 'part-settings') {
+    H.settings.show(d);
   } else if (d.type === 'figure-value') {
     figShow(d);
   } else if (d.type === 'figure-refused') {
@@ -1215,7 +1241,8 @@ window.addEventListener('hashchange', function(){
   if (m) tell({ type: 'slide', index: Number(m[1]) - 1 });
 });
 
-tell({ type: 'ready', kind: kind });
+// 枠のスクリプトをみな読み終えてから知らせる
+H.ready = function(){ tell({ type: 'ready', kind: kind }); };
 })();</script>`;
 
 /**
@@ -1240,7 +1267,7 @@ window.JhDocHostStore={get:function(k){return Object.prototype.hasOwnProperty.ca
         src = /<head[^>]*>/i.test(src) ? src.replace(/<head[^>]*>/i, (m) => m + pre) : pre + src;
     }
     // 続けて書く操作は、文書だけ (スライドは 1 枚ずつ置き方が決まるので、今までどおり欄を直す)
-    const tail = BRIDGE_SCRIPT + (/<body class="jh-doc">/.test(src) ? `<script>${WRITER}</script>` : '');
+    const tail = `${BRIDGE_SCRIPT}<script>${MARKS_SCRIPT}\n${FORMAT}\n${SETTINGS}</script>${/<body class="jh-doc">/.test(src) ? `<script>${WRITER}</script>` : ''}<script>if(window.JhDocHostBridge)window.JhDocHostBridge.ready()</script>`;
     const i = src.lastIndexOf('</body>');
     return i < 0 ? src + tail : src.slice(0, i) + tail + src.slice(i);
 }

@@ -17,6 +17,9 @@ import { hasDataPanel, itemShapes, itemList, itemOp, figureLabel, freshCopy, rem
 import { renderDataPanel } from '../ui/JhDocDataPanel.js';
 import { writeOps, turnOps, indentOps, joinOps, pasteOps, cellsOps, cellsAt, eraseOps, parseFigure, TURNABLE } from '../utils/JhDocWrite.js';
 import { patchOf } from '../utils/JhDocPatch.js';
+import { frameLabels } from '../utils/JhDocFrameLabels.js';
+import { formatList, settableParts } from '../utils/JhDocPartSettings.js';
+import { JhDocSettingsHost } from '../utils/JhDocSettingsHost.js';
 import { addAsset, pickFile } from '../utils/JhDocImages.js';
 import { addRow, removeRow, addColumn, removeColumn, joinCells, splitCells, isJoin, UP } from '../../../packages/jhdoc/src/cells.js';
 import { JHDOC_KINDS, blueprintsOf, fileNameFor, writeRequest } from '../utils/JhDocAuthor.js';
@@ -135,6 +138,9 @@ export class JhDocView extends BaseView {
         this.result = null;
         this._seq = 0;
         this._reset();
+        this._settings = new JhDocSettingsHost({
+            result: () => this.result, post: (m) => this._post(m), realId: (id) => this._realBlockId(id), queue: (fn) => this._queue(null, fn), apply: (ops) => this._applyOps(ops),
+        });
         this._onMessage = this._onMessage.bind(this);
         this._onThemeChanged = () => this._relook();
         this._onSaved = (ev) => { if (this.file && ev.detail && ev.detail.path === this.file.path) this._checkExport(); };
@@ -153,6 +159,7 @@ export class JhDocView extends BaseView {
         this.destroy();
         // 枠を作り直すので、前の枠に出していたものは引き継がない (差し込む相手がいない)
         this._reset();
+        this._settings.open = null;
         this.ready = false;
         this._lastHtml = null;
         this.file = file;
@@ -553,6 +560,7 @@ export class JhDocView extends BaseView {
         this._shown = html;
         this._flush(patch);
         this._postRequests();
+        this._settings.refresh();
         if (this._pendingHighlight) { this._post({ type: 'highlight', id: this._pendingHighlight }); this._pendingHighlight = null; }
         return true;
     }
@@ -678,31 +686,10 @@ export class JhDocView extends BaseView {
                 }
                 if (this.state.edit) this._post({ type: 'edit', on: true });
                 if (this.state.compare && this.result && this.result.diff) this._post({ type: 'show-changes' });
-                this._post({
-                    type: 'labels', up: t('Move up'), down: t('Move down'), add: t('Add a block after this'), request: t('Ask AI to change this block'), delete: t('Delete this block'),
-                    flip: t('Switch between vertical and horizontal'), 'flip.s': t('Vertical / horizontal'), 'row-add': t('Add a row below'), 'row-del': t('Delete this row'), 'col-add': t('Add a column to the right'), 'col-del': t('Delete this column'),
-                    'cell-left': t('Join with the cell on the left'), 'cell-up': t('Join with the cell above'), 'cell-split': t('Split this cell'),
-                    'row-add.s': t('Row+'), 'row-del.s': t('Row−'), 'col-add.s': t('Col+'), 'col-del.s': t('Col−'),
-                    'cover-add': t('Add this to the cover'),
-                    'rev.add': t('+ Add a revision'), 'rev.title': t('Raise the version by one and write what changed'),
-                    'st.title': t('Document status'), 'st.add': t('+ Status'), 'st.draft': t('Draft (with a watermark in print)'), 'st.review': t('In review (with a watermark in print)'), 'st.none': t('No mark'),
-                data: t('Edit the data of this figure in a table'), 'data.s': t('Data'),
-                dataParts: this._dataParts(),
-                    items: this._itemShapes(),
-                    grip: t('Drag to move this block. Click for the menu.'), igrip: t('Drag to move within this part. Click for more.'),
-                    'item-add': t('Add an item below'), 'item-del': t('Delete this item'), flag: t('Turn on / off'),
-                    'flag.required': t('Required'), 'flag.accent': t('Accent'),
-                    ask: t('Ask AI about the selected words'), 'ask.s': t('Ask AI about this'),
-                    'req.open': t('Requests to AI (edit / done / delete)'), 'req.edit': t('Edit'), 'req.done': t('Done'), 'req.del': t('Delete'),
-                    'req.nav': t('{n} request(s) to AI', { n: '{n}' }),
-                    'm.ask-words': t('Ask AI about the selected words'), 'm.copy': t('Copy'), 'm.edit-text': t('Edit this text'), 'm.edit-mode': t('Turn on text editing'),
-                    'm.edit-label': t('Edit this label'), 'm.data': t('Edit the data in a table'), 'm.item-up': t('Move the item up'), 'm.item-down': t('Move the item down'),
-                    'm.item-add': t('Add an item below'), 'm.item-del': t('Delete the item'), 'm.toggle': t('on / off'), 'm.ask-block': t('Ask AI about this block'),
-                    'm.duplicate': t('Duplicate the block'), 'm.copy-block': t('Copy the block'), 'm.paste-block': t('Paste a block below'), 'm.source': t('Show in the source'),
-                    'meta.subtitle': t('+ Subtitle'), 'meta.docNo': t('+ Document number'), 'meta.date': t('+ Cover date'), 'meta.author': t('+ Cover author'),
-                });
+                this._post({ type: 'labels', ...frameLabels(), dataParts: this._dataParts(), items: this._itemShapes(), formats: formatList(this.result && this.result.catalog), settable: settableParts(this.result && this.result.catalog).join(',') });
                 this._post({ type: 'labels', palette: this._palette(), cats: this._paletteCats(), ...this._writeLabels() });
                 this._postRequests();
+                this._settings.refresh();
                 this._beginBlank();
                 if (this._focusAfter) { this._post({ type: 'patch', patch: null, done: [{ key: '', ok: true, focus: this._focusAfter }] }); this._focusAfter = null; }
                 if (this._pendingHighlight) { this._post({ type: 'highlight', id: this._pendingHighlight }); this._pendingHighlight = null; }
@@ -775,6 +762,12 @@ export class JhDocView extends BaseView {
                 else if (d.action === 'turn') this._queue(d.key, (doc) => this._write(doc, { type: 'turn', id: d.id, kind: d.kind, depth: d.depth }));
                 else if (d.action === 'move-to') this._moveTo(d.id, d.target, d.pos);
                 else this._blockAction(d.id, d.action);
+                break;
+            case 'part-settings':
+                this._settings.show(d);
+                break;
+            case 'part-set':
+                this._settings.set(d);
                 break;
             case 'item-action':
                 this._itemAction(d);

@@ -92,7 +92,7 @@ describe('枠に埋め込むスクリプト', () => {
     it('文字列の中のコードにも構文の誤りがない', () => {
         const html = withBridge('<html><head></head><body></body></html>', { slide: 2, store: {} });
         const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-        expect(scripts).toHaveLength(3);
+        expect(scripts).toHaveLength(5);
         for (const s of scripts) expect(() => new Function(s)).not.toThrow();
     });
 });

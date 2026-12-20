@@ -285,6 +285,7 @@
   function writing() { var c = H.cur(); return D ? D.el : c && isFlow(c.el) ? c.el : null; }
   function auto() {
     var el = writing();
+    if (H.format && H.format.typing()) return; // 書式の付け外しは、行の頭の記号や / と見ない
     if (!el || composing || (D && D.multi)) { if (pal) closePal(); return; }
     var text = textOf(el), at = offsetIn(el), m = mark(text);
     if (m && at >= m.n && (D ? D.kind === 'text' : /^(text|placeholder)$/.test(partOf(H.blockEl(el))))) {
@@ -307,11 +308,12 @@
     H.cancel();
     open(place, kind, value, { depth: o.depth, lang: o.lang, caret: o.caret, hides: id, own: partOf(b) !== 'placeholder' });
   }
+  function flush() { var q = held; held = []; q.forEach(apply); }
   document.addEventListener('compositionstart', function () { composing = true; }, true);
   document.addEventListener('compositionend', function () {
     composing = false;
     // 変換が確定した文字が入ってから
-    setTimeout(function () { auto(); var q = held; held = []; q.forEach(apply); }, 0);
+    setTimeout(function () { auto(); flush(); }, 0);
   }, true);
   document.addEventListener('input', function (ev) {
     var el = writing();
@@ -1064,7 +1066,7 @@
     blocksIn(box).forEach(function (c) { if (op.order.indexOf(c.getAttribute('data-jh-id')) < 0) box.removeChild(c); });
   }
   function apply(m) {
-    if (composing) { held.push(m); return; } // 変換中に DOM を動かすと、変換が切れる
+    if (composing || H.holding()) { held.push(m); return; } // 変換中に DOM を動かすと、変換が切れる。リンクの行き先を書いている間も待つ
     var results = {}, next = null, d = D, at = d ? offsetIn(d.el) : 0, typed = d ? textOf(d.el) : '', focus = null, y = window.scrollY;
     (m.done || []).forEach(function (r) { results[r.key] = r; if (r.focus) focus = r.focus; if (r.open) next = r.open; });
     H.quiet(function () {
@@ -1113,7 +1115,8 @@
   }
 
   H.writer = {
-    key: key, click: click, track: track, sync: sync, active: function () { return !!D; },
+    key: key, click: click, track: track, sync: sync, later: later, flush: flush, active: function () { return !!D; },
+    draft: function () { return D && { el: D.el, kind: D.kind }; }, listing: function () { return !!pal; },
     has: function (t) { return !!(t && t.closest && t.closest('.jh-host-draftbox,.jh-host-starter,#jh-host-pal')); },
     flow: isFlow,
     ready: function () { decorate(); showStarter(); },
