@@ -3,6 +3,7 @@ pub mod search;
 pub mod parser;
 pub mod app;
 pub mod pty;
+pub mod ssh;
 pub mod lsp;
 pub mod git;
 pub mod large_file;

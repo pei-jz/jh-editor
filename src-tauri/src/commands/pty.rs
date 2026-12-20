@@ -122,10 +122,25 @@ fn shell_args(id: &str) -> Vec<&'static str> {
     }
 }
 
+/// Take the readable text out of `pending`, leaving a character whose bytes
+/// have not all arrived. Decoding each read on its own turned every Japanese
+/// character that fell across two reads into replacement marks.
+fn take_text(pending: &mut Vec<u8>) -> String {
+    let start = pending.len().saturating_sub(3);
+    let cut = (start..pending.len())
+        .find(|&i| matches!(std::str::from_utf8(&pending[i..]), Err(e) if e.valid_up_to() == 0 && e.error_len().is_none()))
+        .unwrap_or(pending.len());
+    let rest = pending.split_off(cut);
+    let text = String::from_utf8_lossy(pending).into_owned();
+    *pending = rest;
+    text
+}
+
 /// Start this window's shell.
 ///
 /// `shell` is an id from `list_shells`; `None` keeps the platform default, so an
 /// older frontend — or a first run with nothing saved — behaves as before.
+/// `ssh` opens a connection instead of a local shell.
 #[tauri::command]
 pub async fn spawn_pty(
     webview: tauri::WebviewWindow,
@@ -134,6 +149,7 @@ pub async fn spawn_pty(
     workspace_state: State<'_, crate::commands::fs::WorkspaceState>,
     shell: Option<String>,
     id: Option<String>,
+    ssh: Option<crate::commands::ssh::SshTarget>,
 ) -> Result<(), String> {
     let label = webview.label().to_string();
     let key = session_key(&label, &id);
@@ -156,13 +172,23 @@ pub async fn spawn_pty(
         _ => None,
     };
 
-    let mut cmd = match &chosen {
-        Some(info) => {
+    let remote = ssh.as_ref().map(crate::commands::ssh::ssh_command).transpose()?;
+
+    let mut cmd = match (&remote, &chosen) {
+        (Some((program, args)), _) => {
+            let mut c = CommandBuilder::new(program);
+            c.args(args);
+            // What the server is told about this screen; without it, colours
+            // and full-screen programs depend on the machine's own setting.
+            c.env("TERM", "xterm-256color");
+            c
+        }
+        (None, Some(info)) => {
             let mut c = CommandBuilder::new(&info.path);
             c.args(&shell_args(&info.id));
             c
         }
-        None => {
+        (None, None) => {
             #[cfg(target_os = "windows")]
             {
                 let mut c = CommandBuilder::new("powershell.exe");
@@ -235,11 +261,15 @@ pub async fn spawn_pty(
     let closed_ev = format!("pty_closed::{}", key);
     thread::spawn(move || {
         let mut buf = [0u8; 1024];
+        let mut pending: Vec<u8> = Vec::new();
         loop {
             match reader.read(&mut buf) {
                 Ok(n) if n > 0 => {
-                    let text = String::from_utf8_lossy(&buf[0..n]).to_string();
-                    let _ = app.emit(&output_ev, text);
+                    pending.extend_from_slice(&buf[0..n]);
+                    let text = take_text(&mut pending);
+                    if !text.is_empty() {
+                        let _ = app.emit(&output_ev, text);
+                    }
                 }
                 _ => {
                     // EOF/error → terminal closed. Suppress a stale reader whose
@@ -324,5 +354,31 @@ pub fn stop_pty_for_label(state: &PtyState, label: &str) {
             session.generation.fetch_add(1, Ordering::SeqCst);
         }
         sessions.remove(&k);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::take_text;
+
+    #[test]
+    fn a_character_split_across_reads_is_kept_whole() {
+        let bytes = "日本語😀x".as_bytes();
+        for size in 1..6 {
+            let (mut pending, mut out) = (Vec::new(), String::new());
+            for part in bytes.chunks(size) {
+                pending.extend_from_slice(part);
+                out += &take_text(&mut pending);
+            }
+            assert_eq!(out, "日本語😀x", "in reads of {}", size);
+            assert!(pending.is_empty());
+        }
+    }
+
+    #[test]
+    fn bytes_that_are_not_text_do_not_hold_the_rest_up() {
+        let mut pending = b"a\xffb\x80".to_vec();
+        assert_eq!(take_text(&mut pending), "a\u{fffd}b\u{fffd}");
+        assert!(pending.is_empty());
     }
 }

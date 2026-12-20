@@ -21,7 +21,7 @@ Tauriアプリケーションのエントリポイント。プラグイン登録
 
 ## 登録コマンド（53個）
 
-8つのコマンドモジュールに分類：fs, search, parser, app, pty, git, large_file, lsp
+コマンドモジュールに分類：fs, search, parser, app, pty, ssh, git, large_file, lsp
 
 ## 状態管理
 

@@ -10,8 +10,12 @@ meta:
   owner: J.H Docs
   lang: ja
   status: draft
-  version: "0.2"
+  version: "0.3"
   revisions:
+    - version: "0.3"
+      date: 2026-12-20
+      author: J.H Docs
+      summary: "EDT-07: スライドの中への部品の追加を足した。TRM-01: 画面の分割と、ターミナルごとの背景、一覧の開閉と幅、SSH 接続を足した"
     - version: "0.2"
       date: 2026-12-20
       author: J.H Docs
@@ -116,6 +120,9 @@ body:
               - [settings_vimMode, Vim モード, EDT-08]
               - [settings_showWhitespace, 空白記号の表示, EDT-01]
               - [terminal_shell, 既定のシェル, TRM-01]
+              - [terminal_list, ターミナル一覧の開閉と大きさ, TRM-01]
+              - [ssh_hosts, SSH の接続先 (パスワードは含まない), TRM-01]
+              - [terminal_backgrounds, シェルごとのターミナルの背景, TRM-01]
               - [settings_aiAgentUrl, エージェントのアドレス, AI-01]
               - [settings_jhdocMcpRoot / Client, MCP の作業フォルダーと登録先, AI-05]
         id: overview-body
@@ -605,6 +612,7 @@ body:
                 columns: [項目, 仕様]
                 rows:
                   - [操作, .jhdoc を開く (インストーラで拡張子を関連付け)。描いた資料の上をクリックして直す。/ で部品の一覧]
+                  - [スライド, 取っ手の + で、そのスライドの中に部品を入れるか次の 1 枚を足す。未記入の所は id を保って部品に替える]
                   - [処理, JH Doc が書き出した HTML (元データ入り) を開くと、元の .jhdoc を開く]
                   - [結果, PDF への書き出しは export_jhdoc_pdf]
                   - [既定値・制約, エンジンと部品の仕様は docs/jhdoc-design.jhdoc (JHDOC-DD-001) に従う]
@@ -972,13 +980,15 @@ body:
               - 仕様
             rows:
               - - 操作
-                - Ctrl+` (JIS キーボードでは Ctrl+@) かタイトルバーで切替
+                - Ctrl+` (JIS キーボードでは Ctrl+@) かタイトルバーで切替。Alt+Shift++ で右、Alt+Shift+- で下に分割し、Ctrl+Alt+矢印で画面を移る。動いているものは、まとめてか 1 つずつ並べられる。背景の色はターミナルごとに選ぶ。一覧は隠せて、境目のドラッグで大きさを変えられる
+              - - SSH 接続
+                - 保存した接続先へ OS の ssh でつなぐ。直接、踏み台経由、AWS Session Manager 経由。鍵かパスワードを使い、パスワードは保存しない。切れても画面を残し、Enter でつなぎ直す
               - - 処理
-                - list_shells で使えるシェルを列挙し、spawn_pty・write_to_pty・resize_pty・stop_pty で操作する
+                - list_shells で使えるシェルを列挙し、spawn_pty・write_to_pty・resize_pty・stop_pty で操作する。鍵ファイルは ssh_key_state で点検し、ssh_key_protect で本人だけが読めるようにする
               - - 結果
                 - タブに置くと窓の高さいっぱいに使え、ファイルと左右に並べられる。ドロップしたファイルはフルパスになる
               - - 既定値・制約
-                - 既定のシェルは terminal_shell。スクロールバックの長さは設定できる
+                - 1 つの窓で開けるのは 5 個まで (分割した画面も数える)。既定のシェルは terminal_shell、シェルごとの背景は terminal_backgrounds。スクロールバックの長さは設定できる
         id: spec-trm
         part: section
         lead: ターミナルはネイティブの PTY 上の xterm.js で、タブを閉じてもシェルは終わらない。

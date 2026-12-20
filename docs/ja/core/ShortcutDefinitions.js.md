@@ -83,5 +83,10 @@ Markdown固有のショートカット（Bold、Italic、Link、リスト等）�
 ### AI_REVIEW
 AI差分レビューのショートカット（Alt+A: 受入、Alt=R: 拒否等）。
 
+### TERMINAL
+案内（`F1`）に出すだけの項目。キーは `TerminalPanes.js` の `splitKey` が読む。
+- `Alt+Shift++` / `Alt+Shift+-`: 右 / 下に分割
+- `Ctrl+Alt+矢印`: その向きの画面へ
+
 ### STRUCTURE_EDIT
 構造化データエディタのショートカット（Ctrl+S: 保存）。

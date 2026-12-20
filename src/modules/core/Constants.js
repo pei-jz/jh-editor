@@ -79,6 +79,9 @@ export const EL = {
         shellSelect: document.getElementById('terminal-shell-select'),
         sessionList: document.getElementById('terminal-session-list'),
         newBtn: document.getElementById('new-terminal-btn'),
+        splitBtn: document.getElementById('split-terminal-btn'),
+        sshBtn: document.getElementById('ssh-terminal-btn'),
+        listBtn: document.getElementById('terminal-list-btn'),
         resizer: document.getElementById('resizer-bottom')
     },
 

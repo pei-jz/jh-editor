@@ -15,6 +15,7 @@ const SCOPE_META = [
     { scope: 'MARKDOWN_BLOCK',  label: t('Markdown Select'), hint: 'Block selected' },
     { scope: 'CSV',             label: t('CSV Grid'),       hint: 'Cell selection' },
     { scope: 'CSV_EDIT',        label: t('CSV Cell Edit'),  hint: 'Editing a cell' },
+    { scope: 'TERMINAL',        label: t('Terminal'),       hint: 'Split panes' },
     { scope: 'STRUCTURE_EDIT',  label: t('Structure Edit'), hint: 'XML/JSON tree' },
     { scope: 'AI_REVIEW',       label: t('AI Review'),      hint: 'Diff review' },
 ];

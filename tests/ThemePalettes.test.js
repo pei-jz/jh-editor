@@ -479,7 +479,7 @@ describe('overlays read the theme', () => {
 });
 
 describe('the terminal palette', () => {
-    const src = read('src/modules/ui/TerminalManager.js');
+    const src = read('src/modules/ui/TerminalManager.js') + read('src/modules/utils/TerminalTheme.js');
 
     /** Pull one of the ANSI tables out of the source. */
     const palette = (name) => {
@@ -512,9 +512,9 @@ describe('the terminal palette', () => {
     // foreground rather than pinned. A fixed pair sinks into either a dark
     // theme with a light ground (Nord) or a light theme with a dark one.
     it('derives black from the theme instead of pinning it', () => {
-        expect(src).toContain('mixHex(finalBg, finalFg');
+        expect(src).toContain('mixHex(bg, fg');
         expect(src, 'black must not be the background colour again')
-            .not.toMatch(/black:\s*finalBg/);
+            .not.toMatch(/black:\s*(finalBg|bg)/);
     });
 
     // Every colour has to clear a readable ratio on every ground it can land

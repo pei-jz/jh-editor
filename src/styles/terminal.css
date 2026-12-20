@@ -55,15 +55,56 @@
 }
 
 /* ── Several terminals in one panel ───────────────────────────────────────────
-   Each session owns an absolutely-positioned instance inside #terminal-container
-   and only the active one is displayed; the strip in the header switches. */
+   Each session owns an absolutely-positioned instance inside #terminal-container.
+   One is displayed, or several when the panel is split: TerminalPanes.js sets the
+   place of each through --pane-*, as shares of the container. */
 .terminal-instance {
     position: absolute;
-    /* Inset, not padding on the container: an absolutely positioned child
-       ignores that, and the first column sat half under the panel's edge.
-       FitAddon measures this element, so the columns still come out right. */
-    inset: 4px 0 4px 8px;
+    /* A margin of its own, not padding on the container: an absolutely
+       positioned child ignores that, and the first column sat half under the
+       panel's edge. FitAddon measures this element, so the columns still come
+       out right. */
+    left: calc(var(--pane-x, 0%) + 8px);
+    top: calc(var(--pane-y, 0%) + 4px);
+    width: calc(var(--pane-w, 100%) - 8px);
+    height: calc(var(--pane-h, 100%) - 8px);
+    z-index: 0;
 }
+
+/* The terminal's own background, out to the edges of its pane: the instance is
+   inset by the margin above, and xterm's viewport is transparent. */
+.terminal-instance::before {
+    content: '';
+    position: absolute;
+    inset: -4px 0 -4px -8px;
+    z-index: -1;
+    background: var(--term-bg);
+}
+
+/* In a split, the pane the keyboard goes to is the one at full strength.
+   Only the text of the others fades: a background chosen for one stays that color. */
+.terminal-instance.in-split:not(.is-active) .xterm {
+    opacity: 0.62;
+}
+
+.terminal-divider {
+    position: absolute;
+    z-index: 6;
+}
+
+.terminal-divider::after {
+    content: '';
+    position: absolute;
+    background: var(--border-color);
+    transition: background 0.15s;
+}
+
+/* Wider than the line it draws, so it can be grabbed. */
+.terminal-divider.is-row { width: 7px; margin-left: -3px; cursor: col-resize; }
+.terminal-divider.is-col { height: 7px; margin-top: -3px; cursor: row-resize; }
+.terminal-divider.is-row::after { top: 0; bottom: 0; left: 3px; width: 1px; }
+.terminal-divider.is-col::after { left: 0; right: 0; top: 3px; height: 1px; }
+.terminal-divider:hover::after { background: var(--primary-color); }
 
 #terminal-session-strip {
     display: flex;
@@ -105,13 +146,28 @@
 .terminal-list {
     display: flex;
     flex-direction: column;
-    flex: 0 0 168px;
+    flex: 0 0 var(--list-width, 168px);
     min-height: 0;
     overflow-y: auto;
     border-left: 1px solid var(--border-color);
     background: var(--bg-color-secondary);
     font-size: 11px;
 }
+
+.terminal-list[hidden], .terminal-list-edge[hidden] { display: none; }
+
+/* The list's edge towards the terminal: it lies over the border it moves. */
+.terminal-list-edge {
+    flex: 0 0 7px;
+    margin: 0 -4px 0 -3px;
+    z-index: 7;
+    cursor: col-resize;
+    transition: background 0.15s;
+}
+
+.terminal-list-edge:hover { background: var(--primary-color); opacity: 0.6; }
+
+#terminal-panel.dock-right .terminal-list-edge { margin: -3px 0 -4px; cursor: row-resize; }
 
 .terminal-list-head {
     display: flex;
@@ -147,6 +203,25 @@
     border-left-color: var(--primary-color);
 }
 
+/* Terminals sharing the panel are bracketed together in the list. */
+.terminal-list-item[class*=" split-"]::before {
+    content: '';
+    flex: 0 0 5px;
+    align-self: stretch;
+    border-left: 1px solid var(--text-color);
+    opacity: 0.45;
+}
+
+.terminal-list-item.split-first::before {
+    margin-top: 8px;
+    border-top: 1px solid var(--text-color);
+}
+
+.terminal-list-item.split-last::before {
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--text-color);
+}
+
 .terminal-list-text {
     flex: 1;
     min-width: 0;
@@ -171,6 +246,110 @@
     overflow: hidden;
     text-overflow: ellipsis;
 }
+
+/* Always visible, unlike the X: with two terminals open, nothing else on screen
+   says they can be shown together. */
+.terminal-list-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    color: var(--text-color);
+    background: none;
+    border: none;
+    border-radius: 3px;
+    cursor: pointer;
+    opacity: 0.65;
+}
+
+.terminal-list-btn:hover {
+    opacity: 1;
+    background: var(--hover-color);
+}
+
+.terminal-list-btn.is-color::before {
+    content: '';
+    width: 9px;
+    height: 9px;
+    border: 1px solid var(--text-color);
+    border-radius: 50%;
+    background: var(--swatch, transparent);
+}
+
+.terminal-list-btn.is-color.is-set { opacity: 1; }
+
+.terminal-bg-picker {
+    position: fixed;
+    z-index: 9999;
+    width: 212px;
+    padding: 10px;
+    font-size: 12px;
+    color: var(--text-color);
+    background: var(--bg-color);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+}
+
+.terminal-bg-name {
+    margin-bottom: 8px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.terminal-bg-swatches {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 5px;
+    margin-bottom: 8px;
+}
+
+.terminal-bg-swatches button {
+    height: 24px;
+    padding: 0;
+    border: 1px solid var(--border-color);
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.terminal-bg-swatches button[aria-pressed="true"] {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 1px;
+}
+
+.terminal-bg-picker label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    cursor: pointer;
+}
+
+.terminal-bg-picker input[type="color"] {
+    width: 28px;
+    height: 20px;
+    padding: 0;
+    border: 1px solid var(--border-color);
+}
+
+.terminal-bg-reset {
+    width: 100%;
+    margin-top: 8px;
+    padding: 4px;
+    font: inherit;
+    color: var(--text-color);
+    background: var(--bg-color-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.terminal-bg-reset:hover { background: var(--hover-color); }
 
 .terminal-list-close {
     flex: 0 0 auto;
@@ -219,8 +398,8 @@
 }
 
 #terminal-panel.dock-right .terminal-list {
-    flex: 0 0 auto;
-    max-height: 120px;
+    flex: 0 0 var(--list-height, auto);
+    max-height: var(--list-height, 120px);
     border-left: 0;
     border-top: 1px solid var(--border-color);
 }
@@ -231,6 +410,7 @@
 }
 
 #terminal-panel.dock-right #terminal-shell-select {
+    min-width: 0;
     max-width: 100px;
 }
 

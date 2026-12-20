@@ -208,7 +208,7 @@ describe('terminal shell selection', () => {
     });
 
     it('pins a terminal to the shell it was created with', () => {
-        expect(tm).toContain('async createSession(shellId = this.shellId)');
+        expect(tm).toContain('async createSession(shellId = this.shellId, split = null, password = \'\')');
         // Respawning after a workspace switch must reuse the session's own
         // shell, not whatever the picker happens to say now.
         const i = tm.indexOf('async spawnPty(');

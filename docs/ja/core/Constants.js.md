@@ -82,7 +82,7 @@
 
 #### ターミナル
 `EL.terminal`オブジェクトとして以下を含む：
-- `toggleBtn`, `panel`, `header`, `container`, `closeBtn`, `clearBtn`, `resizer`
+- `toggleBtn`, `panel`, `header`, `container`, `closeBtn`, `clearBtn`, `newBtn`, `splitBtn`, `resizer`
 
 #### 設定
 `EL.settingsBtn`と`EL.settingsModal`オブジェクト：

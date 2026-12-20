@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="/src/styles/themes.css"><link rel="stylesheet" href="/src/styles/terminal.css"><link rel="stylesheet" href="/src/styles/chrome.css"><link rel="stylesheet" href="/src/styles/ssh.css"><style>html,body{height:100%;margin:0}#terminal-panel button{min-width:20px;min-height:18px}#terminal-body{display:flex;flex:1;min-height:0}#terminal-container{min-width:0}</style></head><body>
+<div id="horizontal-main"></div><div id="resizer-bottom" class="resizer-horizontal"></div>
+<div id="terminal-panel" style="height:500px"><div id="terminal-header"><button id="new-terminal-btn">+</button><button id="ssh-terminal-btn">ssh</button><button id="split-terminal-btn">split</button><button id="terminal-list-btn">list</button><select id="terminal-shell-select"></select></div>
+<div id="terminal-body"><div id="terminal-container"></div><div id="terminal-session-list" class="terminal-list"></div></div></div>
+<script type="module">
+// A stand-in for the shells: every call is recorded, and output is sent by hand.
+let next = 1;
+const heard = {};
+window.calls = [];
+window.say = (id, text) => (heard[`pty_output::main::${id}`] || []).forEach((fn) => fn({ payload: text }));
+window.exit = (id) => (heard[`pty_closed::main::${id}`] || []).forEach((fn) => fn({ payload: null }));
+const callbacks = {};
+window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+window.__TAURI_INTERNALS__ = {
+  metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+  transformCallback(fn) { callbacks[next] = fn; return next++; },
+  async invoke(cmd, args) {
+    window.calls.push([cmd, args]);
+    if (cmd === 'ssh_key_state') return window.keyState || 'ok';
+    if (cmd === 'ssh_key_protect') { window.keyState = 'ok'; return null; }
+    if (cmd === 'plugin:dialog|open') return 'C:\\keys\\web.pem';
+    if (cmd === 'list_shells') return [{ id: 'cmd', name: 'Command Prompt', path: 'cmd.exe' }];
+    if (cmd === 'plugin:event|listen') { (heard[args.event] = heard[args.event] || []).push(callbacks[args.handler]); return next++; }
+    return null;
+  },
+};
+const { terminalManager } = await import('/src/modules/ui/TerminalManager.js');
+window.terms = terminalManager;
+await terminalManager.init();
+await terminalManager.show();
+window.ready = true;
+</script></body></html>

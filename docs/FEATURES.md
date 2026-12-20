@@ -225,9 +225,20 @@ the agent's model calls back into the editor for context.
 - **Fonts** — separate family/size for editor, UI, Markdown documents and terminal
 - **Shortcuts** — scope-aware system with a searchable in-app guide (`F1`) and a command
   palette (`Ctrl+Shift+P`)
+- **SSH connections** — the SSH button of the terminal opens saved connections. Made with AWS and other cloud
+  servers in mind: a `.pem` key, a bastion host in between, or AWS Session Manager (needs the AWS CLI and its plugin).
+  Paste the `ssh` command the EC2 console shows into the host field to fill the form. When ssh would refuse a key
+  because others can read it, the dialog says so and fixes it. It runs the system's OpenSSH. Passwords are typed in
+  the dialog or in the terminal and never stored. A lost connection keeps its screen; `Enter` connects again
 - **Integrated terminal** — xterm.js over a native PTY (toggled from the title bar or `` Ctrl+` ``).
   It can sit below the editor, to the right, or in an editor tab, where it gets the full
   height and can be split beside a file; closing the tab leaves the shell running.
+  Split it to see several shells at once, side by side or stacked, and drag the line between them;
+  **Show all open terminals together** on the split button tiles the running ones, and the button on a
+  row of the list adds just that one (right-click to put it underneath, or take it out again).
+  Each terminal can have its own background color (the round button in the list, or right-click),
+  kept for new terminals of the same shell if you like.
+  The list can be hidden, or resized by dragging its edge.
   Dropping a file anywhere on it types the full path; the scrollback length is a setting
 
 ---
@@ -289,6 +300,8 @@ definitions the app dispatches, so it cannot drift out of date.
 | `Ctrl+Alt+J` | Folder Jump |
 | `Ctrl+Alt+E` | Folder list of the open file's folder |
 | `` Ctrl+` `` / `Ctrl+@` | Toggle terminal (`Ctrl+@` on a JIS keyboard) |
+| `Alt+Shift++` / `Alt+Shift+-` | Terminal: split to the right / downward |
+| `Ctrl+Alt+Arrow` | Terminal: move to the pane in that direction |
 | `Ctrl+PageUp` / `Ctrl+PageDown` | Previous / next sheet in the Office preview |
 | `Arrow keys` / `Shift`+arrow | Office preview: move the selected cell / stretch the range |
 | `Ctrl+\` / `Ctrl+Alt+\` | Split editor right / down |

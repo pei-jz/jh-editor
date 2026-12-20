@@ -21,7 +21,7 @@ Tauri application entry point. Defines plugin registration, command handlers, an
 
 ## Registered Commands (53)
 
-8 command modules: fs, search, parser, app, pty, git, large_file, lsp
+Command modules: fs, search, parser, app, pty, ssh, git, large_file, lsp
 
 ## State Management
 

@@ -288,6 +288,14 @@ export const SHORTCUTS = {
         { key: 'F2', description: 'Edit the block as text' }
     ],
 
+    // Documentation only (no cmd): the terminal keeps the keyboard, so
+    // TerminalPanes.js (splitKey) reads these itself.
+    TERMINAL: [
+        { key: '+', alt: true, shift: true, description: 'Split to the right' },
+        { key: '-', alt: true, shift: true, description: 'Split downward' },
+        { key: 'Arrows', ctrl: true, alt: true, description: 'Move to the pane in that direction' }
+    ],
+
     MARKDOWN_BLOCK: [
         { key: 'ArrowUp', cmd: 'md-block:nav', description: 'Previous Block' },
         { key: 'ArrowDown', cmd: 'md-block:nav', description: 'Next Block' },

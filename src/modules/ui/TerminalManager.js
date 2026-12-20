@@ -13,49 +13,13 @@ import { ContextMenu } from './ContextMenu.js';
 import { themeById } from '../utils/Themes.js';
 import { appliedTheme } from '../utils/WorkspaceTheme.js';
 import { Toast } from './Toast.js';
-
-/**
- * ANSI の 16 色。
- *
- * xterm は色を渡さなければ既定値を使う。その既定値は暗い背景を前提にして
- * いるので、明るいテーマでは薄すぎて読めない。テーマは明暗どちらもあるの
- * だから、両方ぶん用意しないと片方が必ず読めなくなる。
- *
- * 値はどのテーマの背景に対しても 4.3:1 以上になるよう選んである。暗い側は
- * nord (#3b4252) が、明るい側は竹簡 (#d0b475) が下限を決める。背景が最も
- * 中間に寄っているテーマが通れば、他はそれより楽になる。
- */
-const ANSI_DARK = {
-    red: '#ff8a80', green: '#5ae6a8', yellow: '#f2e14c', blue: '#8ec4ff',
-    magenta: '#eda1ed', cyan: '#69dcf2', white: '#e8e8e8',
-    brightRed: '#ffa8a0', brightGreen: '#8bf0c4', brightYellow: '#f7f07a',
-    brightBlue: '#aed6ff', brightMagenta: '#f4bdf4', brightCyan: '#96e8fa',
-    brightWhite: '#ffffff',
-};
-
-const ANSI_LIGHT = {
-    red: '#911b1b', green: '#00563c', yellow: '#594b00', blue: '#0a4992',
-    magenta: '#7a1b8a', cyan: '#0a5364', white: '#4a4a4a',
-    brightRed: '#8f1a1a', brightGreen: '#005539', brightYellow: '#544700',
-    brightBlue: '#073a75', brightMagenta: '#6b1879', brightCyan: '#084a58',
-    brightWhite: '#1f1f1f',
-};
-
-/** `#rrggbb` を n:1-n で混ぜる。解決できない値が来たら null を返す。 */
-function mixHex(a, b, ratio) {
-    const parse = (h) => {
-        const m = /^#?([0-9a-f]{6})$/i.exec(String(h).trim());
-        if (!m) return null;
-        const v = parseInt(m[1], 16);
-        return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
-    };
-    const x = parse(a);
-    const y = parse(b);
-    if (!x || !y) return null;
-    const c = x.map((n, i) => Math.round(n + (y[i] - n) * ratio));
-    return '#' + c.map((n) => n.toString(16).padStart(2, '0')).join('');
-}
-
+import { TerminalPanes, listMenu, rowButtons, splitKey, splitMenu } from './TerminalPanes.js';
+import { colorsOn, shellBackground, terminalTheme } from '../utils/TerminalTheme.js';
+import { pickBackground } from './TerminalBackground.js';
+import { TerminalListPane } from './TerminalListPane.js';
+import { hostLabel, hostOfShell, sshTarget } from '../utils/SshHosts.js';
+import { passwordAsked } from '../utils/SshPassword.js';
+import { sshMenu } from './SshConnect.js';
 
 // This window's PTY events are named per-window so no other window's terminal
 // receives them (Tauri v2 global `listen` sees events regardless of emit target).
@@ -90,6 +54,12 @@ class TerminalManager {
         this.sessions = new Map();
         this.activeId = null;
         this._nextId = 1;
+        /** Which terminals share the panel, and where each one sits in it. */
+        this.panes = new TerminalPanes({
+            container: () => EL.terminal.container,
+            hostOf: (id) => this.sessions.get(id)?.host || null,
+            onResize: () => this.fitShown(),
+        });
 
         this.isOpen = false;
         this.unlisteners = [];   // window-level, not per session
@@ -133,8 +103,11 @@ class TerminalManager {
      *   in the header. It is fixed for the life of the terminal: a PTY is bound
      *   to its process, so swapping the program underneath it is not a thing a
      *   running terminal can do.
+     * @param {{ beside: string, dir: 'row'|'col' }|null} [split] Share the pane
+     *   of `beside` instead of taking the whole panel.
+     * @param {string} [password] For an SSH connection; kept only while the terminal is open.
      */
-    async createSession(shellId = this.shellId) {
+    async createSession(shellId = this.shellId, split = null, password = '') {
         if (this.sessions.size >= MAX_SESSIONS) {
             this.renderSessionList();
             return null;
@@ -173,8 +146,9 @@ class TerminalManager {
         term.open(host);
 
         const session = { id, term, fitAddon, host, unlisteners: [], ptyReady: false,
-                          shellId, title: '' };
+                          shellId, ssh: hostOfShell(shellId), password, title: '', background: shellBackground(shellId) };
         this.sessions.set(id, session);
+        if (!split || !this.panes.groups.place(id, split.beside, split.dir)) this.panes.groups.add(id);
 
         // Shells announce their working directory (and often the running
         // command) through OSC 0/2. That is what tells one terminal from
@@ -196,11 +170,19 @@ class TerminalManager {
         term.attachCustomKeyEventHandler((arg) => this.handleTerminalKey(arg, term));
 
         const out = await listen(`${PTY_OUTPUT_EVENT}::${id}`, (event) => {
-            if (event.payload) term.write(event.payload);
+            if (!event.payload) return;
+            term.write(event.payload);
+            if (session.asked?.(event.payload)) invoke('write_to_pty', { data: `${session.password}\r`, id });
         });
         const closed = await listen(`${PTY_CLOSED_EVENT}::${id}`, () => {
             session.ptyReady = false;
             if (this._restarting) return;
+            // A lost or refused connection says why on screen, so it stays there.
+            if (session.ssh) {
+                term.write(`\r\n\x1b[33m${t('Disconnected. Press Enter to connect again.')}\x1b[0m\r\n`);
+                this.renderSessionList();
+                return;
+            }
             // The shell exited (the user typed `exit`): drop that terminal. The
             // panel only closes when the last one is gone.
             this.closeSession(id);
@@ -214,19 +196,67 @@ class TerminalManager {
         return id;
     }
 
-    /** Show one terminal and hide the rest. */
+    /** Show one terminal, with the ones split beside it, and hide the rest. */
     activateSession(id) {
         if (!this.sessions.has(id)) return;
         this.activeId = id;
-        for (const s of this.sessions.values()) {
-            s.host.style.display = s.id === id ? 'block' : 'none';
-        }
+        this.panes.draw(id);
         this.renderSessionList();
         setTimeout(() => {
-            this.fitAddon?.fit();
-            this.notifyResize();
+            this.fitShown();
             this.term?.focus();
         }, 0);
+    }
+
+    /** Make a pane the active one where it stands: typing, menus and drops go to it. */
+    focusPane(id) {
+        if (!this.sessions.has(id) || id === this.activeId) return;
+        this.activeId = id;
+        this.panes.draw(id);
+        this.renderSessionList();
+    }
+
+    /** The terminal under an event, or null outside every pane. */
+    paneAt(target) {
+        return target?.closest?.('.terminal-instance')?.dataset.termId || null;
+    }
+
+    /** Fit every terminal on screen to its pane and tell its shell the new size. */
+    fitShown() {
+        for (const id of this.panes.groups.shownWith(this.activeId)) {
+            this.sessions.get(id)?.fitAddon.fit();
+            this.notifyResize(id);
+        }
+    }
+
+    /** Open another terminal beside the active one ('row') or under it ('col'). */
+    async splitActive(dir) {
+        if (this.sessions.size >= MAX_SESSIONS) {
+            this.sayFull();
+            return null;
+        }
+        return this.createSession(this.shellId, this.activeId ? { beside: this.activeId, dir } : null);
+    }
+
+    sayFull() {
+        Toast.info(t('No more than {n} terminals can be open at once.', { n: MAX_SESSIONS }));
+    }
+
+    /** Bring a running terminal next to the active one. */
+    showBeside(id, dir = EL.terminal.container.clientWidth >= EL.terminal.container.clientHeight ? 'row' : 'col') {
+        if (this.panes.groups.place(id, this.activeId, dir)) this.activateSession(id);
+    }
+
+    /** Take a terminal out of the split. It keeps running, with the panel to itself. */
+    unsplit(id) {
+        if (this.panes.groups.detach(id)) this.activateSession(id);
+    }
+
+    /** Every running terminal on screen at once, or (`false`) each with the panel to itself. */
+    showAll(together = true) {
+        const box = EL.terminal.container.getBoundingClientRect();
+        this.panes.groups.arrange(together, box.width >= box.height);
+        this.activateSession(this.activeId);
     }
 
     /** Kill one terminal. Closing the last one closes the panel. */
@@ -238,23 +268,30 @@ class TerminalManager {
         try { session.term.dispose(); } catch (e) { /* ignore */ }
         session.host.remove();
         this.sessions.delete(id);
+        const mates = this.panes.groups.shownWith(id).filter((x) => x !== id);
+        this.panes.groups.remove(id);
 
         // An empty panel stays open: the X hides the view, and a shell exiting
         // should not yank the view out from under you either.
         if (this.sessions.size === 0) {
             this.activeId = null;
+            this.panes.draw(null);
             this.renderSessionList();
             return;
         }
+        // The rest of a split stays on screen and takes the room.
         if (this.activeId === id) {
-            this.activateSession([...this.sessions.keys()].pop());
+            this.activateSession(mates.pop() || [...this.sessions.keys()].pop());
         } else {
+            this.panes.draw(this.activeId);
+            this.fitShown();
             this.renderSessionList();
         }
     }
 
     /** The shell's display name, e.g. "Git Bash" — never an index. */
     sessionLabel(session) {
+        if (session.ssh) return hostLabel(session.ssh);
         const shell = (this._shells || []).find((x) => x.id === session.shellId);
         return shell?.name || 'Terminal';
     }
@@ -265,7 +302,12 @@ class TerminalManager {
      * terminals in the same repository.
      */
     sessionDetail(session) {
-        const title = (session.title || '').trim();
+        let title = (session.title || '').trim();
+        if (session.ssh) {
+            if (!session.ptyReady) return 'exited';
+            // Until the server sets a title, it is the path of ssh itself.
+            if (!title || /ssh(\.exe)?$/i.test(title)) title = hostLabel({ ...session.ssh, name: '' });
+        }
         if (!title) return session.ptyReady ? '' : 'exited';
         const parts = title.split(/[/\\]/).filter(Boolean);
         return parts.length > 1 ? parts.slice(-2).join('/') : title;
@@ -302,12 +344,17 @@ class TerminalManager {
         const caption = document.createElement('span');
         caption.textContent = `TERMINALS ${this.sessions.size}/${MAX_SESSIONS}`;
         head.appendChild(caption);
+        if (this.listPane) head.appendChild(this.listPane.hideButton());
         list.appendChild(head);
 
-        for (const s of this.sessions.values()) {
+        for (const s of this.panes.groups.ids().map((id) => this.sessions.get(id)).filter(Boolean)) {
             const item = document.createElement('div');
-            item.className = 'terminal-list-item' + (s.id === this.activeId ? ' active' : '');
+            const mark = this.panes.markOf(s.id);
+            item.dataset.termId = s.id;
+            item.className = 'terminal-list-item' + (s.id === this.activeId ? ' active' : '')
+                + (mark ? ` split-${mark}` : '');
             item.onclick = () => this.activateSession(s.id);
+            item.oncontextmenu = (e) => ContextMenu.show(e, listMenu(this, s.id));
 
             const text = document.createElement('div');
             text.className = 'terminal-list-text';
@@ -327,6 +374,8 @@ class TerminalManager {
             item.appendChild(text);
             item.title = s.title || this.sessionLabel(s);
 
+            item.append(...rowButtons(this, s));
+
             // Every terminal is closable, the last one included: the panel's
             // own X no longer kills anything, so this is the only way out.
             const x = document.createElement('button');
@@ -342,6 +391,10 @@ class TerminalManager {
     /** Clipboard and selection keys, shared by every session's xterm. */
     handleTerminalKey(arg, term) {
         if (arg.type !== 'keydown') return true;
+        if (splitKey(this, arg)) {
+            arg.preventDefault();
+            return false;
+        }
         const ctrl = arg.ctrlKey || arg.metaKey;
         if (!ctrl) return true;
 
@@ -399,24 +452,11 @@ class TerminalManager {
         const finalBg = bg || (entry && entry.bootBg) || (isDark ? '#1e1e22' : '#ffffff');
         const finalFg = fg || (isDark ? '#d4d4d4' : '#1f1f1f');
 
-        // black / brightBlack は背景と前景から作る。固定値にすると、背景が
-        // 明るい暗テーマ (nord) や暗い明テーマで沈む。以前は black に背景色
-        // をそのまま入れていたので、明るいテーマでは黒い文字が消えていた。
-        const black = mixHex(finalBg, finalFg, 0.45) || (isDark ? '#5a5a5a' : '#000000');
-        const brightBlack = mixHex(finalBg, finalFg, 0.65) || (isDark ? '#8a8a8a' : '#4a4a4a');
-
-        const theme = {
-            background: finalBg,
-            foreground: finalFg,
-            cursor: accent || (isDark ? '#8ec4ff' : '#0a4b96'),
-            cursorAccent: finalBg,
-            selectionBackground: selection
-                || (isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(0, 0, 0, 0.12)'),
-            black,
-            brightBlack,
-            ...(isDark ? ANSI_DARK : ANSI_LIGHT),
-        };
-        for (const session of this.sessions.values()) session.term.options.theme = theme;
+        const ui = { bg: finalBg, fg: finalFg, accent, selection, dark: isDark };
+        for (const session of this.sessions.values()) {
+            session.term.options.theme = terminalTheme(session.background ? colorsOn(session.background) : ui);
+            session.host.style.setProperty('--term-bg', session.background || finalBg);
+        }
 
         // Sync terminal container background to prevent white flashes or borders
         if (EL.terminal.container) {
@@ -477,10 +517,18 @@ class TerminalManager {
         const host = EL.terminal.container;
         if (!host) return;
 
+        // Whichever pane is touched or given the keyboard becomes the active one,
+        // before the handlers below act on "the" terminal.
+        host.addEventListener('mousedown', (e) => this.focusPane(this.paneAt(e.target)), true);
+        host.addEventListener('focusin', (e) => this.focusPane(this.paneAt(e.target)));
+
         host.addEventListener('contextmenu', (e) => {
             e.preventDefault();
             e.stopPropagation();
             ContextMenu.show(e, [
+                ...splitMenu(this),
+                { type: 'separator' },
+                { icon: 'palette', label: t('Background color...'), action: () => pickBackground(this, this.activeId) },
                 { icon: 'copy', label: t('Copy  (Ctrl+Shift+C)'), action: () => this.copySelection() },
                 { icon: 'clipboard', label: t('Paste  (Ctrl+V)'), action: () => this.pasteFromClipboard() },
                 { type: 'separator' },
@@ -529,6 +577,7 @@ class TerminalManager {
             if (!kind) return;
             e.preventDefault();
             e.stopPropagation();
+            this.focusPane(this.paneAt(e.target));
             const type = (paths) => {
                 // Explorer paths use forward slashes; the shell wants the OS form.
                 const text = paths.filter(Boolean)
@@ -562,13 +611,17 @@ class TerminalManager {
         // The shell picker is bound by init(), not here: two unsynchronised
         // calls raced and bound the change listener twice.
         EL.terminal.newBtn?.addEventListener('click', () => this.createSession());
+        EL.terminal.splitBtn?.addEventListener('click', (e) => ContextMenu.show(e, splitMenu(this)));
+        EL.terminal.sshBtn?.addEventListener('click', (e) => ContextMenu.show(e, sshMenu(this)));
+        if (EL.terminal.sessionList) {
+            this.listPane = new TerminalListPane({
+                list: EL.terminal.sessionList, button: EL.terminal.listBtn, onResize: () => this.fitShown(),
+            });
+        }
 
         window.addEventListener('resize', () => {
             if (this.dock === 'right') EL.terminal.panel.style.width = `${terminalRightWidth(this.dockRoom())}px`;
-            if (this.isOpen) {
-                this.fitAddon?.fit();
-                this.notifyResize();
-            }
+            if (this.isOpen) this.fitShown();
         });
 
         // Resizer Logic
@@ -606,10 +659,7 @@ class TerminalManager {
                 const width = clampTerminalWidth(this.startWidth + this.startX - e.clientX, this.dockRoom());
                 EL.terminal.panel.style.width = `${width}px`;
                 setTerminalRightWidth(width);
-                if (this.term) {
-                    this.fitAddon?.fit();
-                    this.notifyResize();
-                }
+                this.fitShown();
                 return;
             }
             // For bottom docked terminal:
@@ -623,11 +673,7 @@ class TerminalManager {
             
             EL.terminal.panel.style.height = `${newHeight}px`;
             
-            // Force redraw/reflow for xterm before fit
-            if (this.term) {
-                this.fitAddon?.fit();
-                this.notifyResize();
-            }
+            this.fitShown();
         });
 
         window.addEventListener('mouseup', () => {
@@ -779,10 +825,7 @@ class TerminalManager {
         setTerminalDock(dock);
         this.applyDock(dock);
         setTimeout(() => {
-            if (this.isOpen && this.term) {
-                this.fitAddon?.fit();
-                this.notifyResize();
-            }
+            if (this.isOpen) this.fitShown();
             if (hadFocus) this.term?.focus();
         }, 50);
     }
@@ -816,12 +859,15 @@ class TerminalManager {
         // Wait for DOM to update then fit
         setTimeout(async () => {
             if (this.sessions.size === 0) return;   // the empty state is showing
-            this.fitAddon?.fit();
-            if (!this.ptyReady) {
+            this.fitShown();
+            for (const id of this.panes.groups.shownWith(this.activeId)) {
+                const session = this.sessions.get(id);
+                // A closed connection is opened again by hand, not by showing the panel.
+                if (!session || session.ptyReady || session.ssh) continue;
                 // Fresh terminal on (re)open — clear any leftover output from a
                 // previous, exited session.
-                this.term?.reset();
-                await this.spawnPty();
+                session.term.reset();
+                await this.spawnPty(id);
             }
         }, 50);
     }
@@ -867,7 +913,14 @@ class TerminalManager {
         try {
             // session.shellId, not the header's current pick: an existing
             // terminal keeps its own shell across a workspace restart.
-            await invoke('spawn_pty', { shell: session.shellId, id });
+            if (session.ssh) {
+                // Read again, so an edit to the connection counts on the next try.
+                session.ssh = hostOfShell(session.shellId) || session.ssh;
+                session.asked = session.password ? passwordAsked(session.ssh) : null;
+                await invoke('spawn_pty', { ssh: sshTarget(session.ssh), id });
+            } else {
+                await invoke('spawn_pty', { shell: session.shellId, id });
+            }
             session.ptyReady = true;
             this.notifyResize(id);
             this.renderSessionList();
@@ -884,6 +937,7 @@ class TerminalManager {
             this._restarting = true; // suppress the pty_closed → close-panel handler
             // Every terminal follows the workspace, not just the visible one.
             for (const session of this.sessions.values()) {
+                if (session.ssh) continue;   // a server does not care which folder is open here
                 session.ptyReady = false;
                 try { await invoke('stop_pty', { id: session.id }); } catch (e) { /* gone */ }
                 session.term.write('\r\n\x1b[32mRestarting terminal for new workspace...\x1b[0m\r\n');
@@ -1019,6 +1073,7 @@ class TerminalManager {
             try { session.term.dispose(); } catch (e) { /* ignore */ }
         }
         this.sessions.clear();
+        this.panes.groups.list = [];
         this.activeId = null;
     }
 }

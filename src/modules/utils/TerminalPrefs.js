@@ -74,6 +74,26 @@ export function setTerminalRightWidth(width) {
     try { localStorage.setItem(WIDTH_KEY, String(Math.round(width))); } catch (_) { /* ignore */ }
 }
 
+const LIST_KEY = 'terminal_list';
+const LIST_LEAST = { width: 110, height: 60 };
+
+/** The list of terminals: hidden or not, and its size where one was set by hand. */
+export function terminalList() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(LIST_KEY)); } catch (_) { /* default */ }
+    const size = (v) => (Number.isFinite(v) && v > 0 ? v : null);
+    return { hidden: saved?.hidden === true, width: size(saved?.width), height: size(saved?.height) };
+}
+
+export function setTerminalList(change) {
+    try { localStorage.setItem(LIST_KEY, JSON.stringify({ ...terminalList(), ...change })); } catch (_) { /* ignore */ }
+}
+
+/** Readable at one end, and at most 60% of the panel at the other. */
+export function clampListSize(side, size, room) {
+    return Math.round(Math.max(LIST_LEAST[side], Math.min(size, room * 0.6)));
+}
+
 /** Store the setting; returns the value actually kept. */
 export function setTerminalScrollback(value) {
     const n = normalizeScrollback(value);

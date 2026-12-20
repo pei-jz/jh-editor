@@ -77,7 +77,7 @@
 - `EL.previewModal`: Preview modal with `overlay`, `content`, `closeBtn`
 
 #### Terminal
-`EL.terminal`: `toggleBtn`, `panel`, `header`, `container`, `closeBtn`, `clearBtn`, `resizer`
+`EL.terminal`: `toggleBtn`, `panel`, `header`, `container`, `closeBtn`, `clearBtn`, `newBtn`, `splitBtn`, `resizer`
 
 #### Settings
 `EL.settingsBtn` and `EL.settingsModal`: `overlay`, `closeBtn`, `themeSelector`, `tabs`, `panes`

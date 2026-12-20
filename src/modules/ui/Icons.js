@@ -115,6 +115,11 @@ const STROKE = {
     // are in — a button labelled with the current state reads as a status line.
     'layout-columns': '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/>',
     'layout-rows': '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="12" x2="21" y2="12"/>',
+    'panel-right': '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/>',
+    server: '<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><line x1="7" y1="7.5" x2="7.01" y2="7.5"/><line x1="7" y1="16.5" x2="7.01" y2="16.5"/>',
+    // A pane with a new one being added beside it.
+    split: '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="10" y1="4" x2="10" y2="20"/><line x1="15.5" y1="9" x2="15.5" y2="15"/><line x1="12.5" y1="12" x2="18.5" y2="12"/>',
+    palette: '<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.6-2.2-.5-1.5.4-2.8 2-2.8H18a3 3 0 0 0 3-3c0-5.5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1.1"/><circle cx="11" cy="7.3" r="1.1"/><circle cx="15.8" cy="8.8" r="1.1"/>',
     // Two sheets, one behind the other — the copy mark everyone already reads.
     // 'copy-table' below is the same idea with a table drawn on it, and is
     // wrong anywhere the thing being copied is not a table.

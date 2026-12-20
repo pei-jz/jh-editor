@@ -103,6 +103,8 @@ pub fn run() {
             commands::pty::stop_pty,
             commands::pty::write_to_pty,
             commands::pty::resize_pty,
+            commands::ssh::ssh_key_state,
+            commands::ssh::ssh_key_protect,
             commands::fs::set_workspace_root,
             start_lsp,
             stop_lsp,

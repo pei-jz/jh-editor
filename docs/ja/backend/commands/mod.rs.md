@@ -4,4 +4,4 @@
 
 **パス**: `src-tauri/src/commands/mod.rs`
 
-宣言されるサブモジュール: `fs`, `search`, `parser`, `app`, `pty`, `lsp`, `git`, `large_file`
+宣言されるサブモジュール: `fs`, `search`, `parser`, `app`, `pty`, `ssh`, `lsp`, `git`, `large_file`

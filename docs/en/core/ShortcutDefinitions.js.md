@@ -68,5 +68,10 @@ Markdown-specific shortcuts (Bold, Italic, Link, lists, etc.).
 ### AI_REVIEW
 AI diff review shortcuts (Alt+A: accept, Alt+R: reject, etc.).
 
+### TERMINAL
+Listed for the guide (`F1`) only; `splitKey` in `TerminalPanes.js` reads the keys.
+- `Alt+Shift++` / `Alt+Shift+-`: split to the right / downward
+- `Ctrl+Alt+Arrow`: move to the pane in that direction
+
 ### STRUCTURE_EDIT
 Structure editor shortcuts (Ctrl+S: save).
