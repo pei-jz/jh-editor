@@ -1,0 +1,591 @@
+# JH Doc (document)。書き出した HTML parts-kakejiku.html に埋め込まれた元データから作成。データだけを書く (HTML / CSS は書けない)
+jhdoc: 1
+type: document
+catalog: 1
+meta:
+  title: 部品の見本
+  subtitle: 全部の部品を並べて見比べる
+  owner: 企画課
+  due: 4/30
+  docNo: JH-001
+  version: "1.0"
+  date: 2026-12-13
+  status: draft
+  lang: ja
+  focus:
+    points:
+      - {text: 公開の前に署名を確かめる, at: s-text}
+      - {text: 2 つ目の要点, at: s-fig}
+theme:
+  base: paper
+  style:
+    width: wide
+body:
+  - {id: kp, part: keypoints}
+  - id: s-text
+    part: section
+    title: 文と箇条
+    lead: この章の結論を 1 文で書いたもの
+    children:
+      - id: sample-text-1
+        part: text
+        size: big
+        text: |
+          **太字** と *斜体* と `code`、[役割の色]{.accent} と [Ctrl]{.kbd}。
+          改行もそのまま。<b>タグ</b> は文字のまま出る。
+      - id: sample-list-2
+        part: list
+        items:
+          - 1 つ目
+          - text: 2 つ目
+            items: [下位 A, 下位 B]
+      - {id: c-info, part: callout, variant: info, text: 公開の前に署名を確かめる。確かめないと、配った後で取り消せない。}
+      - {id: c-warn, part: callout, variant: warn, text: 公開の前に署名を確かめる。確かめないと、配った後で取り消せない。}
+      - {id: c-danger, part: callout, variant: danger, text: 公開の前に署名を確かめる。確かめないと、配った後で取り消せない。}
+      - {id: c-success, part: callout, variant: success, text: 公開の前に署名を確かめる。確かめないと、配った後で取り消せない。}
+      - id: sample-markdown-3
+        part: markdown
+        text: |
+          ### 決めたこと
+          このブロックは **Markdown** で自由に書ける。`code` や [リンク](https://example.com) も使える。
+
+          - 入れ子の箇条書き
+            - 2 段目
+          - [x] 済んだこと
+          - [ ] まだのこと
+
+          > 引用は `>` で書く
+
+          | 項目 | 値 |
+          |---|--:|
+          | 件数 | 12 |
+
+          ```js
+          const ok = true;
+          ```
+      - id: sample-more-4
+        part: more
+        title: 計算の内訳
+        children:
+          - {id: sample-more-text-5, part: text, text: 知りたい人だけが開いて読む細かい話}
+  - id: s-side
+    part: section
+    title: 並べる
+    lead: この章の結論を 1 文で書いたもの
+    children:
+      - id: cc
+        part: columns
+        ratio: 1-1-1
+        children:
+          - {id: k1, part: card, title: なし, text: 短い説明を 1〜2 行で書く。}
+          - {id: k2, part: card, variant: accent, title: accent, text: 短い説明}
+          - {id: k3, part: card, variant: dim, title: dim, text: 短い説明}
+      - id: sample-tabs-6
+        part: tabs
+        group: publish
+        labels: [GitHub Actions, ローカルのスクリプト]
+        children:
+          - {id: sample-tab-a-7, part: text, text: タグを push すると Actions が公開する}
+          - {id: sample-tab-b-8, part: text, text: publish-release.ps1 を手元で実行する}
+      - id: sample-compare-9
+        part: compare
+        beforeLabel: 今
+        afterLabel: 変えた後
+        before:
+          - id: sample-compare-a-10
+            part: list
+            items: [申請書を印刷する, 判子をもらいに回る, 経理に持って行く]
+        after:
+          - id: sample-compare-b-11
+            part: list
+            items: [画面で申請する, 上長が画面で承認する]
+  - id: s-num
+    part: section
+    title: 数と表
+    lead: この章の結論を 1 文で書いたもの
+    children:
+      - id: sample-stats-12
+        part: stats
+        items:
+          - {value: 12000, label: 利用者}
+          - {value: 99.9, unit: "%", label: 稼働率}
+      - id: sample-table-13
+        part: table
+        caption: B 案が費用と期間の両方で勝る
+        columns:
+          - 案
+          - {label: 費用 (万円), align: right}
+          - 期間
+          - 状態
+        rows:
+          - [A 案, 120, 5 か月, "[見積もり済み]{.ok}"]
+          - [B 案, 80, 3 か月, "[見積もり済み]{.ok}"]
+          - [C 案, 95, 未定, "[確認中]{.doing}"]
+        accentRows: [2]
+      - id: sample-pair-14
+        part: table
+        rows:
+          - [動作環境, Windows 11 (64 ビット)]
+          - [保存先, 利用者のフォルダの中]
+      - id: mk
+        part: table
+        columns: [項目, 状態, 担当]
+        rows:
+          - [a, "[済み]{.ok}", x]
+          - [b, "[対応中]{.doing}", y]
+          - [c, "[注意]{.warn}", z]
+          - [d, "[未達]{.ng}", w]
+          - [e, "[未着手]{.todo}", v]
+      - id: sample-glossary-15
+        part: glossary
+        items:
+          - {label: 版, reading: はん, text: 文書の版}
+          - {label: 改訂履歴, reading: かいていりれき, text: 版ごとの変更}
+  - id: s-fig
+    part: section
+    title: 図
+    lead: この章の結論を 1 文で書いたもの
+    children:
+      - id: sample-flow-16
+        part: flow
+        items: [入力, 検証, 保存]
+      - id: sample-timeline-17
+        part: timeline
+        items:
+          - {when: 4 月, label: 設計, status: done}
+          - {when: 5 月, label: 実装, text: 部品から作る, status: now}
+          - {when: 6 月, label: 公開}
+      - id: sample-diagram-18
+        part: diagram
+        caption: 注文は API を通って保存される
+        nodes:
+          - {id: user, label: 利用者, sub: ブラウザ, kind: user}
+          - {id: web, label: Web 画面, sub: 注文フォーム, kind: screen}
+          - {id: api, label: 注文 API, sub: 受付と検査, icon: code, text: 注文を受け付け、在庫を確かめる, accent: true}
+          - {id: db, label: 注文 DB, kind: db}
+        edges:
+          - {from: user, to: web, label: 注文}
+          - {from: web, to: api, label: 送信}
+          - {from: api, to: db, label: 保存}
+        steps:
+          - {on: user->web, text: 利用者が注文を入れる}
+          - {on: web->api, text: 注文 API に送る}
+          - {on: api->db, text: 検査した注文を保存する}
+      - id: sys
+        part: diagram
+        caption: システムの構成
+        groups:
+          - label: 利用者の PC
+            nodes: [user, ui, core, file]
+          - label: 外部
+            kind: outside
+            nodes: [rel, ai]
+        nodes:
+          - {id: user, label: 利用者, kind: user}
+          - {id: ui, label: 画面, sub: WebView, kind: screen, text: "画面の描画と操作\n根拠: src/main.js"}
+          - {id: core, label: Rust コア, sub: Tauri コマンド, accent: true}
+          - {id: file, label: .wbs ファイル, kind: db}
+          - {id: rel, label: GitHub Releases, kind: ext}
+          - {id: ai, label: AI の API, kind: ext}
+        edges:
+          - {from: user, to: ui, label: 操作}
+          - {from: ui, to: core, label: invoke}
+          - {from: core, to: file, label: 保存・読込, both: true}
+          - {from: core, to: rel, label: 更新の確認, style: dashed}
+          - {from: core, to: ai, label: 依頼}
+        flows:
+          - label: ファイル保存
+            steps:
+              - {on: user->ui, text: Ctrl+S を押す}
+              - {on: ui->core, text: save_file を呼ぶ}
+              - {on: core->file, text: 一時ファイルに書いて置き換える}
+          - label: AI に頼む
+            steps:
+              - on: [user->ui, ui->core]
+                text: 範囲を選んで頼みを書く
+              - {on: core->ai, text: 選んだ範囲だけを送る}
+      - id: sysat
+        part: diagram
+        caption: システムの構成
+        groups:
+          - label: 利用者の PC
+            nodes: [user, ui, core, file]
+          - label: 外部
+            kind: outside
+            nodes: [rel, ai]
+        nodes:
+          - id: user
+            label: 利用者
+            kind: user
+            at: [0, 1]
+          - id: ui
+            label: 画面
+            sub: WebView
+            kind: screen
+            text: |-
+              画面の描画と操作
+              根拠: src/main.js
+            at: [1, 1]
+          - id: core
+            label: Rust コア
+            sub: Tauri コマンド
+            accent: true
+            at: [2, 1]
+          - id: file
+            label: .wbs ファイル
+            kind: db
+            at: [3, 0]
+          - id: rel
+            label: GitHub Releases
+            kind: ext
+            at: [4.5, 1]
+          - id: ai
+            label: AI の API
+            kind: ext
+            at: [4.5, 0]
+        edges:
+          - {from: user, to: ui, label: 操作}
+          - {from: ui, to: core, label: invoke}
+          - {from: core, to: file, label: 保存・読込, both: true}
+          - {from: core, to: rel, label: 更新の確認, style: dashed}
+          - {from: core, to: ai, label: 依頼}
+        flows:
+          - label: ファイル保存
+            steps:
+              - {on: user->ui, text: Ctrl+S を押す}
+              - {on: ui->core, text: save_file を呼ぶ}
+              - {on: core->file, text: 一時ファイルに書いて置き換える}
+          - label: AI に頼む
+            steps:
+              - on: [user->ui, ui->core]
+                text: 範囲を選んで頼みを書く
+              - {on: core->ai, text: 選んだ範囲だけを送る}
+      - id: sys3
+        part: diagram
+        caption: システムの構成
+        groups:
+          - label: 利用者の PC
+            nodes: [user, ui, core, file]
+          - label: 外部
+            kind: outside
+            nodes: [rel, ai]
+        nodes:
+          - {id: user, label: 利用者, kind: user}
+          - {id: ui, label: 画面, sub: WebView, kind: screen, text: "画面の描画と操作\n根拠: src/main.js"}
+          - {id: core, label: Rust コア, sub: Tauri コマンド, accent: true}
+          - {id: file, label: .wbs ファイル, kind: db}
+          - {id: rel, label: GitHub Releases, kind: ext}
+          - {id: ai, label: AI の API, kind: ext}
+        edges:
+          - {from: user, to: ui, label: 操作}
+          - {from: ui, to: core, label: invoke}
+          - {from: core, to: file, label: 保存・読込, both: true}
+          - {from: core, to: rel, label: 更新の確認, style: dashed}
+          - {from: core, to: ai, label: 依頼}
+        flows:
+          - label: ファイル保存
+            steps:
+              - {on: user->ui, text: Ctrl+S を押す}
+              - {on: ui->core, text: save_file を呼ぶ}
+              - {on: core->file, text: 一時ファイルに書いて置き換える}
+          - label: AI に頼む
+            steps:
+              - on: [user->ui, ui->core]
+                text: 範囲を選んで頼みを書く
+              - {on: core->ai, text: 選んだ範囲だけを送る}
+        view: 3d
+      - id: st
+        part: diagram
+        caption: 申請の状態
+        nodes:
+          - {id: s, kind: start}
+          - {id: d, label: 下書き}
+          - {id: r, label: 承認待ち}
+          - {id: a, label: 承認済み}
+          - {id: e, kind: end, label: 完了}
+        edges:
+          - {from: s, to: d}
+          - {from: d, to: r, label: 申請}
+          - {from: r, to: d, label: 差し戻し}
+          - {from: r, to: a, label: 承認}
+          - {from: a, to: e}
+      - id: ne
+        part: diagram
+        caption: 中に図を持つ箱
+        nodes:
+          - {id: u, label: 利用者, kind: user}
+          - id: app
+            label: アプリ
+            text: 3 つの部分からなる
+            children:
+              nodes:
+                - {id: v, label: 画面}
+                - {id: l, label: 処理}
+              edges:
+                - {from: v, to: l}
+          - {id: db, label: DB, kind: db}
+        edges:
+          - {from: u, to: v, label: 入力}
+          - {from: l, to: db, label: 保存}
+        steps:
+          - {on: u->v, text: 画面に入力する}
+          - {on: v->l, text: 処理に渡す}
+          - {on: l->db, text: 保存する}
+      - id: sample-swimlane-19
+        part: swimlane
+        caption: 在庫がなければ顧客に戻る
+        lanes:
+          - {id: customer, label: 顧客}
+          - {id: sales, label: 営業}
+          - {id: system, label: 受注システム, kind: system}
+        nodes:
+          - {id: start, lane: customer, kind: start}
+          - {id: order, lane: customer, label: 注文する}
+          - {id: check, lane: sales, label: 在庫を確認, kind: decision, text: 在庫は毎朝更新される}
+          - {id: register, lane: system, label: 受注を登録}
+          - {id: end, lane: system, kind: end}
+        edges:
+          - {from: start, to: order}
+          - {from: order, to: check}
+          - {from: check, to: register, label: あり}
+          - {from: check, to: order, label: なし}
+          - {from: register, to: end}
+        steps:
+          - on: [order, check]
+            text: 営業が注文の在庫を確かめる
+          - on: [check, register]
+            text: 在庫があれば、そのまま登録する
+      - id: sample-seq-20
+        part: seq-diagram
+        caption: ログインのやり取り
+        participants: [ブラウザ, API, DB]
+        messages:
+          - {from: ブラウザ, to: API, label: ログイン, text: メールとパスワードを送る}
+          - {from: API, to: DB, label: 利用者を探す}
+          - {from: DB, to: API, label: 利用者, type: return}
+          - {from: API, to: ブラウザ, label: トークン, type: return, text: 1 時間で切れる}
+      - id: sample-er-21
+        part: er-diagram
+        caption: 注文は利用者にひも付く
+        tables:
+          - name: users
+            label: 利用者
+            columns: [id bigint PK, name varchar]
+          - name: orders
+            label: 注文
+            columns: [id bigint PK, user_id bigint FK, total int]
+            text: 1 回の購入で 1 行
+        relations:
+          - {from: orders.user_id, to: users.id, card: N:1}
+      - id: sample-layers-22
+        part: layers
+        layers:
+          - label: 画面
+            sub: 入力と表示
+            items: [一覧, 入力フォーム, グラフ]
+          - label: アプリケーション
+            sub: 業務の処理
+            items: [検査, 保存, 通知]
+          - label: インフラ
+            sub: 保存先と外部
+            items: [データベース, ファイル, メール]
+  - id: s-chart
+    part: section
+    title: グラフ
+    lead: この章の結論を 1 文で書いたもの
+    children:
+      - id: ch
+        part: columns
+        ratio: 1-1
+        children:
+          - id: ch-bar
+            part: chart
+            caption: bar
+            type: bar
+            labels: [1月, 2月, 3月, 4月]
+            series:
+              - label: 今年
+                values: [32, 45, 41, 58]
+              - label: 昨年
+                values: [28, 36, 44, 47]
+          - id: ch-hbar
+            part: chart
+            caption: hbar
+            type: hbar
+            labels: [A 社, B 社, C 社]
+            series:
+              - values: [5, 7, 14]
+            highlight: [C 社]
+          - id: ch-line
+            part: chart
+            caption: line
+            type: line
+            labels: [1月, 2月, 3月, 4月]
+            series:
+              - label: 今年
+                values: [32, 45, 41, 58]
+              - label: 昨年
+                values: [28, 36, 44, 47]
+            highlight: [今年]
+          - id: ch-stacked
+            part: chart
+            caption: stacked
+            type: stacked
+            labels: [1月, 2月, 3月, 4月]
+            series:
+              - label: 今年
+                values: [32, 45, 41, 58]
+              - label: 昨年
+                values: [28, 36, 44, 47]
+          - id: ch-share
+            part: chart
+            caption: share
+            type: share
+            labels: [1月, 2月, 3月, 4月]
+            series:
+              - label: 今年
+                values: [32, 45, 41, 58]
+              - label: 昨年
+                values: [28, 36, 44, 47]
+          - id: ch-donut
+            part: chart
+            caption: donut
+            type: donut
+            labels: [A, B, C]
+            series:
+              - values: [5, 3, 2]
+          - id: ch-scatter
+            part: chart
+            caption: scatter
+            type: scatter
+            series:
+              - label: 案件
+                x: [1, 2, 3, 5, 7]
+                values: [3, 5, 4, 8, 9]
+          - id: ch-heatmap
+            part: chart
+            caption: heatmap
+            type: heatmap
+            labels: [1月, 2月, 3月, 4月]
+            series:
+              - label: 今年
+                values: [32, 45, 41, 58]
+              - label: 昨年
+                values: [28, 36, 44, 47]
+          - id: ch-waterfall
+            part: chart
+            caption: waterfall
+            type: waterfall
+            labels: [前年, 新規, 解約, 今年]
+            totals: [前年, 今年]
+            series:
+              - values: [100, 38, -14, null]
+          - id: ch-bullet
+            part: chart
+            caption: bullet
+            type: bullet
+            labels: [1月, 2月, 3月, 4月]
+            series:
+              - label: 今年
+                values: [32, 45, 41, 58]
+              - label: 昨年
+                values: [28, 36, 44, 47]
+          - id: ch-dumbbell
+            part: chart
+            caption: dumbbell
+            type: dumbbell
+            labels: [1月, 2月, 3月, 4月]
+            series:
+              - label: 今年
+                values: [32, 45, 41, 58]
+              - label: 昨年
+                values: [28, 36, 44, 47]
+          - id: ch-gantt
+            part: chart
+            caption: gantt
+            type: gantt
+            tasks:
+              - {label: 設計, start: 2026-04-01, end: 2026-04-20}
+              - {label: 実装, start: 2026-04-15, end: 2026-06-10}
+              - {label: 公開, start: 2026-06-11, end: 2026-06-20}
+            highlight: [公開]
+          - id: ch-funnel
+            part: chart
+            caption: funnel
+            type: funnel
+            labels: [訪問, 登録, 購入]
+            series:
+              - values: [100, 40, 12]
+          - id: ch-radar
+            part: chart
+            caption: radar
+            type: radar
+            labels: [速さ, 費用, 品質, 保守]
+            series:
+              - label: 今年
+                values: [32, 45, 41, 58]
+              - label: 昨年
+                values: [28, 36, 44, 47]
+          - id: ch-treemap
+            part: chart
+            caption: treemap
+            type: treemap
+            labels: [A, B, C, D]
+            series:
+              - values: [5, 3, 2, 1]
+  - id: s-work
+    part: section
+    title: 作業
+    lead: この章の結論を 1 文で書いたもの
+    children:
+      - id: sample-command-23
+        part: code
+        lang: powershell
+        code: git tag v0.1.3
+        expect: (何も表示されなければ成功)
+      - id: sample-code-24
+        part: code
+        lang: js
+        title: app.js
+        diff: true
+        code: |
+          const a = 1;
+          -if (a < 2) console.log("<script>");
+          +if (a < 2 && a > 0) console.log("<script>");
+      - id: sample-vars-25
+        part: vars
+        title: この手順書の値
+        items:
+          - name: version
+            label: 今回の版
+            default: 0.1.3
+            pattern: ^\d+\.\d+\.\d+$
+            patternMessage: 0.1.3 のように 3 つの数字で書く
+            warn:
+              - values: [0.1.2]
+                text: この版のタグは既にある
+      - id: sample-procedure-26
+        part: procedure
+        interactive: true
+        items:
+          - {id: sample-proc-1, title: 版の番号を上げる, text: 3 つのファイルの版を揃える, check: 同じ番号になっている}
+          - id: sample-proc-2
+            title: gh にログインしているか確かめる
+            run:
+              - {code: gh auth status}
+            expect: |
+              github.com
+                ✓ Logged in to github.com account <アカウント>
+            expectNote: 表示の細部は gh の版によって異なる
+          - id: sample-proc-3
+            title: ビルドする
+            caution: 鍵のパスフレーズはターミナルにだけ入力する
+            items:
+              - {id: sample-proc-3-1, title: 依存を入れる}
+              - {id: sample-proc-3-2, title: スクリプトを実行する}
+      - id: sample-checklist-27
+        part: checklist
+        interactive: true
+        items:
+          - {id: sample-check-1, label: 版の番号が一致している, required: true, owner: 開発, due: 4/3}
+          - {id: sample-check-2, label: リリースノートを書いた, text: 変えたことと、使う人がすることを書く, owner: 企画, due: 4/5}
