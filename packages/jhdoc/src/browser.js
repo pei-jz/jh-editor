@@ -1,11 +1,12 @@
 // ヘッドレスブラウザで出力 HTML を開く: 監査 (仕様 12, 14.4)・スクリーンショット・PDF (仕様 16.4)。
 // jh-presentation の mcp/render.mjs を JH Doc の 2 つの型に合わせて移したもの。
 //
-// ブラウザは、環境変数 CHROME_PATH → インストール済みの Chrome / Edge → playwright の同梱ブラウザ の順に探す。
+// ブラウザは、環境変数 CHROME_PATH → インストール済みの Chrome / Edge の順に探す。
 // 出力はオフラインで完結する前提なので、外部への通信は遮断して記録する。
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { Browser } from './cdp.js';
 import { relativizePdfLinks } from './pdf-links.js';
 
 const CANDIDATES = [
@@ -32,15 +33,15 @@ let idleTimer = null;
 
 async function getBrowser() {
   clearTimeout(idleTimer);
+  // 前のブラウザが落ちていたら、開き直す (待つ間に、ほかの呼び出しが開き直していることがある)
+  const last = browserPromise;
+  if (last && !(await last).connected && browserPromise === last) browserPromise = null;
   if (!browserPromise) {
-    let chromium;
-    try { ({ chromium } = await import('playwright-core')); } catch {
-      throw new Error('playwright-core が入っていません (npm install playwright-core)');
-    }
-    const executablePath = findBrowser() || undefined;
-    browserPromise = chromium.launch({ executablePath, headless: true }).catch((e) => {
+    const exe = findBrowser();
+    if (!exe) throw new Error('Chrome / Edge が見つかりません。環境変数 CHROME_PATH にパスを指定してください');
+    browserPromise = Browser.launch(exe).catch((e) => {
       browserPromise = null;
-      throw new Error(`ブラウザを起動できません。環境変数 CHROME_PATH に Chrome / Edge のパスを指定してください (${e.message.split('\n')[0]})`);
+      throw new Error(`ブラウザを起動できません。環境変数 CHROME_PATH に Chrome / Edge のパスを指定してください (${e.message})`);
     });
   }
   return browserPromise;
@@ -57,31 +58,18 @@ export async function closeBrowser() {
   if (!browserPromise) return;
   const p = browserPromise;
   browserPromise = null;
-  // 負荷が高いと close が返らないことがあるので、5 秒で打ち切る (プロセスは playwright が片付ける)
+  // 負荷が高いと close が返らないことがあるので、5 秒で打ち切る (プロセスは cdp-launch.js が片付ける)
   try { await Promise.race([(await p).close(), new Promise((r) => { const t = setTimeout(r, 5000); t.unref?.(); })]); } catch { /* 閉じられなくても困らない */ }
 }
 
-async function withPage({ viewport, scale = 1, reducedMotion = false } = {}, fn) {
+async function withPage(opts, fn) {
   const browser = await getBrowser();
-  const context = await browser.newContext({ viewport, deviceScaleFactor: scale, reducedMotion: reducedMotion ? 'reduce' : 'no-preference' });
-  const external = [];
-  await context.route('**/*', (route) => {
-    const url = route.request().url();
-    if (/^(file|data|blob|about):/i.test(url)) return route.continue();
-    external.push(url.slice(0, 120));
-    return route.abort();
-  });
-  const page = await context.newPage();
-  const log = { errors: [], warnings: [], external };
-  page.on('pageerror', (e) => log.errors.push(String(e.message || e)));
-  page.on('console', (m) => {
-    if (m.type() === 'error') log.errors.push(m.text());
-    else if (m.type() === 'warning') log.warnings.push(m.text());
-  });
+  const page = await browser.newPage(opts);
   try {
-    return await fn(page, log);
+    return await fn(page);
   } finally {
-    await context.close();
+    // ブラウザが落ちていれば閉じられない。元の誤りを隠さない
+    await page.close().catch(() => {});
     scheduleClose();
   }
 }
@@ -97,12 +85,12 @@ const DOC_VIEW = { width: 1280, height: 900 };
 const MOBILE_VIEW = { width: 390, height: 844 };
 
 async function open(page, file, type, query = '') {
-  await page.goto(pathToFileURL(file).href + query, { waitUntil: 'load' });
+  await page.goto(pathToFileURL(file).href + query);
   if (type === 'slides') {
-    await page.waitForFunction(() => document.documentElement.classList.contains('deck-ready'), null, { timeout: 15_000 });
+    await page.waitFor(() => document.documentElement.classList.contains('deck-ready'));
     await page.evaluate(() => (window.Deck.whenReady ? window.Deck.whenReady() : null));
   } else {
-    await page.waitForFunction(() => document.documentElement.classList.contains('jh-ready'), null, { timeout: 15_000 });
+    await page.waitFor(() => document.documentElement.classList.contains('jh-ready'));
     await page.evaluate(() => document.fonts && document.fonts.ready);
   }
 }
@@ -117,7 +105,7 @@ async function open(page, file, type, query = '') {
 export async function auditHtml(file) {
   const type = htmlType(file);
   if (!type) throw new Error(`JH Doc の出力ではありません: ${file}`);
-  return withPage({ viewport: type === 'slides' ? SLIDE_VIEW : DOC_VIEW, reducedMotion: true }, async (page, log) => {
+  return withPage({ viewport: type === 'slides' ? SLIDE_VIEW : DOC_VIEW, reducedMotion: true }, async (page) => {
     await open(page, file, type);
     const issues = await page.evaluate((t) => {
       const raw = t === 'slides' ? (document.body.classList.add('deck-auditing'), window.Deck.audit()) : window.JhDoc.audit();
@@ -132,14 +120,14 @@ export async function auditHtml(file) {
         return out;
       });
     }, type);
-    const warnings = log.warnings.filter((w) => /^\[(deck|jhdoc|diagram|swimlane)\]/.test(w));
+    const warnings = page.warnings.filter((w) => /^\[(deck|jhdoc|diagram|swimlane)\]/.test(w));
     return {
-      ok: issues.length + log.errors.length + warnings.length + log.external.length === 0,
+      ok: issues.length + page.errors.length + warnings.length + page.external.length === 0,
       type,
       issues,
-      errors: log.errors,
+      errors: page.errors,
       warnings,
-      externalRequests: log.external,
+      externalRequests: page.external,
     };
   });
 }
@@ -156,10 +144,14 @@ export async function screenshotHtml(file, { pages, scale = 0.5, quality = 75, m
   if (type === 'slides') {
     return withPage({ viewport: SLIDE_VIEW, scale }, async (page) => {
       await open(page, file, type, '?print');
-      const total = await page.locator('section.slide').count();
+      const boxes = await page.evaluate(() => [...document.querySelectorAll('section.slide')].map((el) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.x + window.scrollX, y: r.y + window.scrollY, width: r.width, height: r.height };
+      }));
+      const total = boxes.length;
       const targets = (pages && pages.length ? pages : Array.from({ length: total }, (_, i) => i + 1)).filter((n) => n >= 1 && n <= total).slice(0, maxImages);
       const images = [];
-      for (const n of targets) images.push({ label: `スライド ${n}`, data: await page.locator('section.slide').nth(n - 1).screenshot({ type: 'jpeg', quality }) });
+      for (const n of targets) images.push({ label: `スライド ${n}`, data: await page.screenshot({ quality, clip: boxes[n - 1] }) });
       return { type, total, images };
     });
   }
@@ -172,8 +164,8 @@ export async function screenshotHtml(file, { pages, scale = 0.5, quality = 75, m
     const images = [];
     for (const n of targets) {
       await page.evaluate((y) => window.scrollTo(0, y), (n - 1) * view.height);
-      await page.waitForTimeout(150);
-      images.push({ label: `${n} / ${total} 画面目`, data: await page.screenshot({ type: 'jpeg', quality }) });
+      await page.sleep(150);
+      images.push({ label: `${n} / ${total} 画面目`, data: await page.screenshot({ quality }) });
     }
     return { type, total, images };
   });
@@ -186,9 +178,8 @@ export async function pdfHtml(file, outFile) {
   return withPage({ viewport: type === 'slides' ? SLIDE_VIEW : DOC_VIEW }, async (page) => {
     await open(page, file, type, type === 'slides' ? '?print' : '');
     fs.mkdirSync(path.dirname(path.resolve(outFile)), { recursive: true });
-    await page.emulateMedia({ media: 'print' });
-    const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
-    fs.writeFileSync(outFile, relativizePdfLinks(pdf, page.url()));
+    const pdf = await page.pdf();
+    fs.writeFileSync(outFile, relativizePdfLinks(pdf, page.url));
     return outFile;
   });
 }
@@ -208,7 +199,7 @@ img { display: block; width: 100%; height: auto; }
 figcaption { padding: 8px 12px; color: #1f2937; }
 </style></head><body><div class="grid">${cells}</div></body></html>`;
   return withPage({ viewport: { width: columns * width + (columns - 1) * 16 + 32, height: 400 } }, async (page) => {
-    await page.setContent(html, { waitUntil: 'load' });
-    return page.screenshot({ type: 'jpeg', quality, fullPage: true });
+    await page.setContent(html);
+    return page.screenshot({ quality, clip: await page.contentSize() });
   });
 }

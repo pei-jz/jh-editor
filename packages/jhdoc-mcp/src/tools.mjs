@@ -1,4 +1,5 @@
-// JH Doc の MCP の道具 (仕様 12 章)。server.mjs が登録する。中身はここだけで完結し、テストから直接呼べる。
+// JH Doc の MCP の道具 (仕様 12 章)。server.mjs が登録する。テストから直接呼べる。
+// create_doc と patch_doc の中身は CLI と共有する (packages/jhdoc/src/author.js)。
 //
 //   get_guide        型の説明・書き方の規則・部品カタログ・ひな形の一覧 (指定した部品はスキーマと見本、指定したひな形は規則)
 //   list_blueprints  資料の種類ごとのひな形の一覧と、それぞれの構成・規則 (仕様 15 章)
@@ -25,138 +26,25 @@ import path from 'node:path';
 import { stringify } from 'yaml';
 import { z } from 'zod';
 import {
-  loadCatalog, parseSource, LoadError, validate, render, ValidationError, selectableThemes, loadPrevious,
-  listBlueprints, findBlueprint, docFromBlueprint, diffDocs, diffSummary, checkCustomTheme, loadCustomTheme,
+  loadCatalog, validate, render, ValidationError, selectableThemes,
+  listBlueprints, findBlueprint, diffDocs, diffSummary, checkCustomTheme, loadCustomTheme,
   withCustomParts, defaultableKeys, checkPartDefaults, checkCustomPart,
-  DOC_NAME, skim, tidyBlock, MAX_POINTS, sourceFromHtml, applyEditsToDoc, replaceSourceInHtml, engineModeOf, writeEngineFiles,
+  skim, MAX_POINTS, engineModeOf, writeEngineFiles,
 } from '../../jhdoc/src/index.js';
-import { patchSource, PatchError } from '../../jhdoc/src/patch.js';
+import { createDoc, patchDoc } from '../../jhdoc/src/author.js';
+import { ToolError, DOC_RE, STRINGIFY, brief, makeEnv, outline, withEdits } from '../../jhdoc/src/workspace.js';
 import { walkBlocks } from '../../jhdoc/src/walk.js';
 import { partDataSchema, CATALOG_DIR } from '../../jhdoc/src/catalog.js';
-import { EMPHASIS, GUIDE_RULES, quickGuide } from '../../jhdoc/src/guide.js';
+import { EMPHASIS, GUIDE_RULES } from '../../jhdoc/src/guide.js';
 import { blockLabel } from '../../jhdoc/src/diff.js';
 
-const DOC_RE = DOC_NAME; // .jhdoc (正)。前の名前 .jhdoc.yaml / .yml / .json も読み書きできる
-const HTML_RE = /\.html?$/i;
-const STRINGIFY = { lineWidth: 0, flowCollectionPadding: false };
 const text = (t) => ({ type: 'text', text: typeof t === 'string' ? t : JSON.stringify(t, null, 2) });
 const result = (obj) => ({ content: [text(obj)] });
 const fail = (message, extra = {}) => ({ isError: true, content: [text({ error: message, ...extra })] });
-const today = () => new Date().toISOString().slice(0, 10);
-
-/** 道具の誤り (isError で返す) */
-export class ToolError extends Error {
-  constructor(message, extra = {}) { super(message); this.extra = extra; }
-}
-
-const isInside = (child, parent) => {
-  const rel = path.relative(parent, child);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
-};
-const brief = (issues) => issues.map((e) => ({ code: e.code, id: e.id, message: e.message }));
-/** 部品の名前や欄の誤りに添える手がかり。次の 1 回で直せるように、使える部品の名前と、間違えた部品の書き方を返す */
-function partHints(errors, catalog) {
-  const out = {};
-  if (errors.some((e) => e.code === 'unknown-part')) out.availableParts = [...catalog.parts.keys()];
-  const names = new Set(errors.filter((e) => e.code === 'part-data' || e.code === 'data').map((e) => /^([a-z0-9-]+): /.exec(e.message)?.[1]).filter((n) => catalog.parts.get(n)?.guide));
-  if (names.size) out.howToWrite = Object.fromEntries([...names].map((n) => { const p = catalog.parts.get(n); return [n, p.custom ? { params: Object.keys(p.params) } : { ...(p.guide.keys ? { keys: p.guide.keys } : {}), sample: fs.readFileSync(path.join(CATALOG_DIR, 'parts', n, 'sample.yaml'), 'utf8') }]; }));
-  return out;
-}
 const STYLE_VALUES = {
   heading: ['plain', 'underline', 'band', 'bar', 'numbered-box'], card: ['flat', 'shadow', 'outline', 'tint'], table: ['lined', 'striped', 'grid', 'minimal'],
   density: ['compact', 'normal', 'relaxed'], radius: ['none', 'small', 'large'], cover: ['classic', 'band', 'split', 'image', 'minimal'], numbering: ['decimal', 'chapter', 'none'], width: ['narrow', 'normal', 'wide'],
 };
-
-/** 1 回の呼び出しの作業フォルダと、その中のパスの扱い */
-function makeEnv(rootDir, extraDirs = []) {
-  const ROOT = path.resolve(rootDir);
-  const ALLOWED = [ROOT, ...extraDirs.map((d) => path.resolve(d)).filter((d) => d !== ROOT)];
-  const inAllowed = (abs) => ALLOWED.some((d) => isInside(abs, d));
-  const outside = (p) => new ToolError(`作業フォルダの外のファイルは扱えません: ${p} (使えるフォルダ: ${ALLOWED.join(' / ')}。足すには MCP の設定で --root を増やす)`);
-  const env = {
-    root: ROOT,
-    roots: ALLOWED,
-    themeDirs: [path.join(ROOT, 'themes')],
-    partDirs: [path.join(ROOT, 'parts')],
-    blueprintDirs: [path.join(ROOT, 'blueprints')],
-    /** 作業フォルダの中のパスにする (外を指していれば誤り) */
-    resolve(p, { doc = false } = {}) {
-      if (typeof p !== 'string' || !p.trim()) throw new ToolError('file を書いてください');
-      const abs = path.resolve(ROOT, p);
-      if (!inAllowed(abs)) throw outside(p);
-      if (doc && !DOC_RE.test(abs) && !HTML_RE.test(abs)) throw new ToolError(`文書のファイル名は .jhdoc にしてください (前の .jhdoc.yaml / .jhdoc.json と、JH Doc から書き出した .html も開けます): ${p}`);
-      return abs;
-    },
-    /** 返す値に書くパス。最初の作業フォルダの中なら相対、ほかのフォルダなら絶対 */
-    rel(abs) { return (isInside(abs, ROOT) ? path.relative(ROOT, abs) : abs).split(path.sep).join('/'); },
-    read(abs) {
-      if (!fs.existsSync(abs)) throw new ToolError(`文書がありません: ${env.rel(abs)}`);
-      const raw = fs.readFileSync(abs, 'utf8');
-      try {
-        if (HTML_RE.test(abs)) {
-          // src は埋めた原文 (ブラウザで直した文言はまだ当てていない。edits を先に当てる)。doc は当てたあと
-          const s = sourceFromHtml(raw);
-          if (!s) throw new ToolError(`この HTML には JH Doc の原文が入っていません: ${env.rel(abs)}`);
-          const src = s.format === 'json' ? stringify(JSON.parse(s.text), STRINGIFY) : s.text;
-          return { src, doc: applyEditsToDoc(parseSource(src), s.edits), edits: s.edits, html: raw };
-        }
-        return { src: raw, doc: parseSource(raw, { format: /\.json$/i.test(abs) ? 'json' : 'yaml' }), edits: [] };
-      } catch (e) {
-        if (e instanceof LoadError) throw new ToolError('文書を読めません', { errors: e.errors });
-        throw e;
-      }
-    },
-    /** 前の版: 作業フォルダの中のファイル、または git の版 (HEAD~1:path) */
-    previous(spec) {
-      if (typeof spec !== 'string' || !spec) throw new ToolError('比べる前の版 (against / compare) を書いてください');
-      const asFile = path.resolve(ROOT, spec);
-      if (fs.existsSync(asFile)) {
-        if (!inAllowed(asFile)) throw outside(spec);
-        return env.read(asFile).doc;
-      }
-      try { return loadPrevious(spec, { cwd: ROOT }); } catch (e) { throw new ToolError(e.message); }
-    },
-  };
-  return env;
-}
-
-/** 同じフォルダの資料で一番多いテーマ (同じ数なら名前の順)。資料どうしの見た目をそろえるため。なければ default */
-function commonTheme(dir) {
-  const count = new Map();
-  let names = [];
-  try { names = fs.readdirSync(dir).filter((n) => DOC_RE.test(n)).slice(0, 60); } catch { /* まだないフォルダ */ }
-  for (const n of names) {
-    try {
-      const base = parseSource(fs.readFileSync(path.join(dir, n), 'utf8'), { format: /\.json$/i.test(n) ? 'json' : 'yaml' })?.theme?.base;
-      if (typeof base === 'string') count.set(base, (count.get(base) || 0) + 1);
-    } catch { /* 読めない資料は数えない */ }
-  }
-  return [...count].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] || 'default';
-}
-
-/**
- * 文書を書く。.html なら描き直した HTML に原文を埋める (描けなければ、前の HTML の原文だけを差し替える)
- */
-function writeDoc(abs, text, doc, catalog, env, prevHtml = '') {
-  if (!HTML_RE.test(abs)) { fs.writeFileSync(abs, text); return; }
-  let html;
-  try {
-    // 前の HTML が表示の仕組みを別ファイルにしていれば (engine: shared)、同じ持ち方で書き直す
-    const r = render(doc, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs, partDirs: env.partDirs, sourceText: text, minify: true, ...engineModeOf(prevHtml) });
-    html = r.html;
-    writeEngineFiles(abs, r.engineFiles);
-  } catch (e) {
-    if (!(e instanceof ValidationError) || !prevHtml) throw e;
-    html = replaceSourceInHtml(prevHtml, text);
-  }
-  fs.writeFileSync(abs, html);
-}
-
-/** 原文に、ブラウザで直した文言を当てる (当てたあとの原文) */
-function withEdits(read, catalog, abs) {
-  if (!read.edits || !read.edits.length) return read.src;
-  return patchSource(read.src, read.edits, catalog, { baseDir: path.dirname(abs), validate: false }).text;
-}
 
 const SKIM_LABEL = { title: '題', subtitle: '副題', point: '要点', section: '章', slide: 'スライド', callout: '囲み' };
 /** 拾い読みで目に入る 1 か所を 1 行にする (AI が読む量を減らし、読み手と同じ順で読めるように) */
@@ -165,24 +53,9 @@ function skimLine(s) {
   return `[${kind}${s.id ? ' #' + s.id : ''}] ${s.text}${s.kind === 'section' ? ` — ${s.lead || '(一言なし)'}` : ''}${s.at ? ` → #${s.at}` : ''}`;
 }
 
-/** ブロックの木 (id・部品・題) */
 /** まだ済んでいない頼み (requests の status: open) */
 function openRequests(doc) {
   return (Array.isArray(doc.requests) ? doc.requests : []).filter((q) => q && q.status === 'open');
-}
-
-function outline(doc, catalog) {
-  const slots = ['children', ...new Set([...catalog.parts.values()].flatMap((p) => p.slots || []))];
-  const walk = (list) => (Array.isArray(list) ? list.filter((b) => b && typeof b === 'object').map((b) => {
-    const node = { id: b.id, part: b.part };
-    const label = b.title ?? b.caption ?? (typeof b.text === 'string' ? b.text.slice(0, 30) : undefined) ?? b.intent;
-    if (label != null) node.title = String(label);
-    if (b.hidden) node.hidden = true;
-    const kids = slots.flatMap((s) => walk(b[s]));
-    if (kids.length) node.children = kids;
-    return node;
-  }) : []);
-  return walk(doc.body);
 }
 
 function renderOrFail(doc, catalog, opts) {
@@ -313,50 +186,7 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
         due: z.string().optional().describe('期限 (題の下に出る。例: 4/30、今週中)'),
         overwrite: z.boolean().optional().describe('既にあるファイルを上書きする (既定 false)'),
       },
-      async handler({ file, blueprint, type, title, subtitle, theme, docNo, author, owner, due, overwrite, reader, goal, points }, env) {
-        if (!points?.length) throw new ToolError('points (読み手に残したいことを大事な順に 1〜3 個) を決めてから作ってください。全部が大事なままでは、何も伝わりません', { how: EMPHASIS.steps.slice(0, 2) });
-        const abs = env.resolve(file, { doc: true });
-        if (fs.existsSync(abs) && !overwrite) throw new ToolError(`既にあります: ${env.rel(abs)} (上書きするなら overwrite: true)`);
-        theme = theme || commonTheme(path.dirname(abs));
-        let doc;
-        if (blueprint) {
-          const bp = findBlueprint(blueprint, { dirs: env.blueprintDirs });
-          if (!bp) throw new ToolError(`ひな形がありません: ${blueprint} (list_blueprints で一覧を見る)`);
-          doc = docFromBlueprint(bp, { title, subtitle, docNo, author, owner, due, theme, date: today() });
-        } else {
-          if (!type) throw new ToolError('blueprint か type を書いてください');
-          const meta = { title, ...(subtitle ? { subtitle } : {}), ...(docNo ? { docNo } : {}), ...(author ? { author } : {}), ...(owner ? { owner } : {}), ...(due ? { due } : {}), lang: 'ja', status: 'draft' };
-          doc = { jhdoc: 1, type, catalog: 1, meta, theme: { base: theme || 'default' } };
-          doc.body = type === 'slides'
-            ? [
-              { id: 'cover', part: 'slide', layout: 'title', title, ...(subtitle ? { subtitle } : {}) },
-              { id: 'end', part: 'slide', layout: 'end', title: 'ご清聴ありがとうございました' },
-            ]
-            : [
-              { id: 'toc', part: 'toc', depth: 2 },
-              { id: 'intro', part: 'section', title: '目的', children: [{ id: 'intro-body', part: 'placeholder', intent: 'この文書の目的と範囲' }] },
-            ];
-        }
-        doc.meta.focus = { ...(reader ? { reader } : {}), ...(goal ? { goal } : {}), points: points.map((t) => ({ text: t })) };
-        // 要点は一番最初に見える所へ: 文書は本文の頭、スライドは表紙の次
-        const kp = { id: 'keypoints', part: 'keypoints' };
-        if (doc.type === 'slides') doc.body.splice(doc.body[0]?.layout === 'title' ? 1 : 0, 0, { id: 'keypoints-slide', part: 'slide', title: '要点', children: [kp] });
-        else doc.body.unshift(kp);
-        const catalog = await loadCatalog();
-        const v = validate(doc, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs, partDirs: env.partDirs });
-        if (!v.ok) throw new ToolError('文書を作れません', { errors: brief(v.errors) });
-        const head = `# JH Doc (${doc.type})${blueprint ? `。ひな形 ${blueprint} から作成` : ''}。データだけを書く (HTML / CSS は書けない)。書き方は MCP の get_guide を参照\n`;
-        fs.mkdirSync(path.dirname(abs), { recursive: true });
-        writeDoc(abs, head + stringify(doc, STRINGIFY), doc, catalog, env);
-        const bp = blueprint ? findBlueprint(blueprint, { dirs: env.blueprintDirs }) : null;
-        return result({
-          file: env.rel(abs),
-          outline: outline(doc, catalog),
-          ...(bp ? { rules: bp.rules } : {}),
-          guide: quickGuide(catalog, doc.type),
-          next: '1) 章ごとに lead (その章の結論を 1 文) を書く 2) 未記入の場所 (placeholder) を patch_doc の replace で中身に置き換える 3) 要点ごとに、根拠の章か図の id を set-doc の meta.focus.points.N.at に書く 4) skim_doc で、拾い読みだけで伝わるかを確かめる 5) render_doc → audit_doc',
-        });
-      },
+      async handler(args, env) { return result(await createDoc(args, env)); },
     },
 
     read_doc: {
@@ -404,44 +234,7 @@ export function createTools({ root = process.cwd(), roots = [], getRoot = null, 
         })).min(1),
         dry_run: z.boolean().optional().describe('true なら書き込まずに結果だけ返す'),
       },
-      async handler({ file, ops, dry_run }, env) {
-        const abs = env.resolve(file, { doc: true });
-        const read = env.read(abs);
-        const { doc: before } = read;
-        if (/\.json$/i.test(abs)) throw new ToolError('patch_doc は .jhdoc (と JH Doc の .html) だけを書き換えられます');
-        const catalog = await loadCatalog();
-        const src = withEdits(read, catalog, abs);
-        // 名前の言い換え (desc → text など) や data の包みは、書き込む前に決まった形に直す
-        const tidied = [];
-        ops = ops.map((o) => {
-          const parts = withCustomParts(catalog, env.partDirs).catalog;
-          if (o.block && typeof o.block === 'object') { const t = tidyBlock(o.block, parts); tidied.push(...t.fixed); return { ...o, block: t.block }; }
-          if (o.op !== 'set' || !o.value || typeof o.value !== 'object' || !/^[a-zA-Z]+$/.test(o.field || '')) return o;
-          let part = null;
-          walkBlocks(before, parts, (b) => { if (b.id === o.id) part = b.part; });
-          const t = tidyBlock({ id: o.id, part, [o.field]: o.value }, parts);
-          tidied.push(...t.fixed);
-          return o.field in t.block ? { ...o, value: t.block[o.field] } : o;
-        });
-        let r;
-        try { r = patchSource(src, ops, catalog, { baseDir: path.dirname(abs), themeDirs: env.themeDirs, partDirs: env.partDirs, today: today() }); } catch (e) {
-          if (e instanceof PatchError) throw new ToolError(e.message, { ...(e.index != null ? { op: e.index } : {}), errors: brief(e.errors), ...partHints(e.errors || [], withCustomParts(catalog, env.partDirs).catalog) });
-          throw e;
-        }
-        if (!dry_run) writeDoc(abs, r.text, r.doc, catalog, env, read.html);
-        const d = diffDocs(before, r.doc, catalog);
-        return result({
-          file: env.rel(abs),
-          written: !dry_run,
-          changes: diffSummary(d, r.doc, catalog),
-          ...(tidied.length ? { tidied, tidiedNote: '決まった名前に直して書き込みました。次からは直した名前で書いてください' } : {}),
-          ...(ops.some((o) => o.op === 'bump') ? { version: r.doc.meta.version, revision: r.doc.meta.revisions?.[0] } : {}),
-          ...(r.reformatted.length ? { reformatted: r.reformatted, note: 'これらの操作は原文の差し替えができず、書式を整え直した' } : {}),
-          warnings: brief(r.warnings),
-          ...(r.doc.meta?.focus ? {} : { focus: '要点 (meta.focus) がまだない文書です。大きく書き足すときは、先に set-doc で決めてください' }),
-          ...(dry_run ? { source: r.text } : {}),
-        });
-      },
+      async handler(args, env) { return result(await patchDoc(args, env)); },
     },
 
     validate_doc: {

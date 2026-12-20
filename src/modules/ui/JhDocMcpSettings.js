@@ -2,9 +2,9 @@
  * JhDocMcpSettings.js — the "JH Doc MCP server" section of Settings > Agent.
  *
  * The installer and the portable zip carry the JH Doc MCP server in
- * jhdoc-mcp/ beside the exe (scripts/build-jhdoc-mcp.mjs). It runs on the
- * user's own Node, started over stdio by whichever AI app it is registered
- * with; the editor never starts it.
+ * jhdoc-mcp/jhdoc.exe beside the exe (scripts/build-jhdoc-mcp.mjs). Whichever
+ * AI app it is registered with starts it over stdio; the editor never does,
+ * and nothing else has to be installed.
  *
  * This section only SHOWS the text to register it with. It does not write
  * another app's config file: the fs plugin has no write permission here, and
@@ -23,8 +23,8 @@ const ROOT_KEY = 'settings_jhdocMcpRoot';
 const CLIENT_KEY = 'settings_jhdocMcpClient';
 
 /**
- * Node takes forward slashes on Windows, and with them the same path needs no
- * escaping in JSON, in TOML or in a shell. A trailing slash goes too, except
+ * Windows takes forward slashes for a program and for its arguments, and with
+ * them the same path needs no escaping in JSON, in TOML or in a shell. A trailing slash goes too, except
  * on a drive root.
  */
 export function slashed(path) {
@@ -32,7 +32,7 @@ export function slashed(path) {
     return /^[A-Za-z]:\/$/.test(p) ? p : p.replace(/\/+$/, '');
 }
 
-const args = (server, root) => [slashed(server), '--root', slashed(root)];
+const args = (root) => ['mcp', '--root', slashed(root)];
 
 /**
  * The apps it can be registered with: `where` says where the text goes, `text`
@@ -44,20 +44,20 @@ export const CLIENTS = [
         label: 'Claude Desktop',
         where: (info) => t('Add this to {file}. If mcpServers is already there, add only the jhdoc entry inside it.',
             { file: info.desktopConfig || '%APPDATA%\\Claude\\claude_desktop_config.json' }),
-        text: (server, root) => JSON.stringify({ mcpServers: { [SERVER_KEY]: { command: 'node', args: args(server, root) } } }, null, 2),
+        text: (exe, root) => JSON.stringify({ mcpServers: { [SERVER_KEY]: { command: slashed(exe), args: args(root) } } }, null, 2),
     },
     {
         id: 'claude-code',
         label: 'Claude Code',
         where: () => t('Run this once in a terminal.'),
-        text: (server, root) => `claude mcp add ${SERVER_KEY} --scope user -- node "${slashed(server)}" --root "${slashed(root)}"`,
+        text: (exe, root) => `claude mcp add ${SERVER_KEY} --scope user -- "${slashed(exe)}" mcp --root "${slashed(root)}"`,
     },
     {
         id: 'gpt',
         label: 'GPT (Codex / ChatGPT)',
         where: () => t('Add this to the end of {file}.', { file: '%USERPROFILE%\\.codex\\config.toml' }),
         // A JSON string is a valid TOML basic string.
-        text: (server, root) => `[mcp_servers.${SERVER_KEY}]\ncommand = "node"\nargs = [${args(server, root).map((a) => JSON.stringify(a)).join(', ')}]`,
+        text: (exe, root) => `[mcp_servers.${SERVER_KEY}]\ncommand = ${JSON.stringify(slashed(exe))}\nargs = [${args(root).map((a) => JSON.stringify(a)).join(', ')}]`,
     },
 ];
 
@@ -90,21 +90,16 @@ export async function renderJhDocMcpSettings(el) {
 
     const intro = `${title}
         <div class="settings-description">
-            ${t('Lets an AI app (Claude, GPT) create and edit JH Doc documents. The app starts it with your own Node.js when it needs it; it opens no port and reads and writes only inside the work folder.')}
+            ${t('Lets an AI app (Claude, GPT) create and edit JH Doc documents. The app starts it when it needs it, with nothing else to install; it opens no port and reads and writes only inside the work folder.')}
         </div>`;
-    if (!info.server) {
+    if (!info.exe) {
         el.innerHTML = `${intro}<div class="settings-description">
             ${t('This build does not include the MCP server. The installer and the portable version have it in the jhdoc-mcp folder beside the exe.')}
         </div>`;
         return;
     }
 
-    const nodeProblem = !info.nodeVersion
-        ? t('Node.js was not found. Install Node.js 20 or later.')
-        : !info.nodeOk ? t('Node.js {version} is too old. Install Node.js 20 or later.', { version: info.nodeVersion }) : '';
-
     el.innerHTML = `${intro}
-        ${nodeProblem ? `<div class="settings-description jhdoc-mcp-problem">${escapeHtml(nodeProblem)}</div>` : ''}
         <div class="settings-option">
             <label for="jhdoc-mcp-root">${t('Work folder')}</label>
             <div class="jhdoc-mcp-row">
@@ -146,7 +141,7 @@ export async function renderJhDocMcpSettings(el) {
         where.textContent = c.where(info);
         // Without a folder the text is still shown, to say what is to be added
         // where; it is only not ready to copy.
-        text.textContent = c.text(info.server, dir || `<${t('Work folder')}>`);
+        text.textContent = c.text(info.exe, dir || `<${t('Work folder')}>`);
         text.classList.toggle('is-empty', !dir);
         copyBtn.hidden = !dir;
         need.hidden = !!dir;

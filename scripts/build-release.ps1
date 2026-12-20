@@ -175,7 +175,7 @@ try {
             Write-Warn 'テストを飛ばした'
         }
 
-        # JH Doc の MCP サーバーを target/jhdoc-mcp に組み立ててから、それを
+        # JH Doc の CLI と MCP サーバー (jhdoc.exe) を target/jhdoc-mcp に組み立ててから、それを
         # 同梱する設定 (tauri.release.conf.json) でビルドする。
         Write-Step 'ビルド (数分かかる)'
         npm run tauri:release
@@ -245,10 +245,10 @@ if (-not $portableExe) {
         Copy-Item $src (Join-Path $stage $f)
     }
 
-    # JH Doc の MCP サーバー。インストーラ版と同じく exe の隣の jhdoc-mcp に
+    # JH Doc の CLI と MCP サーバー (jhdoc.exe)。インストーラ版と同じく exe の隣の jhdoc-mcp に
     # 置く (エディタはそこを探し、登録用の設定文に場所を書く)。
     $mcp = Join-Path $repo 'target\jhdoc-mcp'
-    if (-not (Test-Path (Join-Path $mcp 'server.mjs'))) { Fail 'target\jhdoc-mcp が無い。ポータブル版に同梱できない' }
+    if (-not (Test-Path (Join-Path $mcp 'jhdoc.exe'))) { Fail 'target\jhdoc-mcp\jhdoc.exe が無い。ポータブル版に同梱できない' }
     Copy-Item $mcp (Join-Path $stage 'jhdoc-mcp') -Recurse
 
     # インストーラと違い、ここには自動更新も WebView2 の導入も無い。
@@ -274,10 +274,10 @@ Windows 10 には最初から入っています。起動しない場合は Micro
 
   %LOCALAPPDATA%\io.github.pei-jz.jheditor
 
-## JH Doc の MCP サーバー (jhdoc-mcp フォルダー)
+## JH Doc の MCP サーバーと CLI (jhdoc-mcp\jhdoc.exe)
 
 Claude や GPT などの AI から JH Doc の資料を作る・直すための道具です。
-使うには Node.js 20 以降が要ります。登録用の設定文は、エディタの
+ほかに入れるものはありません。登録用の設定文は、エディタの
 設定 → エージェント に出ます。exe と jhdoc-mcp フォルダーは同じ場所に置いたまま
 にしてください。
 

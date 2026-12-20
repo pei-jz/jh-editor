@@ -21,6 +21,20 @@ node packages/jhdoc/bin/jhdoc.mjs validate proposal.jhdoc
 node packages/jhdoc/bin/jhdoc.mjs render proposal.jhdoc -o proposal.html
 ```
 
+配布版では `jhdoc.exe` (インストール先の `jhdoc-mcp\`) が同じ引数で動く。Node は要らない。
+
+文書を作る・id を指定して書き換える (処理は MCP の `create_doc` / `patch_doc` と同じ `src/author.js`):
+
+```powershell
+jhdoc.exe create proposal.jhdoc --blueprint proposal --title 移行の提案 --point "4 月に移行すれば費用が 3 割減る"
+jhdoc.exe patch proposal.jhdoc --ops ops.json
+```
+
+`ops.json` は操作の配列 (例 `[{ "op": "set", "id": "cover", "field": "title", "value": "新しい題" }]`)。`--ops -` で標準入力から読み、
+`--dry-run` で書かずに結果の原文を出す。`create` の `--point` は 1〜3 回書く。ひな形を使わないときは `--type document` か `--type slides`。
+
+`render` のオプション:
+
 | オプション | 内容 |
 |---|---|
 | `-o <file>` | 出力先。省略すると入力と同じ名前の `.html` |
@@ -54,7 +68,8 @@ import { patchSource } from './packages/jhdoc/src/patch.js';
 const { text } = patchSource(src, [{ op: 'set', id: 'why-split', field: 'title', value: '新しい題' }], catalog);
 ```
 
-AI からは MCP サーバー (`packages/jhdoc-mcp`) を通して使う。
+AI からは MCP サーバー (`packages/jhdoc-mcp`) を通して使う。配布する `jhdoc.exe` は、このエンジンを Node の代わりに QuickJS で動かす (`packages/jhdoc-exe`)。
+エンジンで新しく Node の機能を使うときは、`packages/jhdoc-exe/js/` にも同じものを足す。
 
 ## 部品の決まり
 

@@ -9,29 +9,29 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({ open: (...a) => open(...a) }));
 const { State } = await import('../src/modules/core/Store.js');
 const { CLIENTS, slashed, renderJhDocMcpSettings } = await import('../src/modules/ui/JhDocMcpSettings.js');
 
-const SERVER = 'C:\\Program Files\\J.H Editor\\jhdoc-mcp\\server.mjs';
-const PLAIN = 'C:/Program Files/J.H Editor/jhdoc-mcp/server.mjs';
-const text = (id, root = 'D:\\my docs') => CLIENTS.find((c) => c.id === id).text(SERVER, root);
+const EXE = 'C:\\Program Files\\J.H Editor\\jhdoc-mcp\\jhdoc.exe';
+const PLAIN = 'C:/Program Files/J.H Editor/jhdoc-mcp/jhdoc.exe';
+const text = (id, root = 'D:\\my docs') => CLIENTS.find((c) => c.id === id).text(EXE, root);
 
 describe('the text that registers the JH Doc MCP server', () => {
     it('is valid JSON for Claude Desktop', () => {
         expect(JSON.parse(text('claude-desktop'))).toEqual({
-            mcpServers: { jhdoc: { command: 'node', args: [PLAIN, '--root', 'D:/my docs'] } },
+            mcpServers: { jhdoc: { command: PLAIN, args: ['mcp', '--root', 'D:/my docs'] } },
         });
     });
 
     it('quotes both paths for Claude Code', () => {
-        expect(text('claude-code')).toBe(`claude mcp add jhdoc --scope user -- node "${PLAIN}" --root "D:/my docs"`);
+        expect(text('claude-code')).toBe(`claude mcp add jhdoc --scope user -- "${PLAIN}" mcp --root "D:/my docs"`);
     });
 
     it('is a TOML table for GPT (Codex / ChatGPT)', () => {
-        expect(text('gpt')).toBe(`[mcp_servers.jhdoc]\ncommand = "node"\nargs = ["${PLAIN}", "--root", "D:/my docs"]`);
+        expect(text('gpt')).toBe(`[mcp_servers.jhdoc]\ncommand = "${PLAIN}"\nargs = ["mcp", "--root", "D:/my docs"]`);
     });
 
     it('leaves no backslash, so a trailing one cannot eat the closing quote', () => {
         expect(slashed('D:\\docs\\')).toBe('D:/docs');
         expect(slashed('D:\\')).toBe('D:/');
-        for (const c of CLIENTS) expect(c.text(SERVER, 'D:\\docs\\')).not.toContain('\\');
+        for (const c of CLIENTS) expect(c.text(EXE, 'D:\\docs\\')).not.toContain('\\');
     });
 });
 
@@ -40,7 +40,7 @@ describe('the settings section', () => {
         localStorage.clear();
         State.currentDir = '.';
         document.body.innerHTML = '<div id="s"></div>';
-        invoke.mockResolvedValue({ server: SERVER, nodeVersion: '22.0.0', nodeOk: true, desktopConfig: null });
+        invoke.mockResolvedValue({ exe: EXE, desktopConfig: null });
     });
     const el = () => document.getElementById('s');
     const pick = (id, value, type) => {
@@ -105,9 +105,21 @@ describe('the settings section', () => {
         const where = () => el().querySelector('#jhdoc-mcp-where').textContent;
         await renderJhDocMcpSettings(el());
         expect(where()).toContain('%APPDATA%\\Claude\\claude_desktop_config.json');
-        invoke.mockResolvedValue({ server: SERVER, nodeVersion: '22.0.0', nodeOk: true, desktopConfig: '%LOCALAPPDATA%\\Packages\\Claude_x\\claude_desktop_config.json' });
+        invoke.mockResolvedValue({ exe: EXE, desktopConfig: '%LOCALAPPDATA%\\Packages\\Claude_x\\claude_desktop_config.json' });
         await renderJhDocMcpSettings(el());
         expect(where()).toContain('%LOCALAPPDATA%\\Packages\\Claude_x');
+    });
+
+    it('says so when this build has no exe, and asks for nothing else to be installed', async () => {
+        await renderJhDocMcpSettings(el());
+        expect(el().textContent).not.toContain('Node');
+        invoke.mockResolvedValue({ exe: null, desktopConfig: null });
+        await renderJhDocMcpSettings(el());
+        expect(el().textContent).toContain('does not include the MCP server');
+        expect(el().querySelector('#jhdoc-mcp-text')).toBe(null);
+        invoke.mockRejectedValue(new Error('no backend'));
+        await renderJhDocMcpSettings(el());
+        expect(el().textContent).toContain('no backend');
     });
 
     it('never touches another app\'s files', () => {

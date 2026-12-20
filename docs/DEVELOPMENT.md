@@ -41,7 +41,8 @@ npm run test:coverage
 Coverage thresholds (90% statements / lines / functions, 85% branches) apply to
 the **logic** layer (utils, `Store`, `Session`, `Panes`, `ShortcutManager`,
 `PluginManager`) and are enforced by `npm run test:coverage` — `npm test` runs the
-unit suite without the coverage gate. Views and editors are driven by real
+unit suite without the coverage gate. On Windows it ends by building `jhdoc.exe` and
+trying it out (`npm run test:exe`), which needs the Rust toolchain. Views and editors are driven by real
 widgets; they are covered by the Playwright suite in `tests/e2e/`, which verifies
 UI wiring that runs in a plain browser (settings/theme switching, new-file and
 shortcut-guide modals).

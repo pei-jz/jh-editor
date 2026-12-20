@@ -58,6 +58,6 @@ export function argRoots(argv, env = process.env) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [root, ...roots] = argRoots(process.argv.slice(2));
   const server = createServer({ root, roots });
-  await server.connect(new StdioServerTransport());
-  console.error(`[jhdoc-mcp] 作業フォルダ: ${[root, ...roots].join(' / ')}`);
+  // jhdoc.exe の束 (scripts/build-jhdoc-mcp.mjs) にも入るので、top-level await は使えない
+  server.connect(new StdioServerTransport()).then(() => console.error(`[jhdoc-mcp] 作業フォルダ: ${[root, ...roots].join(' / ')}`));
 }

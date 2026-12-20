@@ -5,9 +5,14 @@ JH Doc の MCP サーバー。AI はデータ (YAML) だけを書き、ブロッ
 
 ## 起動
 
+インストーラ版とポータブル版には `jhdoc-mcp\jhdoc.exe` が入っている。Node は要らない。
+
 ```powershell
-node packages/jhdoc-mcp/server.mjs --root C:\path\to\workspace
+jhdoc.exe mcp --root C:\path\to\workspace
 ```
+
+同じ exe が CLI も兼ねる (`jhdoc.exe render` など。[packages/jhdoc](../jhdoc/README.md))。作り方は [packages/jhdoc-exe](../jhdoc-exe/README.md)。
+ソースからは `node packages/jhdoc-mcp/server.mjs --root <フォルダ>` で動かせる (開発用)。
 
 作業フォルダは、MCP クライアントが roots を出していればその最初の `file:` フォルダ、出していなければ `--root` (省略するとカレントフォルダ、環境変数 `JHDOC_ROOT` でも指定できる)。
 その中の `.jhdoc` / `.jhdoc.json` と、`themes/` (自作テーマ)・`blueprints/` (ひな形) だけを読み書きする。
@@ -18,8 +23,8 @@ Claude Code などの MCP クライアントの設定例 (`.mcp.json`):
 {
   "mcpServers": {
     "jhdoc": {
-      "command": "node",
-      "args": ["<jh-editor のパス>/packages/jhdoc-mcp/server.mjs", "--root", "<資料を置くフォルダ>"]
+      "command": "<J.H Editor のフォルダ>/jhdoc-mcp/jhdoc.exe",
+      "args": ["mcp", "--root", "<資料を置くフォルダ>"]
     }
   }
 }
@@ -44,5 +49,5 @@ Claude Code などの MCP クライアントの設定例 (`.mcp.json`):
 | `create_part` | 自作部品 (`parts/<name>.part.yaml`) を作る。同梱の部品を並べた骨組みと、差し込む値だけ。文書からは `x-<name>` |
 | `preview_themes` | 資料を複数のテーマで描き、並べた 1 枚の画像を返す |
 
-`audit_doc` / `screenshot_doc` / PDF は Chrome / Edge を使う (環境変数 `CHROME_PATH` で指定できる。見つからなければ playwright の同梱ブラウザ)。
+`audit_doc` / `screenshot_doc` / PDF は Chrome / Edge を使う (環境変数 `CHROME_PATH` で指定できる)。
 

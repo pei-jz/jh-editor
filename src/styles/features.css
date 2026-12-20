@@ -457,7 +457,6 @@
 }
 
 /* ── JH Doc MCP server (ui/JhDocMcpSettings.js) ── */
-.jhdoc-mcp-problem { color: var(--danger-color, #c0392b); opacity: 1; }
 .jhdoc-mcp-row { display: flex; gap: 6px; align-items: center; }
 .jhdoc-mcp-row input { width: 300px; }
 .jhdoc-mcp-btn {

@@ -33,7 +33,7 @@ npm test                 # unit suite
 cargo test --manifest-path src-tauri/Cargo.toml --lib   # Rust unit tests (tauri build does not compile them)
 npm run test:coverage    # coverage gate on the logic layer
 npx playwright test      # browser-level UI wiring
-npm run tauri:release    # the actual artefact, with the JH Doc MCP server inside
+npm run tauri:release    # the actual artefact, with jhdoc.exe inside
 ```
 
 Then, by hand:
@@ -46,19 +46,37 @@ Then, by hand:
 
 ---
 
-## The JH Doc MCP server in the artefacts
+## jhdoc.exe in the artefacts
 
-`npm run tauri:release` first runs `scripts/build-jhdoc-mcp.mjs`, which
-bundles `packages/jhdoc-mcp` and the JH Doc engine into
-`target/jhdoc-mcp/` (one `server.mjs`, the engine's catalog / runtime /
-themes / blueprints / schema, prebuilt client bundles and minified assets,
-and `playwright-core`). `src-tauri/tauri.release.conf.json` adds that folder
-to the installer as `jhdoc-mcp/`; `build-release.ps1` copies the same folder
-into the portable zip next to the exe.
+`jhdoc.exe` is the JH Doc command line and MCP server in one file. It needs no
+Node on the user's machine. `npm run tauri:release` first runs
+`scripts/build-jhdoc-mcp.mjs` (alone: `npm run build:mcp`), which
 
-It runs on the user's own Node (20 or later); no Node is shipped. Plain
-`npm run tauri build` and `tauri dev` leave it out, so a dev build and
-`cargo test` never depend on the bundle existing.
+1. bundles `packages/jhdoc`, `packages/jhdoc-mcp` and the MCP SDK into one
+   script, next to the engine's catalog / runtime / themes / blueprints / schema
+   (`target/jhdoc-exe/files/`),
+2. builds `packages/jhdoc-exe`, a small Rust program that runs that script on
+   QuickJS, with those files inside it (`target/jhdoc-mcp/jhdoc.exe`).
+
+`src-tauri/tauri.release.conf.json` adds `target/jhdoc-mcp/` to the installer as
+`jhdoc-mcp/`; `build-release.ps1` copies the same folder into the portable zip
+next to the exe. Plain `npm run tauri build` and `tauri dev` leave it out; a dev
+build shows the one in `target/` when there is one.
+
+It needs the same Rust toolchain and Visual C++ build tools as the editor, and it
+is Windows only. Its C runtime is linked in, so a PC without the Visual C++
+redistributable can run it. Auditing, screenshots and PDF use the Edge or Chrome
+that is installed. `packages/jhdoc-exe/test/exe.test.js`, part of `npm test`,
+builds it and runs it with no Node on the `PATH`.
+
+After changing a dependency of `packages/jhdoc-exe`, commit its `Cargo.lock` and
+run `node scripts/make-third-party-notices.mjs`: the notices cover QuickJS and
+the crates in this exe too.
+
+Like the editor, it is not code-signed. See below for what that means; it is
+started by an AI app rather than from Explorer, so a user may never see the
+SmartScreen dialog for it, but an antivirus product can still object to a new
+unsigned exe.
 
 ## Code signing — deliberately not done
 

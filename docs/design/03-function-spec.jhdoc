@@ -10,8 +10,12 @@ meta:
   owner: J.H Docs
   lang: ja
   status: draft
-  version: "0.1"
+  version: "0.2"
   revisions:
+    - version: "0.2"
+      date: 2026-12-20
+      author: J.H Docs
+      summary: "AI-05: 登録用の文を jhdoc.exe に変え、Node の検査を外した"
     - version: "0.1"
       date: 2026-12-19
       author: J.H Docs
@@ -1090,10 +1094,10 @@ body:
                 columns: [項目, 仕様]
                 rows:
                   - [操作, 設定 → エージェントで作業フォルダーと登録先 (Claude Desktop、Codex / ChatGPT など) を選ぶ]
-                  - [処理, jhdoc_mcp_info が server.mjs の場所、Node の版、Claude Desktop の設定ファイルの場所を返す]
+                  - [処理, jhdoc_mcp_info が jhdoc.exe の場所と、Claude Desktop の設定ファイルの場所を返す]
                   - [結果, 登録用の設定文を表示する。サーバーは AI アプリが stdio で起動し、エディタは起動しない。ポートも開かない]
-                  - [例外, Node が無いか 20 未満ならその問題を表示。同梱していないビルドではその旨を表示]
-                  - [既定値・制約, 開発ビルドは packages/ のソースを指す]
+                  - [例外, 同梱していないビルドではその旨を表示]
+                  - [既定値・制約, 開発ビルドは npm run build:mcp で作った target/jhdoc-mcp/jhdoc.exe を指す]
             id: ai-05
             part: section
             lead: 同梱した JH Doc MCP を AI アプリに登録する設定文を出すだけで、他アプリの設定は書かない。

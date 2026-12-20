@@ -39,7 +39,8 @@ npm run test:coverage
 
 カバレッジの閾値（文・行・関数 90%、分岐 85%）は**ロジック**層（utils、`Store`、`Session`、`Panes`、
 `ShortcutManager`、`PluginManager`）に適用され、`npm run test:coverage` で検査されます。
-`npm test` はカバレッジの閾値なしで単体テストを実行します。ビューとエディターは実際のウィジェットで
+`npm test` はカバレッジの閾値なしで単体テストを実行します。Windows では最後に `jhdoc.exe` を組み立てて試すので
+（`npm run test:exe`）、Rust のツールが要ります。ビューとエディターは実際のウィジェットで
 動くため、`tests/e2e/` の Playwright テストで確認しています。こちらは普通のブラウザーで動く UI の配線
 （設定・テーマの切り替え、新規ファイルとショートカットガイドのモーダル）を検証します。
 
