@@ -28,6 +28,14 @@ const rgb = (hex) => {
     return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
 };
 const hex = (c) => `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+/** CSS の色を #rrggbb にする。ブラウザが計算した形 (rgb()・color(srgb …)) も読む。読めない色と透ける色は '' */
+export function hexColor(value) {
+    const v = String(value || '').trim();
+    if (rgb(v)) return hex(rgb(v));
+    const m = /^(rgba?|color)\((srgb )?([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\)$/i.exec(v);
+    if (!m || (m[1].toLowerCase() === 'color') !== !!m[2] || (m[6] !== undefined && Number(m[6]) < 1)) return '';
+    return hex(m.slice(3, 6).map((n) => Number(n) * (m[2] ? 255 : 1)));
+}
 const mix = (a, b, k) => hex(rgb(a).map((v, i) => v * k + rgb(b)[i] * (1 - k)));
 const light = (c) => rgb(c).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
     .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
@@ -74,13 +82,25 @@ export function followsEditor(doc) {
     return !!doc && doc.type === 'document' && !(doc.theme && doc.theme.base && doc.theme.base !== 'default');
 }
 
+/**
+ * エディタの色の変数を読む。暗いテーマの --sidebar-bg は color-mix() で書かれていて、変数の値は式のまま返る。
+ * そのときは要素の色に当てて、ブラウザに計算させる
+ */
+function editorColor(body, name, value) {
+    if (!value || hexColor(value)) return hexColor(value);
+    const probe = body.ownerDocument.createElement('span');
+    probe.style.cssText = `display:none;transition:none;color:var(${name})`;
+    body.append(probe);
+    try { return hexColor(getComputedStyle(probe).color); } finally { probe.remove(); }
+}
+
 /** 枠の中に入れる CSS。合わせないときは '' */
 export function lookCss(doc, body = document.body) {
     if (finalLook() || !followsEditor(doc)) return '';
-    const s = getComputedStyle(body), g = (k) => s.getPropertyValue(k).trim();
+    const s = getComputedStyle(body), g = (k) => s.getPropertyValue(k).trim(), c = (k) => editorColor(body, k, g(k));
     const tokens = lookTokens({
-        bg: g('--bg-color'), side: g('--sidebar-bg'), fg: g('--text-color'), muted: g('--text-secondary'),
-        accent: g('--primary-color'), font: g('--font-body').replace(/\s+/g, ' ').replace(/[;{}<>]/g, ''),
+        bg: c('--bg-color'), side: c('--sidebar-bg'), fg: c('--text-color'), muted: c('--text-secondary'),
+        accent: c('--primary-color'), font: g('--font-body').replace(/\s+/g, ' ').replace(/[;{}<>]/g, ''),
     }, isDarkTheme(body));
     if (!tokens) return '';
     const vars = Object.entries(tokens).map(([k, v]) => `--${k}:${v}`).join(';');

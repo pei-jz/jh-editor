@@ -404,6 +404,27 @@ test.describe('画面の色', () => {
         await page.evaluate(() => { document.body.className = 'theme-paper'; window.dispatchEvent(new CustomEvent('themeChanged')); });
         await expect.poll(() => color('body')).toBe('rgb(231, 218, 185)');
     });
+    // chrome.css は暗いテーマの --sidebar-bg を color-mix() にする。themes.css だけでは、この形にならない
+    test('アプリの CSS がそろった暗いテーマのどれでも、文書が暗い色になる', async ({ page: p }) => {
+        await open(p, { body: LIST, editor: 'dark' });
+        const errors = await page.evaluate(async () => {
+            await import('/src/styles/chrome.css');
+            const { THEMES } = await import('/src/modules/utils/Themes.js');
+            const { lookCss } = await import('/src/modules/utils/JhDocLook.js');
+            const count = document.body.childElementCount;
+            const bad = THEMES.filter((th) => {
+                document.body.className = `theme-${th.id}`;
+                return !lookCss({ type: 'document' }).includes(`color-scheme:${th.dark ? 'dark' : 'light'}`);
+            }).map((th) => th.id);
+            if (document.body.childElementCount !== count) bad.push('色を読むための要素が残っている');
+            document.body.className = 'theme-dark';
+            window.dispatchEvent(new CustomEvent('themeChanged'));
+            return bad;
+        });
+        expect(errors).toEqual([]);
+        await expect.poll(() => color('body')).toBe('rgb(20, 20, 20)');
+        expect(await color('.jh-doc-bar')).toBe('rgb(30, 30, 30)');
+    });
     test('テーマを選んだ文書は、上の帯と目次もそのテーマの色になる。標準に戻すとエディタの色になる', async ({ page: p }) => {
         await open(p, { body: LIST, editor: 'dark', theme: 'kakejiku' });
         const eye = page.locator('.jhdoc-view-head button[aria-pressed]');

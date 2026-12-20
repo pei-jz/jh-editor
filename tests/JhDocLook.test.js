@@ -1,7 +1,7 @@
 // JH Doc の画面の色をエディタに合わせる (utils/JhDocLook.js)
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { lookTokens, withLook, contrast } from '../src/modules/utils/JhDocLook.js';
+import { lookTokens, withLook, contrast, hexColor } from '../src/modules/utils/JhDocLook.js';
 import { THEMES } from '../src/modules/utils/Themes.js';
 
 const css = readFileSync('src/styles/themes.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -28,6 +28,11 @@ describe('エディタの色から作る文書の色', () => {
     });
     it('読めない色なら合わせない', () => {
         expect(lookTokens({ bg: 'red', side: '#fff', fg: '#000', accent: '#00f' })).toBeNull();
+    });
+    it('ブラウザが計算した色の形 (rgb()・color(srgb …)) も読み、読めない形と透ける色は空にする', () => {
+        expect(['#1e1e1e', ' #ABC ', 'rgb(30, 30, 30)', 'rgba(255, 0, 16, 1)', 'color(srgb 0.08 0.08 0.08)', 'color(srgb 1 0 0.5 / 1)'].map(hexColor))
+            .toEqual(['#1e1e1e', '#aabbcc', '#1e1e1e', '#ff0010', '#141414', '#ff0080']);
+        for (const v of ['', null, 'red', 'color-mix(in srgb, #1e1e1e 68%, #000)', 'rgba(0, 0, 0, 0.5)', 'color(srgb 0 0 0 / 0.5)', 'color(srgb none 0 0)']) expect(hexColor(v), String(v)).toBe('');
     });
     it('文書の色 (後ろの <style>) が勝つように、<head> の最初に入れる', () => {
         expect(withLook('<html><head><style>a</style></head></html>', 'x')).toBe('<html><head><style id="jh-host-look">x</style><style>a</style></head></html>');
