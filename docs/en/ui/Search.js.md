@@ -4,7 +4,7 @@
 In-file find & replace with regex, case sensitivity, word match, and regex templates.
 
 ## File Info
-- **Path**: `src/modules/ui/Search.js` (921 lines)
+- **Path**: `src/modules/ui/Search.js` (1808 lines)
 
 ## Key Features
 
@@ -16,7 +16,8 @@ In-file find & replace with regex, case sensitivity, word match, and regex templ
 | Case sensitive | Alt+C toggle |
 | Word match | Alt+W toggle |
 | Replace all | Alt+A |
-| Replace & next | Alt+Enter |
+| Replace & next | Enter in the replace box, or Alt+Enter |
+| Find box while the replace row shows | Enter / Shift+Enter only move to the next / previous hit; the dock stays open |
 
 ## Branch Logic
 
@@ -24,4 +25,6 @@ In-file find & replace with regex, case sensitivity, word match, and regex templ
 |-----------|--------|
 | 0 results | Show "Not found" |
 | CSV grid mode | Switch to cell-level search |
+| View with `findInPage` (JH Doc preview) | The view searches inside its frame and answers later. Replace works only in the source |
+| Replacing while the cursor is off the current hit | Moves to the next hit from the cursor; the following press replaces |
 | No file open | Disable search |

@@ -582,7 +582,7 @@ export default {
     // Added when the app's dynamic UI started going through t() as well
     // as its static chrome. Anything still missing renders in English.
     'All': '모두',
-    'Replace (Alt+Enter)': '바꾸기 (Alt+Enter)',
+    'Replace (Enter)': '바꾸기 (Enter)',
 
     // ── Runtime strings ───────────────────────────────────────────
     // Added when the app's dynamic UI started going through t() as well
@@ -763,6 +763,7 @@ export default {
     'Hide the background grid': '배경 눈금선 숨기기',
     'Show the background grid': '배경 눈금선 표시',
     'Replace is not available here.': '여기서는 바꾸기를 사용할 수 없습니다.',
+    'To replace, switch to the source (Ctrl+Shift+E).': '바꾸기는 소스 보기(Ctrl+Shift+E)로 전환해서 사용하세요.',
     'Drag to resize · double-click to fit': '드래그하여 너비 변경 · 두 번 클릭하면 내용에 맞춤',
     'Source': '소스',
     'Slides': '슬라이드',

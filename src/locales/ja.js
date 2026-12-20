@@ -582,7 +582,7 @@ export default {
     // Added when the app's dynamic UI started going through t() as well
     // as its static chrome. Anything still missing renders in English.
     'All': 'すべて',
-    'Replace (Alt+Enter)': '置換 (Alt+Enter)',
+    'Replace (Enter)': '置換 (Enter)',
 
     // ── Runtime strings ───────────────────────────────────────────
     // Added when the app's dynamic UI started going through t() as well
@@ -763,6 +763,7 @@ export default {
     'Hide the background grid': '背景のグリッド線を隠す',
     'Show the background grid': '背景のグリッド線を表示',
     'Replace is not available here.': 'ここでは置換は使えません。',
+    'To replace, switch to the source (Ctrl+Shift+E).': '置換は、ソース表示 (Ctrl+Shift+E) に切り替えて使ってください。',
     'Drag to resize · double-click to fit': 'ドラッグで幅を変更・ダブルクリックで内容に合わせる',
     'Source': 'ソース',
     'Slides': 'スライド',

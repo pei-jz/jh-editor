@@ -28,8 +28,8 @@ function isModalOpen() {
 // ─── ドック ─────────────────────────────────────────────────────────────────
 //
 // 検索はモーダルではなく、アクティブなペインのエディタの下に付くドックになった。
-// 開いている間もエディタはそのまま使える。Enter / Shift+Enter はドックに
-// フォーカスを置いたまま次・前のヒットへ移り、Esc で閉じてヒット位置の
+// 開いている間もエディタはそのまま使える。Enter / Shift+Enter は次・前の
+// ヒットへ移って閉じる (置換の行が出ている間は閉じない)。Esc で閉じてヒット位置の
 // エディタへ戻る。Ctrl+F はドックとエディタの間を行き来する。
 
 /** ドックからの移動中は、ヒットへ移ってもエディタにフォーカスを渡さない。 */
@@ -734,6 +734,19 @@ const _performSearch = (noFocus = false, keepPosition = false, step = null) => {
             return;
         }
 
+        // ページが枠の中にあるビュー (JH Doc のプレビュー) は、探した結果を後で返す。
+        if (typeof _gridView.findInPage === 'function') {
+            _gridView.findInPage(regex).then((found) => {
+                if (!found || getCurrentView() !== _gridView) return;
+                const { count, index } = found;
+                _setPageHits(count, step === 'prev' && count ? (index + count - 1) % count : index);
+                if (count) _settle();
+                _updateMatchCount();
+                if (!isModalOpen() && count) _showStatusBar();
+            });
+            return;
+        }
+
         const test = (s) => { regex.lastIndex = 0; return regex.test(s); };
         // The regex goes along too, for a view whose cell is a run of text
         // rather than a value (the PDF preview): it marks each occurrence
@@ -895,6 +908,19 @@ const _performSearch = (noFocus = false, keepPosition = false, step = null) => {
 };
 
 window.performSearchInternal = _performSearch;
+
+/** 枠の中のヒット。どこにあるかは枠が知っているので、番号だけを持つ。 */
+function _setPageHits(count, index) {
+    State.searchMatches = Array.from({ length: count }, (_, page) => ({ isCell: true, page }));
+    State.currentMatchIndex = Math.max(0, Math.min(index, count - 1));
+}
+
+/** 枠の中の文書が変わって、ヒットの数が変わった。画面は動かさない。 */
+window.updatePageHits = (view, count, index) => {
+    if (getCurrentView() !== view || !EL.findInput.value) return;
+    _setPageHits(count, index);
+    _updateMatchCount();
+};
 
 // Re-apply the active search highlights after a view re-renders its DOM (e.g.
 // book-mode ResizeObserver rebuilds the .pt-book-line / .md-block elements from
@@ -1192,8 +1218,31 @@ function _advanceAfterReplace(prevIndex) {
     }, 50);
 }
 
+/**
+ * カーソルが今のヒットから離れていたら (本文をクリックした後など)、カーソルから先の
+ * 最初のヒットへ移る。移ったら true: 置き換えるのは、それを見てからの次の 1 回。
+ */
+function _goToHitAtCursor() {
+    const sel = _viewSelectionOffsets();
+    const hit = State.searchMatches[State.currentMatchIndex];
+    if (!sel || (hit && hit.start === sel.from && hit.end === sel.to)) return false;
+    const i = firstMatchAtOrAfter(State.searchMatches, sel.from);
+    State.currentMatchIndex = i === -1 ? 0 : i;
+    _scrollToMatch(true);
+    _updateMatchCount();
+    return true;
+}
+
 function _doReplace() {
-    if (State.searchMatches.length === 0 || State.activeTabIndex < 0) return;
+    if (State.activeTabIndex < 0 || !EL.findInput.value) return;
+    // まだ探していない語 (打った直後・大きなファイル) は、まずヒットを見せる。
+    // 見ていない所を置き換えないため、置換は次の 1 回から。
+    if (State.searchMatches.length === 0 || EL.findInput.value !== _lastQuery) {
+        _cancelRunningSearch();
+        _performSearch(true);
+        return;
+    }
+    if (_goToHitAtCursor()) return;
     const match = State.searchMatches[State.currentMatchIndex];
     if (!match) return;
     const prevIndex = State.currentMatchIndex;
@@ -1203,7 +1252,8 @@ function _doReplace() {
     // the Markdown branch below, indexed the block list with `undefined` and
     // threw — so Replace in the CSV grid has never worked either.
     if (match.isCell) {
-        if (window.showToast) window.showToast(t('Replace is not available here.'));
+        const inSource = typeof getCurrentView()?.findInPage === 'function';
+        _showToast(inSource ? t('To replace, switch to the source (Ctrl+Shift+E).') : t('Replace is not available here.'));
         return;
     }
 
@@ -1218,7 +1268,9 @@ function _doReplace() {
         const index = currentView.replaceNext(EL.findInput.value, r, isRegex, isCaseSensitive, isWord, match);
         if (index === -1) return;
         if (State.searchMatches.length > 0) {
-            State.currentMatchIndex = Math.min(index, State.searchMatches.length - 1);
+            // 最後のヒットの次は、飛ばしてきたものがあれば先頭から。
+            if (index >= State.searchMatches.length) _showToast('Wrapped to the top');
+            State.currentMatchIndex = index % State.searchMatches.length;
             _scrollToMatch(true);
         }
         _updateMatchCount();
@@ -1294,6 +1346,11 @@ function _doReplaceAll() {
     const flags = isCase ? 'g' : 'gi';
 
     const currentView = getCurrentView();
+    // プレビューで見えている文字だけのつもりで、原文の項目名や id まで書き換えないように。
+    if (currentView && typeof currentView.findInPage === 'function') {
+        _showToast(t('To replace, switch to the source (Ctrl+Shift+E).'));
+        return;
+    }
     if (currentView && typeof currentView.isCodeMirrorMode === 'function' && currentView.isCodeMirrorMode()) {
         // Large files run in a worker: progress and Cancel as for a search.
         _cancelRunningSearch();
@@ -1554,8 +1611,9 @@ function initSearch() {
         const showing = rr.style.display !== 'none';
         rr.style.display = showing ? 'none' : 'flex';
         mb?.classList.toggle('active', !showing);
-        if (!showing) setTimeout(() => EL.replaceInput.focus(), 0);
-        else setTimeout(() => EL.findInput.focus(), 0);
+        // 探す語がまだなければ、先に検索欄へ。
+        const next = !showing && EL.findInput.value ? EL.replaceInput : EL.findInput;
+        setTimeout(() => next.focus(), 0);
     };
 
     // Called by both findInput and replaceInput keydown listeners
@@ -1617,9 +1675,21 @@ function initSearch() {
             return;
         }
 
+        // ── 置換の行が出ているときの Enter: ドックを閉じない ──
+        // 検索欄では探すだけ (次 / 前のヒットへ)、置換欄では今のヒットを
+        // 1 つ置き換えて次へ。閉じると、1 件ごとに開き直すことになる。
+        if (k === 'Enter' && !ctrl && !alt && replaceShown) {
+            e.preventDefault();
+            clearTimeout(_debounce);
+            if (isReplace && !shift) { _doReplace(); return; }
+            // 打っている間に見せたヒットには、最初の Enter では留まる (_stepToEditor と同じ)。
+            if (_liveLanded && !shift && EL.findInput.value === _lastQuery) { _liveLanded = false; return; }
+            _stepFromDock(shift ? 'prev' : 'next');
+            return;
+        }
+
         // ── Enter / Shift+Enter → go to the hit, cursor into the editor ──
-        // (Never replaces, in either input. The dock stays open; F3 / Ctrl+K
-        // carry on, Ctrl+F comes back here.)
+        // (F3 / Ctrl+K carry on, Ctrl+F comes back here.)
         if (k === 'Enter' && !ctrl && !alt) {
             e.preventDefault();
             clearTimeout(_debounce);

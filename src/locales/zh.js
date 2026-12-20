@@ -582,7 +582,7 @@ export default {
     // Added when the app's dynamic UI started going through t() as well
     // as its static chrome. Anything still missing renders in English.
     'All': '全部',
-    'Replace (Alt+Enter)': '替换 (Alt+Enter)',
+    'Replace (Enter)': '替换 (Enter)',
 
     // ── Runtime strings ───────────────────────────────────────────
     // Added when the app's dynamic UI started going through t() as well
@@ -763,6 +763,7 @@ export default {
     'Hide the background grid': '隐藏背景网格线',
     'Show the background grid': '显示背景网格线',
     'Replace is not available here.': '此处无法使用替换。',
+    'To replace, switch to the source (Ctrl+Shift+E).': '要替换，请切换到源代码视图 (Ctrl+Shift+E)。',
     'Drag to resize · double-click to fit': '拖动调整宽度 · 双击自适应内容',
     'Source': '源代码',
     'Slides': '幻灯片',

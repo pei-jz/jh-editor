@@ -34,6 +34,8 @@
  *                                          edit-start / reveal を送る。block-action には duplicate / copy / paste もある
  *   part-settings { id, x, y }              部品の設定を開く (エディタは part-settings で中身を返す)。id が null なら閉じた
  *   part-set     { id, key, value }        部品の設定を選んだ (value が null なら既定に戻す)
+ *   found        { seq, count, index, quiet } 検索の結果 (JhDocFind.frame.js)。quiet は、文書が変わって数え直したもの
+ *   find-end     {}                        枠の中で Esc を押した (検索を終える)
  * エディタ → プレビュー:
  *   edit         { on }                    文字を直すモードの切り替え
  *   edit-value   { id, field, doc, value, hint? } 枠の原文の値 (インライン記法のまま)。hint は空の枠に薄く出す文
@@ -47,6 +49,7 @@
  *   requests     { items: [{ id, target, text, field?, quote? }] } 残っている頼み。文言に印を付け、ブロックの右に
  *                                          吹き出しを出し、目次の章に件数を出す
  *   part-settings { id, x, y, title, rows: [{ key, name, items: [{ value, name, on }] }] } 部品の設定の中身 (JhDocSettings.frame.js)
+ *   find         { source, flags, seq, quiet?, index? } 検索して印を付ける。find-go { index } で移り、find-clear で消す
  *   patch ほか                             続けて書く操作 (JhDocWriter.frame.js)。文書のときだけ入る
  *   labels       { up, down, add, request, delete, ... } 取っ手のボタンの説明 (エディタの言語で)。
  *                                          items は「部品/並びの形/真偽の欄,…」を ; でつないだもの。
@@ -58,12 +61,16 @@ import WRITER from './JhDocWriter.frame.js?raw';
 import MARKS from './JhDocInlineMarks.js?raw';
 import FORMAT from './JhDocFormat.frame.js?raw';
 import SETTINGS from './JhDocSettings.frame.js?raw';
+import FIND_TEXT from './JhDocFind.js?raw';
+import FIND from './JhDocFind.frame.js?raw';
 
 export const BRIDGE_TAG = 'jhdocHost';
 
 // 記法の付け外しの計算は、ふつうのモジュールのまま試せるように書き、枠には export を外して入れる
 const MARKS_SCRIPT = `(function(){${MARKS.replace(/^export /gm, '')}
-window.JhDocInlineMarks = { toggleMark: toggleMark, marksAt: marksAt, rawRange: rawRange, linkTarget: linkTarget, linkAt: linkAt, setLink: setLink, ROLE_NAMES: ROLE_NAMES };})();`;
+window.JhDocInlineMarks = { toggleMark: toggleMark, marksAt: marksAt, rawRange: rawRange, linkTarget: linkTarget, linkAt: linkAt, setLink: setLink, ROLE_NAMES: ROLE_NAMES };})();
+(function(){${FIND_TEXT.replace(/^export /gm, '')}
+window.JhDocFind = { findInParts: findInParts, FIND_LIMIT: FIND_LIMIT };})();`;
 
 // 右クリックのメニューの絵。iframe からはアプリの部品を呼べないので、使う分だけ SVG の文字で埋め込む
 const MENU_ICONS = Object.fromEntries(
@@ -1194,6 +1201,7 @@ window.addEventListener('message', function(ev){
     return;
   }
   if (W() && W().message(d)) return;
+  if (H.find && H.find.message(d)) return;
   if (d.type === 'edit') {
     editOn = !!d.on;
     root.classList.toggle('jh-host-edit', editOn);
@@ -1267,7 +1275,7 @@ window.JhDocHostStore={get:function(k){return Object.prototype.hasOwnProperty.ca
         src = /<head[^>]*>/i.test(src) ? src.replace(/<head[^>]*>/i, (m) => m + pre) : pre + src;
     }
     // 続けて書く操作は、文書だけ (スライドは 1 枚ずつ置き方が決まるので、今までどおり欄を直す)
-    const tail = `${BRIDGE_SCRIPT}<script>${MARKS_SCRIPT}\n${FORMAT}\n${SETTINGS}</script>${/<body class="jh-doc">/.test(src) ? `<script>${WRITER}</script>` : ''}<script>if(window.JhDocHostBridge)window.JhDocHostBridge.ready()</script>`;
+    const tail = `${BRIDGE_SCRIPT}<script>${MARKS_SCRIPT}\n${FORMAT}\n${SETTINGS}\n${FIND}</script>${/<body class="jh-doc">/.test(src) ? `<script>${WRITER}</script>` : ''}<script>if(window.JhDocHostBridge)window.JhDocHostBridge.ready()</script>`;
     const i = src.lastIndexOf('</body>');
     return i < 0 ? src + tail : src.slice(0, i) + tail + src.slice(i);
 }

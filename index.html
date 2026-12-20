@@ -202,22 +202,6 @@
                  moves it there). Not a modal: the editor stays usable while it is open. -->
             <div id="search-panel" class="search-dock" style="display:none;" role="search">
 
-              <!-- Replace row: opens ABOVE the find row, so the find box never moves -->
-              <div id="search-replace-row" class="search-dock-row search-dock-replace" style="display:none;">
-                <span class="search-dock-lead" data-icon="replace" data-icon-size="14"></span>
-                <div class="search-modal-input-wrap">
-                  <input type="text" id="replace-input" placeholder="Replace with…" data-i18n-placeholder="Replace with…" autocomplete="off" spellcheck="false" />
-                </div>
-                <div class="search-replace-actions">
-                  <div class="search-opt-group">
-                    <button id="replace-btn" class="search-opt-btn search-replace-btn" title="Replace (Alt+Enter)" data-i18n-title="Replace (Alt+Enter)"><span data-i18n="Replace">Replace</span></button>
-                  </div>
-                  <div class="search-opt-group">
-                    <button id="replace-all-btn" class="search-opt-btn search-replace-btn" title="Replace All" data-i18n-title="Replace All" data-shortcut="Alt+A"><span data-i18n="All">All</span></button>
-                  </div>
-                </div>
-              </div>
-
               <!-- Find row -->
               <div class="search-dock-row search-dock-find">
                 <span class="search-dock-lead" data-icon="search" data-icon-size="14"></span>
@@ -255,6 +239,22 @@
                   <button id="replace-mode-toggle-btn" class="search-opt-btn" title="Toggle Replace Mode" data-i18n-title="Toggle Replace Mode" data-icon="replace" data-icon-size="14" aria-label="Toggle Replace Mode" data-shortcut="Alt+P"></button>
                 </div>
                 <button id="close-search-btn" class="search-modal-close-btn" title="Close (Esc)" data-i18n-title="Close (Esc)" data-icon="close" data-icon-size="14" aria-label="Close"></button>
+              </div>
+
+              <!-- Replace row: under the find row, as in other editors -->
+              <div id="search-replace-row" class="search-dock-row search-dock-replace" style="display:none;">
+                <span class="search-dock-lead" data-icon="replace" data-icon-size="14"></span>
+                <div class="search-modal-input-wrap">
+                  <input type="text" id="replace-input" placeholder="Replace with…" data-i18n-placeholder="Replace with…" autocomplete="off" spellcheck="false" />
+                </div>
+                <div class="search-replace-actions">
+                  <div class="search-opt-group">
+                    <button id="replace-btn" class="search-opt-btn search-replace-btn" title="Replace (Enter)" data-i18n-title="Replace (Enter)"><span data-i18n="Replace">Replace</span></button>
+                  </div>
+                  <div class="search-opt-group">
+                    <button id="replace-all-btn" class="search-opt-btn search-replace-btn" title="Replace All" data-i18n-title="Replace All" data-shortcut="Alt+A"><span data-i18n="All">All</span></button>
+                  </div>
+                </div>
               </div>
 
               <!-- Hidden state checkboxes -->

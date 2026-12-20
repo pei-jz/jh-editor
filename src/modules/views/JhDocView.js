@@ -20,6 +20,7 @@ import { patchOf } from '../utils/JhDocPatch.js';
 import { frameLabels } from '../utils/JhDocFrameLabels.js';
 import { formatList, settableParts } from '../utils/JhDocPartSettings.js';
 import { JhDocSettingsHost } from '../utils/JhDocSettingsHost.js';
+import { JhDocFindHost } from '../utils/JhDocFindHost.js';
 import { addAsset, pickFile } from '../utils/JhDocImages.js';
 import { addRow, removeRow, addColumn, removeColumn, joinCells, splitCells, isJoin, UP } from '../../../packages/jhdoc/src/cells.js';
 import { JHDOC_KINDS, blueprintsOf, fileNameFor, writeRequest } from '../utils/JhDocAuthor.js';
@@ -141,6 +142,7 @@ export class JhDocView extends BaseView {
         this._settings = new JhDocSettingsHost({
             result: () => this.result, post: (m) => this._post(m), realId: (id) => this._realBlockId(id), queue: (fn) => this._queue(null, fn), apply: (ops) => this._applyOps(ops),
         });
+        this._find = new JhDocFindHost({ post: (m) => this._post(m), ready: () => this.ready, changed: (n, i) => { if (window.updatePageHits) window.updatePageHits(this, n, i); } });
         this._onMessage = this._onMessage.bind(this);
         this._onThemeChanged = () => this._relook();
         this._onSaved = (ev) => { if (this.file && ev.detail && ev.detail.path === this.file.path) this._checkExport(); };
@@ -690,6 +692,7 @@ export class JhDocView extends BaseView {
                 this._post({ type: 'labels', palette: this._palette(), cats: this._paletteCats(), ...this._writeLabels() });
                 this._postRequests();
                 this._settings.refresh();
+                this._find.ready();
                 this._beginBlank();
                 if (this._focusAfter) { this._post({ type: 'patch', patch: null, done: [{ key: '', ok: true, focus: this._focusAfter }] }); this._focusAfter = null; }
                 if (this._pendingHighlight) { this._post({ type: 'highlight', id: this._pendingHighlight }); this._pendingHighlight = null; }
@@ -765,6 +768,12 @@ export class JhDocView extends BaseView {
                 break;
             case 'part-settings':
                 this._settings.show(d);
+                break;
+            case 'found':
+                this._find.found(d);
+                break;
+            case 'find-end':
+                if (window.clearSearch) window.clearSearch();
                 break;
             case 'part-set':
                 this._settings.set(d);
@@ -2167,6 +2176,12 @@ export class JhDocView extends BaseView {
     focus() {
         if (this.frame) this.frame.focus();
     }
+
+    // Ctrl+F (ui/Search.js)。探すのは枠の中なので、結果は後から届く
+    isCellGrid() { return !!this.frame; }
+    findInPage(regex) { return this._find.find(regex); }
+    gotoCellMatch(m) { this._find.go(m.page); }
+    renderSearchHighlights(matches) { if (!matches.length) this._find.clear(); }
 
     getDiagnostics() {
         if (!this.result) return [];
