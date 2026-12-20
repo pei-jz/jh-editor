@@ -10,8 +10,12 @@ meta:
   owner: J.H Docs
   lang: ja
   status: draft
-  version: "0.1"
+  version: "0.2"
   revisions:
+    - version: "0.2"
+      date: 2026-12-20
+      author: J.H Docs
+      summary: JH Doc MCP の起動を Node から jhdoc.exe に変えた
     - version: "0.1"
       date: 2026-12-19
       author: J.H Docs
@@ -57,7 +61,7 @@ body:
               - id: card-ext
                 part: card
                 icon: user
-                text: Git・LSP サーバー・シェルは外部コマンドを起動。AI は J.H AI Agent へ接続し、JH Doc MCP は AI アプリが Node で起動する。
+                text: Git・LSP サーバー・シェルは外部コマンドを起動。AI は J.H AI Agent へ接続し、JH Doc MCP (jhdoc.exe) は AI アプリが起動する。
                 title: 外部連携
             id: summary-cards
             part: columns
@@ -254,7 +258,7 @@ body:
                 sub: Claude 等
               - id: mcp
                 label: JH Doc MCP
-                sub: Node 20+ / stdio
+                sub: jhdoc.exe / stdio
               - id: gh
                 kind: ext
                 label: GitHub Releases
@@ -264,7 +268,7 @@ body:
             items:
               - text: WebView はローカルの任意パスを直接読めない。ファイルの中身は `read_file` 系のコマンドでバイト列として受け取る。
               - text: Git は引数の配列を受ける `git_exec` 経由で起動し、WebView から任意のシェルコマンドを呼ぶ経路は設けていない。
-              - text: JH Doc MCP はインストーラに同梱するが、エディタは起動しない。AI アプリが利用者の Node で起動する。
+              - text: JH Doc MCP はインストーラに同梱するが、エディタは起動しない。AI アプリが `jhdoc.exe mcp` を起動する。
         id: overview-body
         part: group
     lead: 利用者の操作は WebView の画面が受け、ファイルや外部コマンドに触る処理は必ず Rust のコマンドを通る。
@@ -403,7 +407,7 @@ body:
               - [LSP サーバー, stdio を lsp.rs が中継, 状態バーに警告のみ]
               - [シェル, portable-pty の擬似端末, ターミナルが使えない]
               - [J.H AI Agent, WebSocket 上の MCP, AI 機能がオフのまま]
-              - [JH Doc MCP, AI アプリが node で起動, AI から資料を作れない]
+              - [JH Doc MCP, AI アプリが jhdoc.exe を起動, AI から資料を作れない]
               - [GitHub Releases, updater が latest.json 取得, 更新の確認が失敗する]
           - id: ext-callout
             part: callout
@@ -596,7 +600,7 @@ body:
               - [設定と履歴の場所, "%LOCALAPPDATA%\\io.github.pei-jz.jheditor (WebView の localStorage)"]
               - [表示言語, 英語 (既定)・日本語・中国語・韓国語]
               - [外部への通信, CSP で https の画像・127.0.0.1 / localhost・更新確認に限る]
-              - [JH Doc MCP の実行, 利用者の Node 20 以降。Node は同梱しない]
+              - [JH Doc MCP の実行, "jhdoc.exe 1 つで動く (Node は不要)。監査・PDF・画像だけは、入っている Edge か Chrome を使う"]
           - id: constraints-warn
             part: callout
             variant: warn

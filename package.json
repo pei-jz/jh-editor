@@ -11,9 +11,10 @@
     "tauri": "set TMP=%CD%\\target\\temp_build&& set TEMP=%CD%\\target\\temp_build&& tauri",
     "build:mcp": "node scripts/build-jhdoc-mcp.mjs",
     "tauri:release": "npm run build:mcp && npm run tauri build -- --config src-tauri/tauri.release.conf.json",
-    "test": "vitest run --exclude tests/e2e/**",
+    "test": "vitest run --exclude tests/e2e/** --exclude packages/jhdoc-exe/test/exe.test.js && npm run test:exe",
+    "test:exe": "vitest run packages/jhdoc-exe/test/exe.test.js",
     "release:manifest": "node scripts/make-latest-json.mjs",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage --exclude packages/jhdoc-exe/test/exe.test.js"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -22,7 +23,6 @@
     "@vitest/coverage-v8": "^4.1.7",
     "esbuild": "^0.25.12",
     "jsdom": "^29.0.1",
-    "playwright-core": "^1.58.2",
     "vite": "^6.0.0",
     "vitest": "^4.1.0",
     "zod": "^4.6.7"

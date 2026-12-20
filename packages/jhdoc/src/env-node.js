@@ -6,8 +6,8 @@ import { createRequire } from 'node:module';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { partDataSchema, AJV_OPTIONS, AJV_KEYWORDS } from './schema-util.js';
 
-// 配布版の MCP サーバー (scripts/build-jhdoc-mcp.mjs) は 1 ファイルにまとめてあり、import.meta.url は
-// その束を指す。束の頭で globalThis.__JHDOC_PKG_ROOT__ に、横に置いたパッケージのフォルダを入れてある
+// 配布版の jhdoc.exe (scripts/build-jhdoc-mcp.mjs) は 1 ファイルにまとめてあり、import.meta.url は
+// exe を指す。束の頭で globalThis.__JHDOC_PKG_ROOT__ に、横に置いたパッケージのフォルダを入れてある
 export const PKG_ROOT = globalThis.__JHDOC_PKG_ROOT__
   || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // 配布版は esbuild を持たない。詰めた CSS・JS とブラウザで描く束は、ビルドのときに dist/ へ作っておく

@@ -10,8 +10,12 @@ meta:
   owner: J.H Docs
   lang: ja
   status: draft
-  version: "0.1"
+  version: "0.2"
   revisions:
+    - version: "0.2"
+      date: 2026-12-20
+      author: J.H Docs
+      summary: JH Doc MCP の確認項目を jhdoc.exe に合わせた
     - version: "0.1"
       date: 2026-12-19
       author: J.H Docs
@@ -136,7 +140,7 @@ body:
                 label: latest.json の URL の末尾が実際のインストーラ名と一致している
                 required: true
               - id: b-6
-                label: ポータブル zip に LICENSE・THIRD-PARTY-NOTICES.md・README.txt・jhdoc-mcp/ が入っている
+                label: ポータブル zip に LICENSE・THIRD-PARTY-NOTICES.md・README.txt・jhdoc-mcp/jhdoc.exe が入っている
               - id: b-7
                 label: インストーラの SHA-256 をリリースノートに書いている
         id: cl-build
@@ -168,7 +172,7 @@ body:
                 label: 設定 → About の版が今回の版で、「インストール版」と出る (CMN-03)
                 required: true
               - id: s-8
-                label: 設定 → エージェントに JH Doc MCP の場所と Node の版が出る (AI-05)
+                label: 設定 → エージェントに JH Doc MCP の登録用の文が出て、その jhdoc.exe が AI アプリから起動する (AI-05)
               - id: s-9
                 label: 未保存のまま終了して再起動すると編集が戻る (CMN-02)
         id: cl-smoke

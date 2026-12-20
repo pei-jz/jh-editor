@@ -50,6 +50,9 @@ body:
           - - MCP サーバー
             - "`packages/jhdoc-mcp`"
             - 本文で扱う
+          - - 配布用の jhdoc.exe (CLI と MCP サーバー)
+            - "`packages/jhdoc-exe`"
+            - 扱わない
           - - エディタの JH Doc 表示
             - "`src/modules/views/JhDocView.js` ほか"
             - 本文で扱う

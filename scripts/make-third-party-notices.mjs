@@ -15,7 +15,8 @@
  *
  * 対象は 3 つある。どれも成果物に入る。
  *   - npm の依存      … Vite が dist へバンドルする
- *   - JH Doc の MCP   … jhdoc-mcp/ に同梱する (scripts/build-jhdoc-mcp.mjs が束ねたもの)
+ *   - jhdoc.exe       … jhdoc-mcp/ に同梱する (scripts/build-jhdoc-mcp.mjs)。束ねた npm のパッケージと、
+ *                       QuickJS とそれを包むクレート (packages/jhdoc-exe)
  *   - Rust のクレート … exe にリンクされる
  *
  * `public/lib/` に直接置いてあるものは node_modules に無いので、手で
@@ -161,17 +162,17 @@ function collectNpm() {
     return [...seen.values()];
 }
 
-// ------------------------------------------------------- jhdoc-mcp
+// ------------------------------------------------------- jhdoc.exe の JS
 
 /**
- * jhdoc-mcp/ に入るもの。依存を package.json からたどると、MCP の SDK が
+ * jhdoc.exe に埋めた JS に入るもの。依存を package.json からたどると、MCP の SDK が
  * 持っている HTTP のサーバー部品 (使っていない) まで並ぶので、esbuild が
- * 実際に束ねたパッケージ (metafile) と、そのまま置く playwright-core を取る。
+ * 実際に束ねたパッケージ (metafile) を取る。
  */
 async function collectMcp() {
-    const { bundleServer, bundledPackageDirs } = await import('./build-jhdoc-mcp.mjs');
-    const { metafile } = await bundleServer({ write: false });
-    const dirs = [...bundledPackageDirs(metafile), 'node_modules/playwright-core'];
+    const { bundleJs, bundledPackageDirs } = await import('./build-jhdoc-mcp.mjs');
+    const { metafile } = await bundleJs();
+    const dirs = bundledPackageDirs(metafile);
     const seen = new Map();
     for (const rel of dirs) {
         const dir = join(repo, rel);
@@ -202,14 +203,15 @@ async function collectMcp() {
  */
 const TARGET = process.env.NOTICES_TARGET || 'x86_64-pc-windows-msvc';
 
-function collectCargo() {
+/** @param {string} dir Cargo.toml のあるフォルダ */
+function collectCargo(dir) {
     let meta;
     try {
         const out = execFileSync(
             'cargo',
             ['metadata', '--format-version', '1', '--locked',
              '--filter-platform', TARGET],
-            { cwd: join(repo, 'src-tauri'), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+            { cwd: join(repo, dir), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
         );
         meta = JSON.parse(out);
     } catch (e) {
@@ -233,7 +235,21 @@ function collectCargo() {
             homepage: p.repository || p.homepage || null,
             // manifest_path は <crate>/Cargo.toml を指す。
             text: licenseTextFrom(p.manifest_path ? dirname(p.manifest_path) : null),
+            dir: dirname(p.manifest_path),
         }));
+}
+
+/**
+ * jhdoc.exe にリンクされるクレート。rquickjs-sys は QuickJS-NG の C のソースを
+ * 抱えていて、それは別の権利者のものなので 1 件として立てる。
+ */
+function collectExe() {
+    const crates = collectCargo('packages/jhdoc-exe');
+    const sys = crates.find((c) => c.name === 'rquickjs-sys');
+    if (!sys) die('packages/jhdoc-exe のクレートを調べられない');
+    const text = licenseTextFrom(join(sys.dir, 'quickjs'));
+    if (!text) die('QuickJS-NG のライセンス本文が見つからない');
+    return [...crates, { name: 'QuickJS-NG (rquickjs-sys に同梱)', version: '', license: 'MIT', homepage: 'https://github.com/quickjs-ng/quickjs', text }];
 }
 
 // -------------------------------------------------------------- output
@@ -291,7 +307,8 @@ function section(title, items) {
 
 const npm = collectNpm();
 const mcp = await collectMcp();
-const cargo = collectCargo();
+const exe = collectExe();
+const cargo = collectCargo('src-tauri');
 const vendored = VENDORED.map((v) => {
     if (!existsSync(join(repo, v.file))) die(`${v.file} が無い。VENDORED の記述が古い`);
     const text = v.licenseFile
@@ -320,7 +337,8 @@ const body = [
     header,
     section('npm パッケージ', npm),
     section('直接同梱しているライブラリ', vendored),
-    section('JH Doc の MCP サーバー (jhdoc-mcp/)', mcp),
+    section('jhdoc-mcp/jhdoc.exe に埋めた JS', mcp),
+    section('jhdoc-mcp/jhdoc.exe の QuickJS と Rust クレート', exe),
     section(`Rust クレート (${TARGET})`, cargo),
 ].join('\n');
 
@@ -332,5 +350,6 @@ console.log('  ' + out);
 console.log('');
 console.log(`  npm パッケージ   ${npm.length} 件 (本文あり ${npm.filter((x) => x.text).length})`);
 console.log(`  直接同梱         ${vendored.length} 件`);
-console.log(`  jhdoc-mcp        ${mcp.length} 件 (本文あり ${mcp.filter((x) => x.text).length})`);
+console.log(`  jhdoc.exe の JS  ${mcp.length} 件 (本文あり ${mcp.filter((x) => x.text).length})`);
+console.log(`  jhdoc.exe の外側 ${exe.length} 件 (本文あり ${exe.filter((x) => x.text).length})`);
 console.log(`  Rust クレート    ${cargo.length} 件 (本文あり ${cargo.filter((x) => x.text).length}) [${TARGET}]`);

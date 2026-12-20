@@ -1,10 +1,10 @@
-//! The JH Doc MCP server that ships beside the exe (`jhdoc-mcp/`, put there by
+//! The JH Doc MCP server that ships beside the exe (`jhdoc-mcp/jhdoc.exe`, put there by
 //! `scripts/build-jhdoc-mcp.mjs` and `tauri.release.conf.json`, or by the
 //! portable zip), and what the settings screen needs to show how to
 //! register it with an AI app (Claude, Codex / ChatGPT).
 //!
-//! The server runs on the user's own Node, started by that app over stdio: the
-//! editor never starts it and it opens no port. All this module does is say
+//! That app starts `jhdoc.exe mcp` over stdio and needs nothing else installed:
+//! the editor never starts it and it opens no port. All this module does is say
 //! where things are; nobody's config file is read or written.
 
 use serde::Serialize;
@@ -14,12 +14,8 @@ use tauri::{command, AppHandle, Manager};
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JhDocMcpInfo {
-    /// `server.mjs` to hand to `node`, or None when this build has none.
-    server: Option<String>,
-    /// `node --version` without the leading "v", or None when there is no node on PATH.
-    node_version: Option<String>,
-    /// True for Node 20 or later, which the bundle targets.
-    node_ok: bool,
+    /// `jhdoc.exe`, or None when this build has none.
+    exe: Option<String>,
     /// Claude Desktop's `claude_desktop_config.json`, or None when Claude Desktop
     /// does not seem to be installed. The file itself may not exist yet. Written
     /// with %APPDATA% and the like, for reading: it names the user otherwise.
@@ -32,23 +28,14 @@ fn plain(p: PathBuf) -> String {
     s.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(s)
 }
 
-fn server_path(app: &AppHandle) -> Option<PathBuf> {
-    // A dev build uses the source, so a change there is what Claude runs.
-    #[cfg(debug_assertions)]
-    {
-        let p = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("packages")
-            .join("jhdoc-mcp")
-            .join("server.mjs");
-        if p.is_file() {
-            return p.canonicalize().ok();
-        }
-    }
+fn exe_path(app: &AppHandle) -> Option<PathBuf> {
     // Installed: the resource folder. Portable: beside the exe. On Windows the
     // two are the same folder, but the exe's own folder is asked too in case
     // a future layout moves resources.
     let mut dirs: Vec<PathBuf> = Vec::new();
+    // A dev build shows the one that `npm run build:mcp` made.
+    #[cfg(debug_assertions)]
+    dirs.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("target"));
     if let Ok(d) = app.path().resource_dir() {
         dirs.push(d);
     }
@@ -56,29 +43,9 @@ fn server_path(app: &AppHandle) -> Option<PathBuf> {
         dirs.push(d);
     }
     dirs.into_iter()
-        .map(|d| d.join("jhdoc-mcp").join("server.mjs"))
+        .map(|d| d.join("jhdoc-mcp").join("jhdoc.exe"))
         .find(|p| p.is_file())
         .and_then(|p| p.canonicalize().ok())
-}
-
-fn node_version() -> Option<String> {
-    let mut cmd = std::process::Command::new("node");
-    cmd.arg("--version");
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-    }
-    let out = cmd.output().ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let v = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    Some(v.trim_start_matches('v').to_string()).filter(|v| !v.is_empty())
-}
-
-fn node_major_ok(version: &str) -> bool {
-    version.split('.').next().and_then(|m| m.parse::<u32>().ok()).map_or(false, |m| m >= 20)
 }
 
 /// Where Claude Desktop keeps its config. The regular installer uses
@@ -121,12 +88,9 @@ fn with_variables(path: &str, vars: &[(&str, Option<String>)]) -> String {
 
 #[command(async)]
 pub fn jhdoc_mcp_info(app: AppHandle) -> JhDocMcpInfo {
-    let node = node_version();
     let vars = ["APPDATA", "LOCALAPPDATA", "USERPROFILE"].map(|v| (v, std::env::var(v).ok()));
     JhDocMcpInfo {
-        server: server_path(&app).map(plain),
-        node_ok: node.as_deref().map_or(false, node_major_ok),
-        node_version: node,
+        exe: exe_path(&app).map(plain),
         desktop_config: desktop_config().map(|p| with_variables(&p.to_string_lossy(), &vars)),
     }
 }
@@ -134,14 +98,6 @@ pub fn jhdoc_mcp_info(app: AppHandle) -> JhDocMcpInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn node_20_and_later_is_enough() {
-        assert!(node_major_ok("20.0.0"));
-        assert!(node_major_ok("22.14.0"));
-        assert!(!node_major_ok("18.19.1"));
-        assert!(!node_major_ok("garbage"));
-    }
 
     #[test]
     fn the_config_path_is_written_with_variables() {
@@ -166,7 +122,7 @@ mod tests {
 
     #[test]
     fn the_long_path_prefix_is_dropped() {
-        assert_eq!(plain(PathBuf::from(r"\\?\C:\a\server.mjs")), r"C:\a\server.mjs");
-        assert_eq!(plain(PathBuf::from(r"C:\a\server.mjs")), r"C:\a\server.mjs");
+        assert_eq!(plain(PathBuf::from(r"\\?\C:\a\jhdoc.exe")), r"C:\a\jhdoc.exe");
+        assert_eq!(plain(PathBuf::from(r"C:\a\jhdoc.exe")), r"C:\a\jhdoc.exe");
     }
 }

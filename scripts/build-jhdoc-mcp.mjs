@@ -1,64 +1,96 @@
 /**
- * JH Doc の MCP サーバーを、配布物 (インストーラ・ポータブル版) に入れる形に組み立てる。
+ * JH Doc の CLI と MCP サーバーを兼ねた jhdoc.exe を、配布物 (インストーラ・ポータブル版) に入れる形に組み立てる。
  *
- *   node scripts/build-jhdoc-mcp.mjs        → target/jhdoc-mcp/
+ *   node scripts/build-jhdoc-mcp.mjs        → target/jhdoc-mcp/jhdoc.exe
  *
- * 動かすのは利用者の Node (node server.mjs)。node_modules を丸ごと配らずに済むよう、
- * サーバーと JH Doc のエンジン、MCP の SDK・yaml・zod・ajv を esbuild で 1 ファイルにまとめる。
+ * 利用者の PC に Node が要らないよう、外側 (入口・ファイル・ブラウザとのやり取り) は Rust、描画と MCP の道具は
+ * 今の JS のまま QuickJS で動かす (packages/jhdoc-exe)。ファイルは exe 1 つで、ほかに置くものはない。
  *
- *   target/jhdoc-mcp/
- *     server.mjs              まとめたサーバー
- *     package.json            版 (サーバーが自分の版として読む) と "type": "module"
- *     jhdoc/                  エンジンが実行時に読むもの (catalog・runtime・themes・blueprints・schema)
- *       dist/                 esbuild の代わり: 詰めた CSS・JS と、ブラウザで描く束
- *     node_modules/playwright-core/   画面写真・PDF・監査で使う。中身が多く、まとめられない
- *
- * 部品の render.js は実行時に読み込む (catalog.js)。catalog/ のまま置き、jhdoc/package.json の
- * "type": "module" で ES モジュールとして読ませる。
+ *   target/jhdoc-exe/files/     exe に埋めるもの (packages/jhdoc-exe/build.rs が読む)
+ *     main.js                   packages/jhdoc-exe/js/main.js と、エンジン・部品の JS・MCP の SDK・yaml・zod・ajv をまとめたもの
+ *     mcp/package.json          版 (サーバーが自分の版として読む)
+ *     pkg/                      エンジンが実行時に読むもの (catalog・runtime・themes・blueprints・schema)
+ *       dist/                   esbuild の代わり: 詰めた CSS・JS と、ブラウザで描く束
+ *   target/jhdoc-exe/cargo/     cargo の出力
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import esbuild from 'esbuild';
+import { buildClientBundle, minifyText } from '../packages/jhdoc/src/env-node.js';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const JHDOC = path.join(repo, 'packages', 'jhdoc');
 const MCP = path.join(repo, 'packages', 'jhdoc-mcp');
+const EXE = path.join(repo, 'packages', 'jhdoc-exe');
+const WORK = path.join(repo, 'target', 'jhdoc-exe');
 export const OUT_DIR = path.join(repo, 'target', 'jhdoc-mcp');
 
-/** 実行時に読むフォルダ。ここに無いものは配らない */
+/** 実行時に読むフォルダ。ここに無いものは埋めない */
 const ASSET_DIRS = ['catalog', 'runtime', 'themes', 'blueprints', 'schema'];
+/** main.js にまとめるので、別には埋めないファイル */
+const isPartCode = (rel) => /^catalog\/parts\/[^/]+\/(render|check)\.js$/.test(rel);
 
-/** 束の頭。エンジンに、横に置いたパッケージの場所を教える (env-node.js の PKG_ROOT) */
-const BANNER = [
-  "import { createRequire as __jhRequire } from 'node:module';",
-  "import { fileURLToPath as __jhPath } from 'node:url';",
-  "import { dirname as __jhDir, join as __jhJoin } from 'node:path';",
-  'const require = __jhRequire(import.meta.url);',
-  "globalThis.__JHDOC_PKG_ROOT__ = __jhJoin(__jhDir(__jhPath(import.meta.url)), 'jhdoc');",
-].join('\n');
+/** exe の中の場所。import.meta.url はどのモジュールもこれになる (server.mjs が横の package.json を読む) */
+const META_URL = 'file:///jhdoc:/mcp/server.mjs';
+const PKG_ROOT = 'jhdoc:\\pkg';
+
+/** Node の機能と、Node 用の実装を、exe 用のものに差し替える */
+const exeModules = {
+  name: 'jhdoc-exe-modules',
+  setup(b) {
+    const js = (name) => ({ path: path.join(EXE, 'js', name) });
+    b.onResolve({ filter: /^node:/ }, ({ path: name }) => js({ 'node:fs': 'node-fs.js', 'node:path': 'node-path.js' }[name] || 'node-misc.js'));
+    b.onResolve({ filter: /^(process|buffer)$/ }, () => js('node-misc.js'));
+    // zod の誤りの文の、英語以外の訳 (240KB)。使わない
+    b.onLoad({ filter: /[\\/]zod[\\/]v4[\\/]locales[\\/]index\.js$/ }, () => ({ contents: '' }));
+    b.onResolve({ filter: /\/cdp-launch\.js$/ }, () => js('cdp-launch.js'));
+  },
+};
+
+/** 束の入口: 全部の部品の JS を名前で引けるようにして (catalog.js の partModules)、main.js を動かす */
+function entrySource() {
+  const { parts } = JSON.parse(fs.readFileSync(path.join(JHDOC, 'catalog', 'catalog.json'), 'utf8'));
+  const load = (name, file) => {
+    const f = path.join(JHDOC, 'catalog', 'parts', name, file);
+    return fs.existsSync(f) ? `require(${JSON.stringify(f)}).default` : 'null';
+  };
+  return [
+    `require(${JSON.stringify(path.join(EXE, 'js', 'globals.js'))});`,
+    `globalThis.__JHDOC_PKG_ROOT__ = ${JSON.stringify(PKG_ROOT)};`,
+    'globalThis.__JHDOC_PART_MODULES__ = {',
+    ...parts.map((name) => `  ${JSON.stringify(name)}: { render: ${load(name, 'render.js')}, check: ${load(name, 'check.js')} },`),
+    '};',
+    `require(${JSON.stringify(path.join(EXE, 'js', 'main.js'))});`,
+  ].join('\n');
+}
 
 /**
- * サーバーを 1 ファイルにまとめる。write: false なら書かずに metafile だけ返す
- * (make-third-party-notices.mjs が、実際に入るパッケージを知るのに使う)。
+ * exe で動かす JS を 1 つにまとめる。metafile は make-third-party-notices.mjs が、
+ * 実際に入るパッケージを知るのに使う
  */
-export async function bundleServer({ write = true } = {}) {
-  return esbuild.build({
-    entryPoints: [path.join(MCP, 'server.mjs')],
-    outfile: path.join(OUT_DIR, 'server.mjs'),
+export async function bundleJs() {
+  const r = await esbuild.build({
+    stdin: { contents: entrySource(), resolveDir: repo, sourcefile: 'jhdoc-exe-entry.js', loader: 'js' },
     bundle: true,
-    platform: 'node',
+    platform: 'neutral',
+    mainFields: ['module', 'main'],
+    conditions: ['import'],
     format: 'esm',
-    target: 'node20',
-    // playwright-core は node_modules ごと置く。esbuild は無い前提で、要る物は dist/ に作っておく
-    external: ['playwright-core', 'esbuild'],
-    banner: { js: BANNER },
+    target: 'es2023',
+    define: { 'import.meta.url': JSON.stringify(META_URL) },
+    plugins: [exeModules],
+    minifyWhitespace: true,
+    minifySyntax: true,
     legalComments: 'none',
     charset: 'utf8',
     metafile: true,
-    write,
+    write: false,
     logLevel: 'warning',
   });
+  return { code: r.outputFiles[0].text, metafile: r.metafile };
 }
 
 /** 束に入った npm パッケージの置き場所 (repo からの相対、node_modules/<名前> まで) */
@@ -71,70 +103,74 @@ export function bundledPackageDirs(metafile) {
   return [...out];
 }
 
-function copyDir(from, to, filter = () => true) {
-  fs.mkdirSync(to, { recursive: true });
-  for (const ent of fs.readdirSync(from, { withFileTypes: true })) {
-    const a = path.join(from, ent.name);
-    const b = path.join(to, ent.name);
-    if (ent.isDirectory()) copyDir(a, b, filter);
-    else if (filter(a)) fs.copyFileSync(a, b);
-  }
-}
-
 function walkFiles(dir, rel = '') {
-  const out = [];
-  for (const ent of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
+  return fs.readdirSync(path.join(dir, rel), { withFileTypes: true }).flatMap((ent) => {
     const r = rel ? `${rel}/${ent.name}` : ent.name;
-    if (ent.isDirectory()) out.push(...walkFiles(dir, r));
-    else out.push(r);
-  }
-  return out;
+    return ent.isDirectory() ? walkFiles(dir, r) : [r];
+  });
 }
 
-export async function build() {
-  fs.rmSync(OUT_DIR, { recursive: true, force: true });
-  fs.mkdirSync(OUT_DIR, { recursive: true });
-
-  await bundleServer();
-  const mcpPkg = JSON.parse(fs.readFileSync(path.join(MCP, 'package.json'), 'utf8'));
-  fs.writeFileSync(path.join(OUT_DIR, 'package.json'), JSON.stringify({
-    name: mcpPkg.name, version: mcpPkg.version, private: true, type: 'module', license: mcpPkg.license,
-  }, null, 2) + '\n');
-
-  // エンジンの実行時のファイル。テスト用の sample.yaml などは要らないが、部品の見本として
-  // get_guide が読むので、catalog は丸ごと置く
-  const pkgDir = path.join(OUT_DIR, 'jhdoc');
-  for (const d of ASSET_DIRS) copyDir(path.join(JHDOC, d), path.join(pkgDir, d));
-  const jhPkg = JSON.parse(fs.readFileSync(path.join(JHDOC, 'package.json'), 'utf8'));
-  fs.writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({
-    name: jhPkg.name, version: jhPkg.version, private: true, type: 'module', license: jhPkg.license,
-  }, null, 2) + '\n');
-
-  // esbuild の代わりに、ここで作っておく (env-node.js が dist/ を先に見る)
-  const { buildClientBundle, minifyText } = await import(pathToFileURL(path.join(JHDOC, 'src', 'env-node.js')).href);
-  const dist = path.join(pkgDir, 'dist');
-  fs.mkdirSync(dist, { recursive: true });
-  for (const kind of ['json', 'yaml']) fs.writeFileSync(path.join(dist, `client-${kind}.js`), buildClientBundle({ kind }));
-  for (const d of ['runtime', 'catalog', 'themes']) {
-    for (const rel of walkFiles(path.join(JHDOC, d))) {
-      if (!/\.(css|js)$/.test(rel)) continue;
-      const text = fs.readFileSync(path.join(JHDOC, d, rel), 'utf8').split('\r\n').join('\n');
-      const target = path.join(dist, 'min', d, rel);
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(target, minifyText(text, rel.endsWith('.css') ? 'css' : 'js'));
+/** exe に埋めるファイル { 場所: 中身 } */
+async function embeddedFiles() {
+  const read = (...p) => fs.readFileSync(path.join(...p), 'utf8').split('\r\n').join('\n');
+  const version = (dir) => {
+    const { name, version: v, license } = JSON.parse(read(dir, 'package.json'));
+    return `${JSON.stringify({ name, version: v, private: true, license }, null, 2)}\n`;
+  };
+  const files = {
+    'main.js': (await bundleJs()).code,
+    'mcp/package.json': version(MCP),
+    'pkg/package.json': version(JHDOC),
+  };
+  for (const kind of ['json', 'yaml']) files[`pkg/dist/client-${kind}.js`] = buildClientBundle({ kind });
+  for (const dir of ASSET_DIRS) {
+    for (const rel of walkFiles(path.join(JHDOC, dir)).map((r) => `${dir}/${r}`).filter((r) => !isPartCode(r))) {
+      const text = files[`pkg/${rel}`] = read(JHDOC, rel);
+      if (/\.(css|js)$/.test(rel)) files[`pkg/dist/min/${rel}`] = minifyText(text, rel.endsWith('.css') ? 'css' : 'js');
     }
   }
+  return files;
+}
 
-  // playwright-core は依存を持たない。中身ごと置く
-  const pw = path.join(repo, 'node_modules', 'playwright-core');
-  copyDir(pw, path.join(OUT_DIR, 'node_modules', 'playwright-core'));
+/** dir の中身を files と同じにする。変わらないファイルには触らない (cargo が組み直さずに済む) */
+function syncDir(dir, files) {
+  fs.mkdirSync(dir, { recursive: true });
+  for (const rel of walkFiles(dir)) if (!(rel in files)) fs.rmSync(path.join(dir, rel));
+  for (const [rel, text] of Object.entries(files)) {
+    const f = path.join(dir, rel);
+    if (fs.existsSync(f) && fs.readFileSync(f, 'utf8') === text) continue;
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, text);
+  }
+}
 
-  return OUT_DIR;
+/** 組み立てて、できた exe の場所を返す */
+export async function build() {
+  if (process.platform !== 'win32') throw new Error('jhdoc.exe は Windows で組み立ててください');
+  const files = path.join(WORK, 'files');
+  syncDir(files, await embeddedFiles());
+
+  const target = path.join(WORK, 'cargo');
+  const cargoHome = process.env.CARGO_HOME || path.join(os.homedir(), '.cargo');
+  const flags = [
+    // VC++ の実行時ライブラリが入っていない PC でも動くように
+    '-Ctarget-feature=+crt-static',
+    // 組み立てた PC の利用者名を、exe の中のファイル名に残さない
+    `--remap-path-prefix=${os.homedir()}=home`, `--remap-path-prefix=${cargoHome}=cargo`, `--remap-path-prefix=${repo}=jh-editor`,
+  ];
+  execFileSync('cargo', ['build', '--release', '--locked', '--manifest-path', path.join(EXE, 'Cargo.toml'), '--target-dir', target], {
+    stdio: 'inherit',
+    env: { ...process.env, JHDOC_EXE_FILES: files, CARGO_ENCODED_RUSTFLAGS: flags.join('\x1f') },
+  });
+
+  fs.rmSync(OUT_DIR, { recursive: true, force: true });
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  const exe = path.join(OUT_DIR, 'jhdoc.exe');
+  fs.copyFileSync(path.join(target, 'release', 'jhdoc.exe'), exe);
+  return exe;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const out = await build();
-  const files = walkFiles(out);
-  const bytes = files.reduce((n, f) => n + fs.statSync(path.join(out, f)).size, 0);
-  console.log(`jhdoc-mcp: ${path.relative(repo, out)} (${files.length} files, ${(bytes / 1048576).toFixed(1)} MB)`);
+  const exe = await build();
+  console.log(`jhdoc: ${path.relative(repo, exe)} (${(fs.statSync(exe).size / 1048576).toFixed(1)} MB)`);
 }
