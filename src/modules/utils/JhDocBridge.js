@@ -12,14 +12,15 @@
  *                                          doc はブロックの外の値 (表紙の meta.title・改訂履歴など) の場所
  *   edit-commit  { id, field, doc, value } 直した文字。data-jh-multi の枠 (コードの本文) は
  *                                          複数行のまま直し、Enter は改行、Ctrl+Enter で確定する
- *   reveal       { id }                    ダブルクリックしたブロック (ソースのその行へ)
+ *   reveal       { id }                    右クリックのメニューの「ソースで表示」(ソースのその行へ)
  *   key          { key, ctrl, shift, alt } エディタに渡すキー (Ctrl+S・Ctrl+Z など)
  *   block-action { id, action, cell? }     ブロックの取っ手 (up / down / add / request / delete)。
  *                                          図・グラフ (labels の dataParts の部品) は data も (データを表で直す)。
  *                                          表は row-add / row-del / col-add / col-del も (cell: マウスを載せていたセルの欄)
  *                                          表紙の書かれていない値 (副題・文書番号・日付・作成者) は、表紙に
  *                                          マウスを載せると取っ手に出る。押すと空の枠を作って edit-start を送る。
- *                                          move-to { target, pos: before | after } は左の取っ手のドラッグ
+ *                                          move-to { target, pos: before | after } は左の取っ手のドラッグ。
+ *                                          fill は、スライドの未記入の所を選んだ部品と入れ替える (JhDocSlides.frame.js)
  *   item-action  { id, list, index, action, to?, key? }  部品の中の項目 (labels の items の並び) の操作。
  *                                          up / down / add / del / move (to) / flag (key の真偽を切り替え)。
  *                                          項目の取っ手は項目の左に出て、ドラッグは同じ部品の同じ並びの中だけ
@@ -63,6 +64,7 @@ import FORMAT from './JhDocFormat.frame.js?raw';
 import SETTINGS from './JhDocSettings.frame.js?raw';
 import FIND_TEXT from './JhDocFind.js?raw';
 import FIND from './JhDocFind.frame.js?raw';
+import SLIDES from './JhDocSlides.frame.js?raw';
 
 export const BRIDGE_TAG = 'jhdocHost';
 
@@ -216,7 +218,7 @@ function attach(e){ if (!e.parentNode) document.body.appendChild(e); }
 var grip = mk('div', 'jh-host-grip', ''), igrip = mk('div', 'jh-host-igrip', ''), drop = mk('div', 'jh-host-drop', '');
 var ibar = mk('div', 'jh-host-ibar', ''); ibar.className = 'jh-host-tools';
 var ask = mk('button', 'jh-host-ask', 'AI'); ask.type = 'button';
-function isTool(t){ return !!(t && t.closest && t.closest('.jh-host-tools,#jh-host-grip,#jh-host-igrip,#jh-host-ask,.jh-host-bubble,#jh-host-reqpop,#jh-host-fedit,#jh-host-menu,#jh-host-fmt,#jh-host-set,#jh-host-pal,.jh-host-starter')); }
+function isTool(t){ return !!(t && t.closest && t.closest('.jh-host-tools,#jh-host-grip,#jh-host-igrip,#jh-host-ask,.jh-host-bubble,#jh-host-reqpop,#jh-host-fedit,#jh-host-menu,#jh-host-fmt,#jh-host-set,#jh-host-pal,.jh-host-starter,.jh-host-slide-btn')); }
 // 続けて書く操作 (文書のときだけ。スライドでは null)
 var H = window.JhDocHostBridge = {};
 function W(){ return H.writer || null; }
@@ -322,6 +324,7 @@ function showBar(el){
   var k = el.classList.contains('jh-cover') ? 'cover' : part === 'table' ? 'table' : part === 'timeline' && kind === 'document' ? 'timeline'
     : (',' + (L.dataParts || '') + ',').indexOf(',' + part + ',') >= 0 ? 'data' : '';
   if (k !== barKind || k === 'cover') barButtons(k);
+  if (H.slides) H.slides.bar(el, bar);
   grip.style.display = 'none';
   hoverItems = k === 'cover' ? [] : blockItems(el);
   if (k === 'cover' && bar.children.length < 2) { bar.style.display = 'none'; return; }
@@ -759,6 +762,7 @@ bar.addEventListener('click', function(ev){
   if (cur) commit();
   if (b.getAttribute('data-act') === 'status') { var sr = b.getBoundingClientRect(); hideBar(); statusMenu(sr.left, sr.bottom + 4); return; }
   if (b.getAttribute('data-act') === 'cover-add') { coverAdd(b.getAttribute('data-path')); return; }
+  if (b.getAttribute('data-act') === 'slide-field') { H.slides.add(hoverEl, b.getAttribute('data-field')); return; }
   tell({ type: 'block-action', id: hoverEl.getAttribute('data-jh-id'), action: b.getAttribute('data-act'), cell: lastCell });
 }, true);
 document.addEventListener('mousemove', function(ev){
@@ -1104,14 +1108,6 @@ document.addEventListener('click', function(ev){
   H.begin(el, W() && W().flow(el) && el.getAttribute('data-jh-field') !== 'intent' ? { x: ev.clientX, y: ev.clientY } : 'all');
 }, true);
 
-document.addEventListener('dblclick', function(ev){
-  if (fieldEl(ev.target) && editOn) return;
-  var el = blockEl(ev.target);
-  // 直すモードの章の空白は、ダブルクリックで書き始める (JhDocWriter.frame.js)
-  if (editOn && W() && (W().has(ev.target) || (el && el.getAttribute('data-jh-part') === 'section'))) return;
-  if (el) tell({ type: 'reveal', id: el.getAttribute('data-jh-id') });
-}, true);
-
 document.addEventListener('focusout', function(ev){
   if (cur && ev.target === cur.el && !quiet) commit();
 }, true);
@@ -1220,6 +1216,7 @@ window.addEventListener('message', function(ev){
     parseShapes(L.items);
     barButtons(barKind);
     if (W()) W().ready();
+    if (H.slides) H.slides.ready();
   } else if (d.type === 'part-settings') {
     H.settings.show(d);
   } else if (d.type === 'figure-value') {
@@ -1238,6 +1235,7 @@ window.addEventListener('message', function(ev){
     var el = document.querySelector(sel);
     if (el) {
       if (kind === 'document') el.scrollIntoView({ block: 'center' });
+      else if (H.slides) H.slides.show(el);
       el.classList.remove('jh-host-flash'); void el.offsetWidth; el.classList.add('jh-host-flash');
     }
   }
@@ -1275,7 +1273,7 @@ window.JhDocHostStore={get:function(k){return Object.prototype.hasOwnProperty.ca
         src = /<head[^>]*>/i.test(src) ? src.replace(/<head[^>]*>/i, (m) => m + pre) : pre + src;
     }
     // 続けて書く操作は、文書だけ (スライドは 1 枚ずつ置き方が決まるので、今までどおり欄を直す)
-    const tail = `${BRIDGE_SCRIPT}<script>${MARKS_SCRIPT}\n${FORMAT}\n${SETTINGS}\n${FIND}</script>${/<body class="jh-doc">/.test(src) ? `<script>${WRITER}</script>` : ''}<script>if(window.JhDocHostBridge)window.JhDocHostBridge.ready()</script>`;
+    const tail = `${BRIDGE_SCRIPT}<script>${MARKS_SCRIPT}\n${FORMAT}\n${SETTINGS}\n${FIND}\n${SLIDES}</script>${/<body class="jh-doc">/.test(src) ? `<script>${WRITER}</script>` : ''}<script>if(window.JhDocHostBridge)window.JhDocHostBridge.ready()</script>`;
     const i = src.lastIndexOf('</body>');
     return i < 0 ? src + tail : src.slice(0, i) + tail + src.slice(i);
 }

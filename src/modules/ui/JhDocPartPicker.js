@@ -93,10 +93,10 @@ function injectStyles() {
 export const JhDocPartPicker = {
     /**
      * @param {{ parts: Array<{ name: string, use: string }>, onPick: (name: string) => void,
-     *           preview?: (name: string) => Promise<string|null> }} opts
-     *   preview は部品の見本を描いた HTML (描けなければ null)
+     *           preview?: (name: string) => Promise<string|null>, note?: string|null }} opts
+     *   preview は部品の見本を描いた HTML (描けなければ null)。note は、どこに入るかの説明 (なければ「選んだブロックの後ろ」)
      */
-    show({ parts = [], onPick, preview = null } = {}) {
+    show({ parts = [], onPick, preview = null, note = null } = {}) {
         injectStyles();
         document.getElementById('jhdoc-part-overlay')?.remove();
 
@@ -113,7 +113,7 @@ export const JhDocPartPicker = {
         title.textContent = t('Add a block');
         const sub = document.createElement('div');
         sub.className = 'jp-sub';
-        sub.textContent = t('The new block goes after the selected one and starts with sample content.');
+        sub.textContent = note || t('The new block goes after the selected one and starts with sample content.');
         head.append(title, sub);
 
         const input = document.createElement('input');

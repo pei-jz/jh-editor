@@ -21,6 +21,7 @@ import { frameLabels } from '../utils/JhDocFrameLabels.js';
 import { formatList, settableParts } from '../utils/JhDocPartSettings.js';
 import { JhDocSettingsHost } from '../utils/JhDocSettingsHost.js';
 import { JhDocFindHost } from '../utils/JhDocFindHost.js';
+import { addPartOp, isSlideField, previewDoc } from '../utils/JhDocSlideParts.js';
 import { addAsset, pickFile } from '../utils/JhDocImages.js';
 import { addRow, removeRow, addColumn, removeColumn, joinCells, splitCells, isJoin, UP } from '../../../packages/jhdoc/src/cells.js';
 import { JHDOC_KINDS, blueprintsOf, fileNameFor, writeRequest } from '../utils/JhDocAuthor.js';
@@ -80,7 +81,7 @@ function isCell(block, field) {
  * - 文字を直すモードでブロックにマウスを載せると取っ手が出る: 上へ・下へ・後ろに足す (部品を選ぶ)・AI に頼む・消す
  * - 「頼み」: AI (と人) への頼み (文書の requests) の一覧。ブロックへ飛ぶ・済みにする・消す
  * - 「見た目」: テーマ・スタイルの選択肢・部品ごとの既定を選ぶ (文書の theme に書く)。自作テーマ・自作部品のファイルを作る
- * - ダブルクリック (文字を直すモードでないとき): そのブロックの原文の行へ
+ * - 右クリックの「ソースで表示」: そのブロックの原文の行へ (ダブルクリックでは切り替えない)
  * - 「変更点」: git の HEAD の版と比べ、追加・変更・削除の印と一覧を出す
  * - 「書き出す」: 同じフォルダに .html (1 ファイル) か .pdf を書く。横の HTML が古いとボタンに印が付く
  * もう一方のペインで同じファイルをテキストで開いていれば、そちらの入力に合わせて描き直す。
@@ -1169,8 +1170,8 @@ export class JhDocView extends BaseView {
             return;
         }
         const value = block ? fieldValue(block, field) : undefined;
-        // 表のセル: 数は文字にして直し、空のセル (null) は空の枠で書き始める
-        if (typeof value === 'number' || (value == null && block && isCell(block, field))) {
+        // 表のセル: 数は文字にして直し、空のセル (null) は空の枠で書き始める。スライドのまだ書いていない欄も同じ
+        if (typeof value === 'number' || (value == null && block && (isCell(block, field) || isSlideField(block, field)))) {
             this._post({ type: 'edit-value', id, field, value: value == null ? '' : String(value) });
             return;
         }
@@ -1197,6 +1198,8 @@ export class JhDocView extends BaseView {
         if (block && block.part === 'table' && isJoin(next)) next = `\\${next}`;
         // 空だったセルに何も書かなかったときは、何もしない
         if (old == null && value === '') { this._rebuild(); return; }
+        // スライドの副題などを空にしたら、欄ごと消す (題は空にできないので、検証が知らせる)
+        if (isSlideField(block, field) && field !== 'title' && !String(value).trim()) next = null;
         // 文の部品の本文・箇条書きの項目を空にしたら、そのブロック (項目) を消す (Ctrl+Z で戻せる)
         const gone = !String(value).trim() ? emptyTextOps(block, field) : null;
         if (gone) {
@@ -1246,25 +1249,31 @@ export class JhDocView extends BaseView {
             const { catalog } = await loadEngine();
             const op = moveOp(doc, id, action === 'up' ? -1 : 1, blockSlots(catalog));
             if (!op) { if (window.showToast) window.showToast(t('It cannot move further.')); return; }
-            await this._applyOps([op]);
+            // スライドは、動かした先の 1 枚を見せる
+            if (findBlock(doc, id).part === 'slide') this._pendingHighlight = id;
+            if (!await this._applyOps([op])) this._pendingHighlight = null;
         } else if (action === 'delete') {
             if (await this._applyOps([{ op: 'delete', id }]) && window.showToast) window.showToast(t('Deleted {id}. Ctrl+Z brings it back.', { id }));
-        } else if (action === 'add') {
-            const { parts, place } = await partChoices(doc, id, this.result.catalog || null);
+        } else if (action === 'add' || action === 'fill') {
+            const fill = action === 'fill';
+            const { parts: all, place } = await partChoices(doc, id, this.result.catalog || null);
+            const parts = fill ? all.filter((p) => p.name !== 'placeholder') : all;
             if (!place || !parts.length) { if (window.showToast) window.showToast(t('No part can be added here.')); return; }
             const { JhDocPartPicker } = await import('../ui/JhDocPartPicker.js');
             JhDocPartPicker.show({
                 parts,
+                note: fill ? t('The part takes the place of the unfilled block and starts with sample content.')
+                    : parts.some((p) => p.into) ? t('Parts go into this slide. "slide" adds a new slide after it.') : null,
                 preview: (name) => this._partPreview(name),
                 onPick: async (name) => {
                     const cur = (this.result && this.result.doc) || doc;
                     const made = await this._newBlock(name, cur, (this.result && this.result.catalog) || null);
                     if (!made) return;
                     const block = made.block;
-                    const where = place.parent ? { parent: place.parent.id, slot: place.slot } : {};
+                    const into = parts.some((p) => p.name === name && p.into);
                     // 描き直したプレビューが ready を返したところで、足したブロックを見せる
-                    this._pendingHighlight = block.id;
-                    if (!await this._applyOps([...(made.ops || []), { op: 'insert', block, ...where, after: id }])) this._pendingHighlight = null;
+                    this._pendingHighlight = fill ? id : block.id;
+                    if (!await this._applyOps([...(made.ops || []), addPartOp(block, { id, place, into, fill })])) this._pendingHighlight = null;
                 },
             });
         } else if (action === 'flip') {
@@ -1298,14 +1307,13 @@ export class JhDocView extends BaseView {
         try {
             const catalog = (this.result && this.result.catalog) || null;
             const block = await newBlockFor(name, cur, catalog);
-            const doc = { jhdoc: 1, type: 'document', catalog: 1, meta: { title: t('Preview') }, theme: cur.theme || { base: 'default' }, body: [block] };
-            if (cur.assets) doc.assets = cur.assets;
+            const doc = previewDoc(block, cur, t('Preview'));
             const { stringify } = await import('yaml');
             const r = await buildDoc(stringify(doc, { lineWidth: 0 }), this.file.path || this.file.name || null, {});
             if (r && r.html) {
                 const css = '<style>.jh-doc-bar,.jh-doc-nav,.jh-nav-resizer,.jh-cover,.jh-change-toggle,.jh-fig-full{display:none!important}'
                     + '.jh-doc-layout{display:block!important;padding:14px 18px!important;max-width:none!important}.jh-doc-main{padding:0!important;max-width:none!important}'
-                    + 'html{zoom:.72;overflow-x:hidden}</style>';
+                    + (doc.type === 'slides' ? '.deck-outline-btn{display:none!important}</style>' : 'html{zoom:.72;overflow-x:hidden}</style>');
                 html = withLook(/<\/head>/i.test(r.html) ? r.html.replace(/<\/head>/i, `${css}</head>`) : css + r.html, look);
             }
         } catch (_) { html = null; }

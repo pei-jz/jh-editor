@@ -9,6 +9,7 @@
  *
  * エンジンは大きいので、最初に JH Doc を開いたときに読み込む (起動を遅くしない)。
  */
+import { fitsInside } from './JhDocSlideParts.js';
 import { invoke } from '@tauri-apps/api/core';
 import { parseDocument, isMap, isSeq, isScalar } from 'yaml';
 import { settingKeys } from './JhDocPartSettings.js';
@@ -557,7 +558,8 @@ export function moveOp(doc, id, dir, slots) {
 }
 
 /**
- * id のブロックの後ろに置ける部品。{ parts: [{ name, use }], place }
+ * id のブロックの後ろに置ける部品。{ parts: [{ name, use, into? }], place }
+ * スライドを選んでいるときは、そのスライドの中に入れる部品も並べる (into: true)
  * (型の規則・最上位だけの部品・親を選ぶ部品で絞る。残りの細かい規則は書き込む前の検証が見る)
  */
 export async function partChoices(doc, id, full = null) {
@@ -566,13 +568,14 @@ export async function partChoices(doc, id, full = null) {
     if (!place) return { parts: [], place: null };
     const rules = (catalog.types && catalog.types[doc.type]) || {};
     const top = !place.parent;
+    const self = top && rules.top ? place.list[place.index] : null;
+    const host = self && (catalog.parts.get(self.part) || {}).children !== 'none' ? self : null;
     const parts = [];
     for (const [name, def] of catalog.parts) {
-        if (top && rules.top && !rules.top.includes(name)) continue;
         if ((rules.forbid || []).includes(name)) continue;
-        if (!top && def.topOnly) continue;
-        if (!top && def.parents && !def.parents.includes(place.parent.part)) continue;
-        parts.push({ name, use: (def.custom ? `${def.label || name} — ` : '') + ((def.guide && def.guide.use) || '') });
+        const beside = top ? !rules.top || rules.top.includes(name) : fitsInside(def, place.parent);
+        if (!beside && !(host && fitsInside(def, host))) continue;
+        parts.push({ name, ...(beside ? {} : { into: true }), use: (def.custom ? `${def.label || name} — ` : '') + ((def.guide && def.guide.use) || '') });
     }
     return { parts, place };
 }
@@ -596,7 +599,7 @@ function allIds(v, out = new Set()) {
 }
 
 /**
- * 部品の見本 (sample.yaml の最初のブロック) から、文書に足すブロックを作る。
+ * 部品の見本 (sample.yaml の最初のブロック。slide は表紙でなく、本文のある 1 枚) から、文書に足すブロックを作る。
  * 文書全体で一意でなければならない id (ブロックの id と、手順・チェック項目の id = x-jh-id) を、
  * 文書と重ならない名前に付け直す。文の中の参照 [..](#id) も合わせて直す。
  * 図の中の id (レーン・ノード) は図の中だけの名前なので変えない。
@@ -620,10 +623,11 @@ export async function newBlockFor(name, doc, full = null) {
     if (text) {
         try {
             const list = parseDocument(text).toJS();
-            block = Array.isArray(list) ? list[0] : null;
+            block = Array.isArray(list) ? (name === 'slide' && list.find((b) => !b.layout)) || list[0] : null;
         } catch (_) { block = null; }
     }
     if (!block || typeof block !== 'object') block = { id: name, part: name };
+    if (name === 'slide') delete block.notes; // 見本の発表者ノートは画面に出ず、残っていても気づけない
     if (Array.isArray(block.children)) {
         const kids = block.children.filter((c) => !(c && c.part === name));
         if (kids.length) block.children = kids;

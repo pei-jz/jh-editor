@@ -58,6 +58,9 @@ edit it in place (`E` switches to a read-only view).
   of a callout, the emphasis of a card, column widths, the direction of a figure, how an image fits, and so on,
   with the result in view as you choose. The current value is marked, *(default)* removes it, and `Ctrl+Z` works.
   For custom parts (`x-`), you choose the values that the template puts into a field with fixed choices
+- **Slides** — `+` on a slide's handle puts a part into that slide, or adds a new slide after it. An empty slide shows a
+  button for its first part, and an unfilled spot can be written in or swapped for a part. A subtitle, a small heading
+  or a date that is not there yet is added from the same handle
 - **Search** (`Ctrl+F`) — works in the preview. `F3` / `Ctrl+K` also open what hides a hit: another tab, a folded
   section, another slide. The table of contents is not searched. To replace, switch to the source (`Ctrl+Shift+E`)
   (such as `variant: "{{level}}"`)

@@ -29,6 +29,8 @@ export function frameLabels() {
         'm.duplicate': t('Duplicate the block'), 'm.copy-block': t('Copy the block'), 'm.paste-block': t('Paste a block below'), 'm.source': t('Show in the source'),
         'm.settings': t('Part settings'), 'set.close': t('Close'),
         'meta.subtitle': t('+ Subtitle'), 'meta.docNo': t('+ Document number'), 'meta.date': t('+ Cover date'), 'meta.author': t('+ Cover author'),
+        'slide.add': t('+ Add a part to this slide'), 'slide.fill': t('Choose a part'),
+        'slide.title': t('+ Slide title'), 'slide.eyebrow': t('+ Small heading'), 'slide.subtitle': t('+ Subtitle'), 'slide.meta': t('+ Date and name'),
         'fmt.bar': t('Text format'), 'fmt.strong': t('Bold'), 'fmt.em': t('Italic'), 'fmt.code': t('Code'), 'fmt.strike': t('Strikethrough'), 'fmt.role': t('Text color'), 'fmt.link': t('Link'),
         'fmt.role.': t('No color'), 'fmt.role.accent': t('Accent color 1'), 'fmt.role.accent-2': t('Accent color 2'), 'fmt.role.accent-3': t('Accent color 3'),
         'fmt.role.muted': t('Muted'), 'fmt.role.danger': t('Danger'), 'fmt.role.success': t('Success'), 'fmt.role.kbd': t('Key cap'), 'fmt.role.badge': t('Badge'),

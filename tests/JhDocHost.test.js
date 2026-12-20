@@ -237,7 +237,19 @@ body:
         expect(inSection).toContain('section');
         expect(inSection).not.toContain('slide');
         const slides = web.parseSource(['jhdoc: 1', 'type: slides', 'catalog: 1', 'meta: { title: T }', 'body:', '  - { id: c, part: slide, layout: title, title: T }', ''].join(String.fromCharCode(10)));
-        expect((await partChoices(slides, 'c')).parts.map((p) => p.name)).toEqual(['slide']);
+        // a slide takes another slide after it, and every other part inside it
+        const onSlide = (await partChoices(slides, 'c')).parts;
+        expect(onSlide.filter((p) => !p.into).map((p) => p.name)).toEqual(['slide']);
+        expect(onSlide.filter((p) => p.into).map((p) => p.name)).toEqual(expect.arrayContaining(['text', 'card', 'chart', 'columns']));
+        expect(onSlide.some((p) => p.name === 'section' || p.name === 'toc')).toBe(false);
+    });
+
+    it('adds a slide with a body to write in, not another cover', async () => {
+        const slides = web.parseSource(['jhdoc: 1', 'type: slides', 'catalog: 1', 'meta: { title: T }', 'body:', '  - { id: c, part: slide, layout: title, title: T }', ''].join(String.fromCharCode(10)));
+        const block = await newBlockFor('slide', slides);
+        expect(block.layout).toBeUndefined();
+        expect(block.notes).toBeUndefined();
+        expect(block.children.map((c) => c.part)).toEqual(['text']);
     });
 
     it('adds a sample block with fresh ids that passes validation', async () => {
