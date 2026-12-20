@@ -57,6 +57,15 @@ describe('the installer uploaded to a release', () => {
         expect(ps, 'and the portable zip too')
             .toContain('"*_${version}_*-portable.zip"');
     });
+
+    // The build script prints the path and SHA-256 that go into the release
+    // notes. It took the first installer in the directory, so a 0.20.0 build
+    // reported the name and hash of 0.17.0.
+    it('is the one whose hash the build script reports', () => {
+        const ps = read('scripts/build-release.ps1');
+        const pick = ps.split('\n').slice(ps.split('\n').findIndex((l) => l.startsWith('$installer ='))).slice(0, 3).join('\n');
+        expect(pick).toContain('$_.Name -like "*_${version}_*"');
+    });
 });
 
 describe('the update manifest', () => {
@@ -91,6 +100,20 @@ describe('publishing', () => {
     it('does not leave the release as a draft', () => {
         expect(ps).toContain('--draft=false');
         expect(ps).toContain('--json isDraft');
+    });
+
+    // PowerShell unrolls a one-element array on return, so indexing the result
+    // of Get-Prop directly gives the first letter of the URL ("h").
+    it('checks the whole endpoint URL, not its first letter', () => {
+        expect(ps).toContain("$endpoint = @(Get-Prop (Get-Prop (Get-Prop $conf 'plugins') 'updater') 'endpoints')[0]");
+    });
+
+    // GitHub serves latest.json as application/octet-stream, for which Windows
+    // PowerShell returns Content as byte[]. Piped to ConvertFrom-Json as is,
+    // that parses into a list of numbers with no version in it.
+    it('decodes the manifest before parsing it', () => {
+        expect(ps).toContain('if ($body -is [byte[]]) { $body = [Text.Encoding]::UTF8.GetString($body) }');
+        expect(ps).not.toContain('$res.Content | ConvertFrom-Json');
     });
 });
 

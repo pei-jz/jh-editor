@@ -356,12 +356,17 @@ if ($isDraft) {
 Write-Step '公開後の確認'
 
 # 更新チェックが実際に見に行く URL。ここが 404 なら何も届かない。
-$endpoint = (Get-Prop (Get-Prop (Get-Prop $conf 'plugins') 'updater') 'endpoints')[0]
+# 要素が 1 つの配列は、関数から返るときに中身だけになる。@() で配列に戻さないと、
+# [0] が URL の 1 文字目になる。
+$endpoint = @(Get-Prop (Get-Prop (Get-Prop $conf 'plugins') 'updater') 'endpoints')[0]
 Write-Host "    $endpoint"
 
 try {
     $res = Invoke-WebRequest -Uri $endpoint -UseBasicParsing -TimeoutSec 30
-    $got = $res.Content | ConvertFrom-Json
+    # GitHub は latest.json を application/octet-stream で返し、5.1 の Content は byte[] になる。
+    $body = $res.Content
+    if ($body -is [byte[]]) { $body = [Text.Encoding]::UTF8.GetString($body) }
+    $got = $body | ConvertFrom-Json
     if ($got.version -ne $version) {
         Write-Warn "取得できた manifest の版が $($got.version) で、$version と違う"
     } else {

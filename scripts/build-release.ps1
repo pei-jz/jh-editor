@@ -206,10 +206,13 @@ if ($exitCode -ne 0) { exit $exitCode }
 
 $bundle = Join-Path $repo 'src-tauri\target\release\bundle'
 $nsis = Join-Path $bundle 'nsis'
-$installer = Get-ChildItem $nsis -Filter '*-setup.exe' | Select-Object -First 1
+# 前の版のインストーラも同じ場所に残る。版で絞らないと、古い版の名前と SHA-256 を出してしまう。
+$installer = Get-ChildItem $nsis -Filter '*-setup.exe' |
+    Where-Object { $_.Name -like "*_${version}_*" } |
+    Select-Object -First 1
 $manifest = Join-Path $bundle 'latest.json'
 
-if (-not $installer) { Fail 'インストーラが見つからない' }
+if (-not $installer) { Fail "$version のインストーラが見つからない" }
 if (-not (Test-Path $manifest)) { Fail 'latest.json が見つからない' }
 
 $hash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLower()
